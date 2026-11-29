@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import * as Calendar from 'expo-calendar';
+import * as Calendar from 'expo-calendar/legacy';
 
 import { addInviteEvent, removeInviteEvent } from '@/features/invites/calendar';
 import { parseInvite } from '@/features/invites/invite';

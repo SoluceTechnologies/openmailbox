@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import * as Calendar from 'expo-calendar';
+import * as Calendar from 'expo-calendar/legacy';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { MessageBody } from '@/features/reader/components/MessageBody';
