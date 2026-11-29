@@ -312,6 +312,13 @@
     "notifyNewMail": "Novo correio",
     "openSystemSettings": "Abrir Definições",
     "reading": "Leitura",
+    "swipe": "Opções de deslize",
+    "swipeHint": "Deslizar até ao fim executa a ação mais exterior. Nas contas sem caixa de arquivo, Arquivar move o correio para o lixo.",
+    "swipeLeft": "Deslizar para a esquerda",
+    "swipeMove": "Mover",
+    "swipeNone": "Nenhuma",
+    "swipeRead": "Lida / Não lida",
+    "swipeRight": "Deslizar para a direita",
     "theme": "Tema",
     "themes": {
       "dark": "Escuro",

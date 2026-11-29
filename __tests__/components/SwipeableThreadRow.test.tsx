@@ -2,10 +2,13 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
+import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, makeThread, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
+
+jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() => null), loadAvatar: jest.fn(async () => null) }));
 
 function setup(overrides: { canArchive?: boolean; flagged?: boolean } = {}) {
   const thread = makeThread({ isFlagged: overrides.flagged ?? false });
@@ -29,6 +32,8 @@ describe('SwipeableThreadRow', () => {
     await i18n.changeLanguage('en');
   });
   afterAll(() => jest.useRealTimers());
+
+  beforeEach(() => useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' }));
 
   it('marks an unread thread as read from the leading swipe', () => {
     const { thread, onAction } = setup();
@@ -78,6 +83,45 @@ describe('SwipeableThreadRow', () => {
       ['archive', thread],
       ['markRead', thread],
     ]);
+  });
+
+  it('deletes from the trailing swipe when Delete is chosen, even with an archive', () => {
+    useSettingsStore.setState({ swipeLeft: 'delete' });
+    const { thread, onAction } = setup();
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    expect(onAction).toHaveBeenCalledWith('delete', thread);
+  });
+
+  it('runs the chosen action from a full swipe on either side', () => {
+    useSettingsStore.setState({ swipeLeft: 'move', swipeRight: 'flag' });
+    const { thread, onAction } = setup();
+    const swipeable = screen.UNSAFE_getByType(ReanimatedSwipeable);
+    const sides = screen.UNSAFE_getAllByProps({ fullSwipe: true });
+    act(() => sides.find((node) => node.props.side === 'right')?.props.onArm('right'));
+    act(() => swipeable.props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    act(() => sides.find((node) => node.props.side === 'left')?.props.onArm('left'));
+    act(() => swipeable.props.onSwipeableWillOpen(SwipeDirection.RIGHT));
+    expect(onAction.mock.calls).toEqual([
+      ['move', thread],
+      ['flag', thread],
+    ]);
+  });
+
+  it('shows Flag once when it is the chosen trailing action', () => {
+    useSettingsStore.setState({ swipeLeft: 'flag' });
+    setup();
+    expect(screen.getAllByRole('button', { name: 'Flag' })).toHaveLength(1);
+  });
+
+  it('turns a side off with None', () => {
+    useSettingsStore.setState({ swipeLeft: 'none', swipeRight: 'none' });
+    setup();
+    expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Flag' })).toBeOnTheScreen();
+    expect(screen.UNSAFE_getByProps({ side: 'right', fullSwipe: false })).toBeTruthy();
+    expect(screen.UNSAFE_getByType(ReanimatedSwipeable).props.renderLeftActions).toBeUndefined();
   });
 
   it('keeps the row mounted when selection mode toggles', () => {

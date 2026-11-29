@@ -126,6 +126,19 @@ describe('settings', () => {
     expect(screen.getByText('Sort the inbox into Primary, Transactions, Updates and Promotions.')).toBeOnTheScreen();
   });
 
+  it('lets each swipe direction run a chosen action', async () => {
+    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' });
+    renderWithProviders(<ReadingSettingsScreen />);
+    expect(screen.getByText('Archive')).toBeOnTheScreen();
+    expect(screen.getByText('Read / Unread')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Swipe Left' }));
+    fireEvent.press(await screen.findByText('Delete'));
+    expect(useSettingsStore.getState().swipeLeft).toBe('delete');
+    fireEvent.press(screen.getByRole('button', { name: 'Swipe Right' }));
+    fireEvent.press(await screen.findByText('None'));
+    expect(useSettingsStore.getState().swipeRight).toBe('none');
+  });
+
   it('shows contact pictures until switched off', () => {
     renderWithProviders(<ReadingSettingsScreen />);
     const toggle = screen.getByRole('switch', { name: 'Contact Pictures' });

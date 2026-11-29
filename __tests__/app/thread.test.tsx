@@ -88,6 +88,22 @@ describe('reader', () => {
     expect(mockRouter.back).toHaveBeenCalled();
   });
 
+  it('goes back once when the conversation disappears after leaving', async () => {
+    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-trash' });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    core.threadEmails.mockResolvedValue([]);
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Delete' })));
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back when the conversation is no longer there', async () => {
+    core.threadEmails.mockResolvedValue([]);
+    renderWithProviders(<ThreadScreen />);
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+  });
+
   it('offers Not Junk when reading junk', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-junk' };
     renderWithProviders(<ThreadScreen />);

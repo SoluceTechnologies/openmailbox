@@ -1057,3 +1057,239 @@ async fn saves_a_draft_and_replaces_it_when_saved_again() {
     let uids = connection.search_since(0).await.unwrap();
     connection.delete_messages(&uids).await.unwrap();
 }
+
+struct Severable {
+    port: u16,
+    sever: tokio::sync::watch::Sender<u64>,
+    refusing: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Severable {
+    async fn start(target: u16) -> Severable {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (sever, _) = tokio::sync::watch::channel(0u64);
+        let watcher = sever.clone();
+        let refusing = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refused = refusing.clone();
+        tokio::spawn(async move {
+            while let Ok((mut inbound, _)) = listener.accept().await {
+                if refused.load(std::sync::atomic::Ordering::SeqCst) {
+                    continue;
+                }
+                let mut severed = watcher.subscribe();
+                tokio::spawn(async move {
+                    let mut outbound = tokio::net::TcpStream::connect(("127.0.0.1", target))
+                        .await
+                        .unwrap();
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound) => {}
+                        _ = severed.changed() => {}
+                    }
+                });
+            }
+        });
+        Severable {
+            port,
+            sever,
+            refusing,
+        }
+    }
+
+    fn refuse(&self, refusing: bool) {
+        self.refusing
+            .store(refusing, std::sync::atomic::Ordering::SeqCst);
+        if refusing {
+            self.cut();
+        }
+    }
+
+    fn cut(&self) {
+        self.sever.send_modify(|generation| *generation += 1);
+    }
+}
+
+async fn flagged_on_server(token: &str) -> bool {
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.select("INBOX").await.unwrap();
+    let uids = connection.search_since(0).await.unwrap();
+    connection
+        .fetch_summaries(&uids)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|summary| {
+            mail_mime::parse_summary(&summary.header, &summary.text)
+                .subject
+                .is_some_and(|subject| subject.contains(token))
+        })
+        .any(|summary| summary.flags.flagged)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_dropped_connection_does_not_fail_the_next_change() {
+    ensure_mailboxes().await;
+    let proxy = Severable::start(3993).await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let failures = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = failures.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState {
+            status: mail_model::SyncStatus::Failed { message, .. },
+            ..
+        } = event
+        {
+            recorded.lock().unwrap().push(message);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    engine
+        .send(draft(
+            &account.id,
+            format!("Dropped {token}"),
+            "Corps",
+            None,
+        ))
+        .unwrap();
+    let thread = eventually(&engine, || thread_with(&engine, &token)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    failures.lock().unwrap().clear();
+
+    proxy.cut();
+    engine
+        .set_thread_keywords(
+            thread.mailbox_id,
+            thread.thread_id,
+            &[Keyword::Flagged],
+            &[],
+        )
+        .unwrap();
+
+    let started = Instant::now();
+    while !flagged_on_server(&token).await {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the flag waited for a retry instead of reaching the server at once"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(
+        failures.lock().unwrap().is_empty(),
+        "a dropped connection showed as a failure: {:?}",
+        failures.lock().unwrap()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_change_that_goes_through_later_clears_the_failure() {
+    ensure_mailboxes().await;
+    let proxy = Severable::start(3993).await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = statuses.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState { status, .. } = event {
+            recorded.lock().unwrap().push(status);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    engine
+        .send(draft(&account.id, format!("Later {token}"), "Corps", None))
+        .unwrap();
+    let thread = eventually(&engine, || thread_with(&engine, &token)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    proxy.refuse(true);
+    engine
+        .set_thread_keywords(
+            thread.mailbox_id,
+            thread.thread_id,
+            &[Keyword::Flagged],
+            &[],
+        )
+        .unwrap();
+    let started = Instant::now();
+    while !statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|status| matches!(status, mail_model::SyncStatus::Failed { .. }))
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "the unreachable server never showed as a failure"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    proxy.refuse(false);
+
+    let started = Instant::now();
+    while !flagged_on_server(&token).await {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the flag never reached the server"
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        matches!(
+            statuses.lock().unwrap().last(),
+            Some(mail_model::SyncStatus::Idle { .. })
+        ),
+        "the failure stayed after the change went through: {:?}",
+        statuses.lock().unwrap().last()
+    );
+}

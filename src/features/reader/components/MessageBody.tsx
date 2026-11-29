@@ -15,7 +15,7 @@ import { formatSize } from '@/utils/sizes';
 import { Button, Spinner, Typography } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
-import { InviteCard, isCalendarFile, useInvite } from '@/features/invites/InviteCard';
+import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
 
 import { HtmlBody } from './HtmlBody';
 import { UnsubscribeBanner } from './UnsubscribeBanner';
@@ -154,7 +154,7 @@ function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: 
   }
 
   const { html, text, hasRemoteContent, unsubscribe, calendar } = body.data;
-  const attachments = invite ? body.data.attachments.filter((attachment) => !isCalendarFile(attachment)) : body.data.attachments;
+  const attachments = invite ? withOneCalendarFile(body.data.attachments) : body.data.attachments;
   return (
     <View style={styles.body}>
       {invite && calendar && accountId ? (

@@ -379,7 +379,7 @@ export default function MailboxScreen() {
               </Stack.Toolbar.Button>
             </Stack.Toolbar>
             <Stack.Toolbar placement="bottom">
-              <Stack.Toolbar.Menu title={t('threads.mark')} disabled={selectionActions.empty}>
+              <Stack.Toolbar.Menu icon="flag.badge.ellipsis" accessibilityLabel={t('threads.mark')} disabled={selectionActions.empty}>
                 {MARK_ACTIONS.map((action) => (
                   <Stack.Toolbar.MenuAction key={action} icon={THREAD_ACTION_PRESENTATION[action].symbol} onPress={() => selectionActions.mark(action)}>
                     {t(THREAD_ACTION_PRESENTATION[action].label)}
@@ -387,16 +387,27 @@ export default function MailboxScreen() {
                 ))}
               </Stack.Toolbar.Menu>
               <Stack.Toolbar.Spacer />
-              <Stack.Toolbar.Button disabled={!selectionActions.canMove} onPress={selectionActions.move}>
-                {t('threads.move')}
-              </Stack.Toolbar.Button>
+              <Stack.Toolbar.Button
+                icon={THREAD_ACTION_PRESENTATION.move.symbol}
+                accessibilityLabel={t('threads.move')}
+                disabled={!selectionActions.canMove}
+                onPress={selectionActions.move}
+              />
               <Stack.Toolbar.Spacer />
               {selectionActions.canArchive ? (
-                <Stack.Toolbar.Button onPress={selectionActions.archive}>{t('threads.archive')}</Stack.Toolbar.Button>
+                <Stack.Toolbar.Button
+                  icon={THREAD_ACTION_PRESENTATION.archive.symbol}
+                  accessibilityLabel={t('threads.archive')}
+                  onPress={selectionActions.archive}
+                />
               ) : null}
-              <Stack.Toolbar.Button tintColor={colors.danger} disabled={selectionActions.empty} onPress={selectionActions.remove}>
-                {t('threads.delete')}
-              </Stack.Toolbar.Button>
+              <Stack.Toolbar.Button
+                icon={THREAD_ACTION_PRESENTATION.delete.symbol}
+                accessibilityLabel={t('threads.delete')}
+                tintColor={colors.danger}
+                disabled={selectionActions.empty}
+                onPress={selectionActions.remove}
+              />
             </Stack.Toolbar>
           </>
         ) : (

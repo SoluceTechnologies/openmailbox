@@ -367,6 +367,7 @@ fn attachment_filename(part: &MessagePart, index: usize) -> String {
                 .unwrap_or("message");
             format!("{}.eml", subject.replace(['/', '\\'], "-"))
         }
+        None if part.is_content_type("text", "calendar") => "invite.ics".to_owned(),
         None => format!("attachment-{}", index + 1),
     }
 }

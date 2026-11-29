@@ -104,3 +104,31 @@ fn a_new_sink_replaces_one_that_never_returns() {
     events.emit(CoreEvent::AccountsChanged);
     assert!(arrives(&received, &CoreEvent::AccountsChanged));
 }
+
+struct DropFlag(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for DropFlag {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn never_releases_a_replaced_sink() {
+    let events = Events::start();
+    let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = DropFlag(dropped.clone());
+    events.set_sink(Arc::new(move |_| {
+        let _ = &flag;
+    }));
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let recorded = received.clone();
+    events.set_sink(Arc::new(move |event| recorded.lock().unwrap().push(event)));
+    events.emit(CoreEvent::AccountsChanged);
+    assert!(arrives(&received, &CoreEvent::AccountsChanged));
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(
+        !dropped.load(std::sync::atomic::Ordering::SeqCst),
+        "the replaced sink was released into a runtime that may reuse its handle"
+    );
+}
