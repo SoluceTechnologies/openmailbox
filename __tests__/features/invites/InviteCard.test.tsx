@@ -144,8 +144,12 @@ describe('invitation card', () => {
   it('remembers the answer of this sequence and asks again for an update', async () => {
     useSettingsStore.setState({ inviteAnswers: { 'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED' } } });
     const { unmount } = showInvite(GOOGLE_INVITE);
-    expect(await screen.findByRole('button', { name: 'Accept' })).toBeSelected();
-    expect(screen.getByText('You accepted')).toBeOnTheScreen();
+    expect(await screen.findByText('You accepted')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(screen.queryByText('Room 4')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeSelected();
+    expect(screen.getByText('Room 4')).toBeOnTheScreen();
     unmount();
     queryClient.removeQueries({ queryKey: queryKeys.body('email-1') });
     showInvite(GOOGLE_INVITE.replace('SEQUENCE:0', 'SEQUENCE:1'));
