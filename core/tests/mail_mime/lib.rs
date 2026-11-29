@@ -389,9 +389,9 @@ fn render_keeps_the_invitation_of_an_outlook_mail() {
     assert_eq!(
         body.attachments
             .iter()
-            .map(|attachment| attachment.mime_type.as_str())
+            .map(|attachment| (attachment.filename.as_str(), attachment.mime_type.as_str()))
             .collect::<Vec<_>>(),
-        ["text/calendar"]
+        [("invite.ics", "text/calendar")]
     );
 }
 

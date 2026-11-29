@@ -27,6 +27,12 @@ export function isCalendarFile(attachment: Attachment): boolean {
   );
 }
 
+export function withOneCalendarFile(attachments: Attachment[]): Attachment[] {
+  const calendars = attachments.filter(isCalendarFile);
+  const kept = calendars.find((attachment) => attachment.filename.toLowerCase().endsWith('.ics')) ?? calendars[0];
+  return attachments.filter((attachment) => !isCalendarFile(attachment) || attachment === kept);
+}
+
 export function useInvite(calendar: string | undefined, accountId: string | undefined) {
   const accounts = useAccounts();
   const identities = useSettingsStore((state) => state.identities);

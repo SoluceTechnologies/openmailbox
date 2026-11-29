@@ -153,11 +153,18 @@ describe('invitation card', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).not.toBeSelected();
   });
 
-  it('hides the invitation files once the card shows', async () => {
+  it('keeps one invitation file next to the card', async () => {
     showInvite(GOOGLE_INVITE);
     await screen.findByText('Atlas kickoff');
-    expect(screen.queryByRole('button', { name: 'Open invite.ics' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open invite.ics' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Open attachment-1' })).toBeNull();
+  });
+
+  it('keeps an unnamed invitation part when it is the only file', async () => {
+    core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, attachments: [CHIPS[0]], calendar: GOOGLE_INVITE });
+    renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
+    await screen.findByText('Atlas kickoff');
+    expect(screen.getByRole('button', { name: 'Open attachment-1' })).toBeOnTheScreen();
   });
 
   it('keeps the invitation files when the invitation cannot be read', async () => {
