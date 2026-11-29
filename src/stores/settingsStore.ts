@@ -5,6 +5,7 @@ import { zustandStorage } from '@/storage';
 import type { InboxFilter } from '@/features/categories/categories';
 import type { Partstat } from '@/features/invites/invite';
 import { DEFAULT_FILTER_CRITERIA, type FilterCriteria } from '@/features/threads/threadFilter';
+import type { SwipeChoice } from '@/features/threads/threadActions';
 import { linkedHtml } from '@/features/composer/prefill';
 import type { TimeFormat } from '@/utils/dates';
 import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
@@ -64,6 +65,8 @@ interface SettingsState {
   filterCriteria: FilterCriteria;
   inviteAnswers: Record<string, { sequence: number; partstat: Partstat }>;
   inviteEvents: Record<string, string>;
+  swipeLeft: SwipeChoice;
+  swipeRight: SwipeChoice;
   setThemePreference: (preference: ThemePreference) => void;
   setLanguage: (language: AppLanguage) => void;
   setTimeFormat: (timeFormat: TimeFormat) => void;
@@ -88,6 +91,8 @@ interface SettingsState {
   setFilterCriteria: (criteria: Partial<FilterCriteria>) => void;
   setInviteAnswer: (uid: string, sequence: number, partstat: Partstat) => void;
   setInviteEvent: (uid: string, eventId: string | null) => void;
+  setSwipeLeft: (choice: SwipeChoice) => void;
+  setSwipeRight: (choice: SwipeChoice) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -116,6 +121,8 @@ export const useSettingsStore = create<SettingsState>()(
       filterCriteria: DEFAULT_FILTER_CRITERIA,
       inviteAnswers: {},
       inviteEvents: {},
+      swipeLeft: 'archive',
+      swipeRight: 'read',
       setThemePreference: (themePreference) => set({ themePreference }),
       setLanguage: (language) => set({ language }),
       setTimeFormat: (timeFormat) => set({ timeFormat }),
@@ -129,6 +136,8 @@ export const useSettingsStore = create<SettingsState>()(
       setCategoriesEnabled: (categoriesEnabled) => set({ categoriesEnabled }),
       setFilterEnabled: (filterEnabled) => set({ filterEnabled }),
       setFilterCriteria: (criteria) => set(({ filterCriteria }) => ({ filterCriteria: { ...filterCriteria, ...criteria } })),
+      setSwipeLeft: (swipeLeft) => set({ swipeLeft }),
+      setSwipeRight: (swipeRight) => set({ swipeRight }),
       setInviteAnswer: (uid, sequence, partstat) => set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat } } })),
       setInviteEvent: (uid, eventId) =>
         set(({ inviteEvents }) => {
@@ -216,6 +225,8 @@ export const useSettingsStore = create<SettingsState>()(
         filterCriteria,
         inviteAnswers,
         inviteEvents,
+        swipeLeft,
+        swipeRight,
       }) => ({
         themePreference,
         language,
@@ -240,6 +251,8 @@ export const useSettingsStore = create<SettingsState>()(
         filterCriteria,
         inviteAnswers,
         inviteEvents,
+        swipeLeft,
+        swipeRight,
       }),
     },
   ),

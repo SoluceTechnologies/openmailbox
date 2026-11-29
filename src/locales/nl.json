@@ -312,6 +312,13 @@
     "notifyNewMail": "Nieuwe e-mail",
     "openSystemSettings": "Instellingen openen",
     "reading": "Lezen",
+    "swipe": "Veegopties",
+    "swipeHint": "Helemaal vegen voert de buitenste actie uit. Bij accounts zonder archiefmap verplaatst Archiveer de mail naar de prullenbak.",
+    "swipeLeft": "Naar links vegen",
+    "swipeMove": "Verplaatsen",
+    "swipeNone": "Geen",
+    "swipeRead": "Gelezen / Ongelezen",
+    "swipeRight": "Naar rechts vegen",
     "theme": "Thema",
     "themes": {
       "dark": "Donker",

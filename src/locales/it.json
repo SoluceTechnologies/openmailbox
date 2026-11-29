@@ -312,6 +312,13 @@
     "notifyNewMail": "Nuova posta",
     "openSystemSettings": "Apri Impostazioni",
     "reading": "Lettura",
+    "swipe": "Opzioni di scorrimento",
+    "swipeHint": "Scorrendo fino in fondo si esegue l’azione più esterna. Negli account senza casella Archivio, Archivia sposta la posta nel cestino.",
+    "swipeLeft": "Scorri a sinistra",
+    "swipeMove": "Sposta",
+    "swipeNone": "Nessuna",
+    "swipeRead": "Letto / Non letto",
+    "swipeRight": "Scorri a destra",
     "theme": "Tema",
     "themes": {
       "dark": "Scuro",

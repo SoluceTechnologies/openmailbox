@@ -312,6 +312,13 @@
     "notifyNewMail": "Nouveaux messages",
     "openSystemSettings": "Ouvrir les réglages",
     "reading": "Lecture",
+    "swipe": "Options de balayage",
+    "swipeHint": "Un balayage complet lance l’action la plus à l’extérieur. Dans les comptes sans boîte Archives, Archiver place le message dans la corbeille.",
+    "swipeLeft": "Balayer vers la gauche",
+    "swipeMove": "Déplacer",
+    "swipeNone": "Aucune",
+    "swipeRead": "Lu / Non lu",
+    "swipeRight": "Balayer vers la droite",
     "theme": "Thème",
     "themes": {
       "dark": "Sombre",

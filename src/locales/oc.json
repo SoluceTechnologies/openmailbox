@@ -312,6 +312,13 @@
     "notifyNewMail": "Messatges novèls",
     "openSystemSettings": "Dobrir los paramètres",
     "reading": "Lectura",
+    "swipe": "Opcions de lisament",
+    "swipeHint": "Un lisament complet lança l’accion la mai a l’exterior. Dins los comptes sens bóstia d’archius, Archivar plaça lo messatge a l’escobilhièr.",
+    "swipeLeft": "Lisar cap a esquèrra",
+    "swipeMove": "Desplaçar",
+    "swipeNone": "Cap",
+    "swipeRead": "Legit / Pas legit",
+    "swipeRight": "Lisar cap a drecha",
     "theme": "Tèma",
     "themes": {
       "dark": "Escur",

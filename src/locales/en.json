@@ -312,6 +312,13 @@
     "notifyNewMail": "New Mail",
     "openSystemSettings": "Open Settings",
     "reading": "Reading",
+    "swipe": "Swipe Options",
+    "swipeHint": "A full swipe runs the outermost action. In accounts without an Archive mailbox, Archive moves mail to the Trash.",
+    "swipeLeft": "Swipe Left",
+    "swipeMove": "Move",
+    "swipeNone": "None",
+    "swipeRead": "Read / Unread",
+    "swipeRight": "Swipe Right",
     "theme": "Theme",
     "themes": {
       "dark": "Dark",
