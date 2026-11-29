@@ -69,6 +69,8 @@ pub struct Worker {
     connection_used_at: i64,
     active_mailboxes: VecDeque<i64>,
     mailbox_list_refreshed_at: Option<Instant>,
+    failed: bool,
+    synced_at: Option<i64>,
 }
 
 impl Worker {
@@ -95,6 +97,8 @@ impl Worker {
             connection_used_at: 0,
             active_mailboxes: VecDeque::new(),
             mailbox_list_refreshed_at: None,
+            failed: false,
+            synced_at: None,
         }
     }
 
@@ -325,6 +329,7 @@ impl Worker {
             Error::Network(message) => (SyncErrorKind::Network, message.clone()),
             other => (SyncErrorKind::Server, other.to_string()),
         };
+        self.failed = true;
         self.set_status(SyncStatus::Failed { kind, message });
     }
 
@@ -338,9 +343,13 @@ impl Worker {
             result = self.sync_once(mailbox_ids, force).await;
         }
         match result {
-            Ok(()) => self.set_status(SyncStatus::Idle {
-                last_synced_at: Some(now_millis()),
-            }),
+            Ok(()) => {
+                self.failed = false;
+                self.synced_at = Some(now_millis());
+                self.set_status(SyncStatus::Idle {
+                    last_synced_at: self.synced_at,
+                });
+            }
             Err(error) => self.report(error),
         }
     }
@@ -655,6 +664,7 @@ impl Worker {
         }
         let mut changed_mailboxes = HashSet::new();
         let mut drafts_saved = false;
+        let mut completed = false;
         for pending in self.store.due_operations(&self.account.id, now_millis())? {
             let Some(payload) = self.store.begin_operation(pending.id)? else {
                 continue;
@@ -664,10 +674,16 @@ impl Worker {
                     .fail_operation(pending.id, "unreadable operation")?;
                 continue;
             };
-            match self.execute(&operation, &mut changed_mailboxes).await {
+            let reused = self.connection.is_some();
+            let mut result = self.execute(&operation, &mut changed_mailboxes).await;
+            if reused && self.connection.is_none() && matches!(result, Err(Error::Network(_))) {
+                result = self.execute(&operation, &mut changed_mailboxes).await;
+            }
+            match result {
                 Ok(()) => {
                     drafts_saved |= matches!(operation, Operation::AppendDraft { .. });
                     self.store.complete_operation(pending.id)?;
+                    completed = true;
                 }
                 Err(error @ (Error::Network(_) | Error::Auth)) => {
                     let attempts = pending.attempts + 1;
@@ -702,6 +718,12 @@ impl Worker {
                     }
                 }
             }
+        }
+        if completed && self.failed {
+            self.failed = false;
+            self.set_status(SyncStatus::Idle {
+                last_synced_at: self.synced_at,
+            });
         }
         if !changed_mailboxes.is_empty() {
             for mailbox_id in &changed_mailboxes {
