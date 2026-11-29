@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -89,6 +89,16 @@ function InviteCardImpl({ emailId, accountId, source, invite, senders }: InviteC
   const replier =
     invite.replier && invite.replier.partstat !== 'NEEDS-ACTION' ? { address: invite.replier.address, partstat: invite.replier.partstat } : undefined;
   const [open, setOpen] = useState(!answer);
+  const myReply =
+    replier && senders.some((sender) => sender.email.toLowerCase() === replier.address.email.toLowerCase()) ? replier.partstat : undefined;
+  const repliedAt = invite.stamp?.getTime();
+
+  useEffect(() => {
+    if (!myReply || repliedAt === undefined) return;
+    const current = useSettingsStore.getState().inviteAnswers[invite.uid];
+    if (current && (current.at ?? 0) >= repliedAt) return;
+    setInviteAnswer(invite.uid, invite.sequence, myReply, repliedAt);
+  }, [myReply, repliedAt, invite.uid, invite.sequence, setInviteAnswer]);
 
   const banner =
     invite.method === 'CANCEL'
@@ -131,7 +141,7 @@ function InviteCardImpl({ emailId, accountId, source, invite, senders }: InviteC
       setBusy(false);
       return;
     }
-    setInviteAnswer(invite.uid, invite.sequence, partstat);
+    setInviteAnswer(invite.uid, invite.sequence, partstat, Date.now());
     if (partstat === 'DECLINED') await removeInviteEvent(invite.uid);
     else setNotAdded((await addInviteEvent(invite).catch(() => 'unavailable')) !== 'added');
     setBusy(false);

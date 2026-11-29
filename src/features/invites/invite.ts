@@ -23,6 +23,7 @@ export interface Invite {
   me?: { address: MailAddress; partstat: Partstat; rsvp: boolean };
   repeat?: { frequency: Frequency; interval: number; until?: Date; count?: number };
   replier?: { address: MailAddress; partstat: Partstat };
+  stamp?: Date;
 }
 
 const METHODS: InviteMethod[] = ['REQUEST', 'CANCEL', 'REPLY', 'PUBLISH'];
@@ -84,6 +85,7 @@ export function parseInvite(ics: string, myAddresses: string[]): Invite | null {
   const frequency = rrule instanceof ICAL.Recur ? FREQUENCIES.find((candidate) => candidate === rrule.freq) : undefined;
   const replierProperty = method === 'REPLY' ? attendees[0] : undefined;
   const zone = event.startDate.zone?.tzid;
+  const stamp = vevent.getFirstPropertyValue('dtstamp');
   return {
     method,
     uid: event.uid,
@@ -109,6 +111,7 @@ export function parseInvite(ics: string, myAddresses: string[]): Invite | null {
         ? { frequency, interval: rrule.interval || 1, until: rrule.until?.toJSDate(), count: rrule.count ?? undefined }
         : undefined,
     replier: replierProperty ? { address: addressOf(replierProperty)!, partstat: partstatOf(replierProperty) } : undefined,
+    stamp: stamp instanceof ICAL.Time ? stamp.toJSDate() : undefined,
   };
 }
 

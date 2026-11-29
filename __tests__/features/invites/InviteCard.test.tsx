@@ -28,6 +28,24 @@ function showInvite(ics: string) {
   return renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
 }
 
+function myReply(partstat: string, stamp: string) {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'METHOD:REPLY',
+    'BEGIN:VEVENT',
+    'UID:kickoff-2026@google.com',
+    `DTSTAMP:${stamp}`,
+    'DTSTART:20261203T090000Z',
+    'DTEND:20261203T100000Z',
+    'SUMMARY:Atlas kickoff',
+    'ORGANIZER;CN=Claire Dubois:mailto:claire@atlas.example',
+    `ATTENDEE;PARTSTAT=${partstat};CN=Bob Martin:mailto:bob@example.com`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
 describe('invitation card', () => {
   beforeAll(async () => {
     jest.useFakeTimers({ now: new Date('2026-11-27T08:00:00Z'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
@@ -98,7 +116,9 @@ describe('invitation card', () => {
       }),
     );
     expect(calendar.createEventAsync).toHaveBeenCalled();
-    expect(useSettingsStore.getState().inviteAnswers).toEqual({ 'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED' } });
+    expect(useSettingsStore.getState().inviteAnswers).toEqual({
+      'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED', at: Date.now() },
+    });
     expect(screen.getByRole('button', { name: 'Accept' })).toBeSelected();
   });
 
@@ -155,6 +175,36 @@ describe('invitation card', () => {
     showInvite(GOOGLE_INVITE.replace('SEQUENCE:0', 'SEQUENCE:1'));
     expect(await screen.findByText('This invitation was updated.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Accept' })).not.toBeSelected();
+  });
+
+  it('folds an invitation answered from another device', async () => {
+    const { unmount } = showInvite(myReply('DECLINED', '20261127T090000Z'));
+    expect(await screen.findByText('Bob Martin declined.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers['kickoff-2026@google.com']).toEqual({
+      sequence: 0,
+      partstat: 'DECLINED',
+      at: Date.UTC(2026, 10, 27, 9),
+    });
+    unmount();
+    queryClient.removeQueries({ queryKey: queryKeys.body('email-1') });
+    showInvite(GOOGLE_INVITE);
+    expect(await screen.findByText('You declined')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it('keeps the latest answer when an older reply is read', async () => {
+    useSettingsStore.setState({
+      inviteAnswers: { 'kickoff-2026@google.com': { sequence: 0, partstat: 'DECLINED', at: Date.UTC(2026, 10, 27, 9) } },
+    });
+    showInvite(myReply('ACCEPTED', '20261127T080000Z'));
+    expect(await screen.findByText('Bob Martin accepted.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers['kickoff-2026@google.com'].partstat).toBe('DECLINED');
+  });
+
+  it("does not take someone else's answer as mine", async () => {
+    showInvite(REPLY_INVITE);
+    expect(await screen.findByText('Claire Dubois might attend.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers).toEqual({});
   });
 
   it('keeps one invitation file next to the card', async () => {

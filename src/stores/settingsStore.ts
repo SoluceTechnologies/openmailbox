@@ -63,7 +63,7 @@ interface SettingsState {
   categorySeenAt: Partial<Record<InboxFilter, number>>;
   filterEnabled: boolean;
   filterCriteria: FilterCriteria;
-  inviteAnswers: Record<string, { sequence: number; partstat: Partstat }>;
+  inviteAnswers: Record<string, { sequence: number; partstat: Partstat; at?: number }>;
   inviteEvents: Record<string, string>;
   swipeLeft: SwipeChoice;
   swipeRight: SwipeChoice;
@@ -89,7 +89,7 @@ interface SettingsState {
   markCategorySeen: (filter: InboxFilter, receivedAt: number) => void;
   setFilterEnabled: (enabled: boolean) => void;
   setFilterCriteria: (criteria: Partial<FilterCriteria>) => void;
-  setInviteAnswer: (uid: string, sequence: number, partstat: Partstat) => void;
+  setInviteAnswer: (uid: string, sequence: number, partstat: Partstat, at: number) => void;
   setInviteEvent: (uid: string, eventId: string | null) => void;
   setSwipeLeft: (choice: SwipeChoice) => void;
   setSwipeRight: (choice: SwipeChoice) => void;
@@ -138,7 +138,8 @@ export const useSettingsStore = create<SettingsState>()(
       setFilterCriteria: (criteria) => set(({ filterCriteria }) => ({ filterCriteria: { ...filterCriteria, ...criteria } })),
       setSwipeLeft: (swipeLeft) => set({ swipeLeft }),
       setSwipeRight: (swipeRight) => set({ swipeRight }),
-      setInviteAnswer: (uid, sequence, partstat) => set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat } } })),
+      setInviteAnswer: (uid, sequence, partstat, at) =>
+        set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat, at } } })),
       setInviteEvent: (uid, eventId) =>
         set(({ inviteEvents }) => {
           const { [uid]: _previous, ...others } = inviteEvents;
