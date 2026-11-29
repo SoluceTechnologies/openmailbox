@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -9,10 +9,17 @@ import { setThreadFlagged, setThreadRead } from '@/core/actions';
 import { useMailboxes } from '@/core/hooks';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
-import { ActionList, Sheet, Typography } from '@/ui/components';
+import { ActionList, IconButton, Sheet } from '@/ui/components';
 
 import { deleteThreadsForever, moveWithUndo } from '../moves';
-import { availableThreadActions, deletesForGood, indexMailboxes, threadActionContext } from '../threadActions';
+import {
+  availableThreadActions,
+  deletesForGood,
+  indexMailboxes,
+  THREAD_ACTION_PRESENTATION,
+  threadActionContext,
+  type ThreadActionId,
+} from '../threadActions';
 
 export type MarkAction = 'markRead' | 'markUnread' | 'flag' | 'unflag';
 
@@ -94,21 +101,14 @@ export function SelectionToolbar({ threads, onDone }: SelectionToolbarProps) {
     actions.mark(action);
   };
 
-  const button = (label: string, onPress: () => void, disabled = false, destructive = false) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      hitSlop={8}
-      style={styles.button}
-    >
-      <Typography weight="600" color={disabled ? colors.textTertiary : destructive ? colors.danger : colors.primary}>
-        {label}
-      </Typography>
-    </Pressable>
-  );
+  const button = (action: ThreadActionId, onPress: () => void, disabled: boolean, label = t(THREAD_ACTION_PRESENTATION[action].label)) => {
+    const { Icon, destructive } = THREAD_ACTION_PRESENTATION[action];
+    return (
+      <IconButton variant="plain" size={44} accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}>
+        <Icon size={24} color={destructive ? colors.danger : colors.primary} />
+      </IconButton>
+    );
+  };
 
   return (
     <>
@@ -118,10 +118,10 @@ export function SelectionToolbar({ threads, onDone }: SelectionToolbarProps) {
           { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderTopColor: colors.border },
         ]}
       >
-        {button(t('threads.mark'), () => setMarking(true), actions.empty)}
-        {button(t('threads.move'), actions.move, !actions.canMove)}
-        {button(t('threads.archive'), actions.archive, !actions.canArchive)}
-        {button(t('threads.delete'), actions.remove, actions.empty, true)}
+        {button('flag', () => setMarking(true), actions.empty, t('threads.mark'))}
+        {button('move', actions.move, !actions.canMove)}
+        {button('archive', actions.archive, !actions.canArchive)}
+        {button('delete', actions.remove, actions.empty)}
       </View>
       <Sheet visible={marking} onClose={() => setMarking(false)} title={t('threads.mark')}>
         <ActionList
@@ -145,10 +145,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    justifyContent: 'space-around',
+    paddingTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  button: { paddingVertical: 6 },
 });
