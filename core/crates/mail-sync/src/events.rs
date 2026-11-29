@@ -63,6 +63,7 @@ fn dispatch(receiver: Receiver<CoreEvent>, sink: EventSink) {
             let _ = catch_unwind(AssertUnwindSafe(|| sink(event)));
         }
     }
+    std::mem::forget(sink);
 }
 
 fn coalesce(batch: Vec<CoreEvent>) -> Vec<CoreEvent> {
