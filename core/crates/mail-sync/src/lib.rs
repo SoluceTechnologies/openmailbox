@@ -149,7 +149,6 @@ impl Engine {
         idle: Option<JoinHandle<()>>,
     ) -> AccountHandle {
         let (commands, receiver) = mpsc::unbounded_channel();
-        let heartbeat = Heartbeat::default();
         let worker = Worker::new(
             account.clone(),
             secret.clone(),
@@ -158,8 +157,8 @@ impl Engine {
             self.store.clone(),
             self.events.clone(),
             receiver,
-            heartbeat.clone(),
         );
+        let heartbeat = worker.heartbeat.clone();
         AccountHandle {
             worker: self.runtime.spawn(worker.run()),
             account,

@@ -63,7 +63,7 @@ pub struct Worker {
     pub store: Arc<Store>,
     pub events: Events,
     pub receiver: mpsc::UnboundedReceiver<Command>,
-    heartbeat: Heartbeat,
+    pub heartbeat: Heartbeat,
     deferred: VecDeque<Command>,
     connection: Option<ImapConnection>,
     connection_used_at: i64,
@@ -80,7 +80,6 @@ impl Worker {
         store: Arc<Store>,
         events: Events,
         receiver: mpsc::UnboundedReceiver<Command>,
-        heartbeat: Heartbeat,
     ) -> Worker {
         Worker {
             account,
@@ -90,7 +89,7 @@ impl Worker {
             store,
             events,
             receiver,
-            heartbeat,
+            heartbeat: Heartbeat::default(),
             deferred: VecDeque::new(),
             connection: None,
             connection_used_at: 0,

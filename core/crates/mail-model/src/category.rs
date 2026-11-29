@@ -1026,7 +1026,7 @@ pub fn classify(sender: Option<&str>, subject: Option<&str>, signals: SendingSig
     if mentions_an_emoji(&text) {
         promotion += 1;
     }
-    if text.contains(|character| character == '!' || character == '¡') {
+    if text.contains(['!', '¡']) {
         promotion += 1;
     }
     if signals.one_click {

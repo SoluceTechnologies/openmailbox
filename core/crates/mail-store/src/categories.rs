@@ -88,14 +88,15 @@ pub(crate) fn classify_again(connection: &Connection) -> Result<()> {
         return Ok(());
     }
     let transaction = connection.unchecked_transaction().storage()?;
-    let stored: Vec<(
+    type Stored = (
         i64,
         Option<String>,
         Option<String>,
         Option<i64>,
         Option<i64>,
         String,
-    )> = transaction
+    );
+    let stored: Vec<Stored> = transaction
         .prepare(
             "SELECT e.id, e.sender, e.subject, e.signals, e.category, a.email
                  FROM email e JOIN account a ON a.id = e.account_id

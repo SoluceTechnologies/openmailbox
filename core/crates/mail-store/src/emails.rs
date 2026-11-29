@@ -848,7 +848,8 @@ impl Store {
             if after == i64::MAX {
                 return Ok(false);
             }
-            let rows: Vec<(i64, Option<i64>, Option<String>, String, Option<String>)> = transaction
+            type Row = (i64, Option<i64>, Option<String>, String, Option<String>);
+            let rows: Vec<Row> = transaction
                 .prepare_cached(
                     "SELECT e.id, e.search_key, e.subject, e.from_json || e.to_json || e.cc_json,
                        COALESCE(substr(b.text, 1, ?1), e.preview)
@@ -868,7 +869,8 @@ impl Store {
                     .into_iter()
                     .flatten()
                     .any(indexed_differently);
-                Some((*email_id, (*search_key)?, subject, body)).filter(|_| differs)
+                let search_key = (*search_key)?;
+                differs.then_some((*email_id, search_key, subject, body))
             });
             for (email_id, search_key, subject, body) in changed {
                 transaction
