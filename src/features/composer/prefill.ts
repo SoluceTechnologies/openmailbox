@@ -98,7 +98,7 @@ const QUOTE_MARK = '<div class="openmailbox-quote">';
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
 
 export function signatureBlock(markup: string): string {
-  return markup ? `${SIGNATURE_MARK}<br><br>${markup}</div>` : '';
+  return markup ? `${SIGNATURE_MARK}<br>${markup}</div>` : '';
 }
 
 export function quoteBlock(markup: string): string {
