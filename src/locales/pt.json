@@ -450,6 +450,15 @@
     "failed": "Não foi possível verificar a assinatura",
     "allow": "Permitir",
     "getKey": "Obter chave",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "encrypted": "Mensagem criptografada",
+    "decrypted": "Descriptografada, não é salva neste aparelho",
+    "decrypt": "Descriptografar",
+    "decryptFailed": "Não foi possível descriptografar a mensagem",
+    "chooseProvider": "Escolha um app OpenPGP nos ajustes de leitura para descriptografar",
+    "notSupported": "Mensagens criptografadas não podem ser lidas neste aparelho",
+    "notSigned": "Não assinada",
+    "innerSignature": "Contém uma assinatura não verificada",
+    "accessDenied": "O Open Mailbox não recebeu acesso ao app OpenPGP"
   }
 }

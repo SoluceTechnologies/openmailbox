@@ -224,7 +224,7 @@ describe('thread list', () => {
   });
 
   it('previews a thread on long press without marking it read', async () => {
-    core.body.mockResolvedValue({ text: 'Bonjour, voici la facture du mois.', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: [] });
+    core.body.mockResolvedValue({ text: 'Bonjour, voici la facture du mois.', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [] });
     renderWithProviders(<MailboxScreen />);
     fireEvent(await screen.findByText('Facture disponible'), 'longPress');
 

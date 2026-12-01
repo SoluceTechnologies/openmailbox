@@ -337,6 +337,8 @@ pub struct RenderedBody {
     pub calendar: Option<String>,
     /// PGP/MIME signed at the top level. Says nothing about whether the signature is good.
     pub pgp_signed: bool,
+    /// PGP/MIME encrypted at the top level: the body is empty, the plain text is never stored.
+    pub pgp_encrypted: bool,
 }
 
 /// Files with the signed content of a message and its detached signature.

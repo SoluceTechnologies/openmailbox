@@ -49,6 +49,11 @@ pub enum Command {
         directory: PathBuf,
         reply: oneshot::Sender<Result<SignedPartFiles>>,
     },
+    SaveEncryptedPart {
+        email_id: i64,
+        directory: PathBuf,
+        reply: oneshot::Sender<Result<String>>,
+    },
     DrainOperations,
     Disconnect,
     SyncInboxes {
@@ -243,6 +248,21 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::SaveEncryptedPart {
+                email_id,
+                directory,
+                reply,
+            } => {
+                let mut result = self.save_encrypted_part(email_id, &directory).await;
+                if retry_on_new_connection(&result) {
+                    self.connection = None;
+                    result = self.save_encrypted_part(email_id, &directory).await;
+                }
+                if let Err(error) = &result {
+                    self.forget_connection_on(error);
+                }
+                let _ = reply.send(result);
+            }
             other => self.deferred.push_back(other),
         }
     }
@@ -262,7 +282,8 @@ impl Worker {
                 }
                 command @ (Command::FetchBody { .. }
                 | Command::SaveAttachment { .. }
-                | Command::SaveSignedParts { .. }) => self.handle_urgent(command).await,
+                | Command::SaveSignedParts { .. }
+                | Command::SaveEncryptedPart { .. }) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -680,6 +701,16 @@ impl Worker {
             content_path: write("content", parts.content)?,
             signature_path: write("signature.asc", parts.signature)?,
         })
+    }
+
+    /// Writes the OpenPGP data of an encrypted message, still encrypted.
+    async fn save_encrypted_part(&mut self, email_id: i64, directory: &Path) -> Result<String> {
+        let raw = self.fetch_raw(email_id).await?;
+        let payload = mail_mime::encrypted_payload(&raw).ok_or(Error::NotFound)?;
+        let target = directory.join(format!("{email_id}-encrypted.asc"));
+        std::fs::create_dir_all(directory).map_err(|error| Error::Storage(error.to_string()))?;
+        std::fs::write(&target, payload).map_err(|error| Error::Storage(error.to_string()))?;
+        Ok(target.to_string_lossy().into_owned())
     }
 
     async fn save_attachment(

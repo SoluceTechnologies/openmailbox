@@ -20,7 +20,7 @@ mod pgp;
 mod tnef;
 
 pub use images::readable_png;
-pub use pgp::{SignedParts, signed_parts};
+pub use pgp::{SignedParts, encrypted_payload, signed_parts};
 
 const PREVIEW_LENGTH: usize = 180;
 const INLINE_IMAGE_LIMIT: usize = 2 * 1024 * 1024;
@@ -217,6 +217,20 @@ pub fn with_bcc_header(raw: &[u8], recipients: &[String]) -> Vec<u8> {
 
 pub fn render(raw: &[u8]) -> Result<RenderedBody> {
     let message = charsets::parse(raw).ok_or_else(|| Error::Server("unreadable message".into()))?;
+    if pgp::encrypted_children(&message).is_some() {
+        // nothing to show until an OpenPGP app has decrypted it
+        return Ok(RenderedBody {
+            html: None,
+            text: String::new(),
+            bcc: addresses(message.bcc()),
+            has_remote_content: false,
+            attachments: Vec::new(),
+            unsubscribe: unsubscribe(&message),
+            calendar: None,
+            pgp_signed: false,
+            pgp_encrypted: true,
+        });
+    }
     let has_html = message
         .html_body()
         .any(|part| part.is_content_type("text", "html"));
@@ -257,6 +271,7 @@ pub fn render(raw: &[u8]) -> Result<RenderedBody> {
         unsubscribe: unsubscribe(&message),
         calendar: calendar(&message),
         pgp_signed: signature.is_some(),
+        pgp_encrypted: false,
     })
 }
 
@@ -452,6 +467,7 @@ fn tnef_message(tnef: tnef::Tnef) -> Result<SavedMessage> {
             unsubscribe: None,
             calendar: None,
             pgp_signed: false,
+            pgp_encrypted: false,
         },
     })
 }

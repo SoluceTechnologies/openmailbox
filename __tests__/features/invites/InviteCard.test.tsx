@@ -24,7 +24,7 @@ const CHIPS = [
 ];
 
 function showInvite(ics: string) {
-  core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: CHIPS, calendar: ics });
+  core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: CHIPS, calendar: ics });
   return renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
 }
 
@@ -215,7 +215,7 @@ describe('invitation card', () => {
   });
 
   it('keeps an unnamed invitation part when it is the only file', async () => {
-    core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: [CHIPS[0]], calendar: GOOGLE_INVITE });
+    core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [CHIPS[0]], calendar: GOOGLE_INVITE });
     renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
     await screen.findByText('Atlas kickoff');
     expect(screen.getByRole('button', { name: 'Open attachment-1' })).toBeOnTheScreen();

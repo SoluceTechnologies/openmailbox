@@ -11,11 +11,14 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.openintents.openpgp.IOpenPgpService2
+import org.openintents.openpgp.OpenPgpDecryptionResult
 import org.openintents.openpgp.OpenPgpError
 import org.openintents.openpgp.OpenPgpSignatureResult
 import org.openintents.openpgp.util.OpenPgpApi
 import org.openintents.openpgp.util.OpenPgpServiceConnection
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -23,6 +26,9 @@ import java.util.concurrent.TimeUnit
 
 private const val REQUEST_CODE = 0x5047
 private const val BIND_TIMEOUT_SECONDS = 10L
+
+/** Mail is limited to 25 MB of attachments, anything far bigger is a decompression bomb. */
+private const val MAX_PLAIN_BYTES = 50 * 1024 * 1024
 
 /**
  * Client of an app implementing the OpenPGP API.
@@ -32,6 +38,11 @@ private const val BIND_TIMEOUT_SECONDS = 10L
  */
 class OpenPgpModule : Module() {
   private val screens = ConcurrentHashMap<String, PendingIntent>()
+
+  /** What a provider screen answered with, needed to repeat the request which asked for it. */
+  private val answers = ConcurrentHashMap<String, Intent>()
+
+  @Volatile private var openScreenId: String? = null
 
   @Volatile private var openScreen: Promise? = null
 
@@ -61,6 +72,20 @@ class OpenPgpModule : Module() {
       }
     }
 
+    AsyncFunction("checkAccess") { provider: String ->
+      checkAccess(provider)
+    }
+
+    // `answered` is the id of the provider screen which was just completed, for example to type a password
+    AsyncFunction("decrypt") { provider: String, path: String, sender: String, answered: String? ->
+      val encrypted = File(path)
+      try {
+        decrypt(provider, encrypted, sender, answered?.let(answers::remove))
+      } finally {
+        encrypted.delete()
+      }
+    }
+
     AsyncFunction("openProviderScreen") { id: String, promise: Promise ->
       val screen = screens.remove(id)
       val activity = appContext.currentActivity
@@ -69,6 +94,7 @@ class OpenPgpModule : Module() {
         return@AsyncFunction
       }
       openScreen = promise
+      openScreenId = id
       activity.runOnUiThread {
         try {
           // Android 14+ only lets the provider's PendingIntent start a screen if we allow it
@@ -90,6 +116,12 @@ class OpenPgpModule : Module() {
 
     OnActivityResult { _, payload ->
       if (payload.requestCode == REQUEST_CODE) {
+        val id = openScreenId
+        val data = payload.data
+        if (payload.resultCode == Activity.RESULT_OK && id != null && data != null) {
+          answers.clear()
+          answers[id] = data
+        }
         openScreen?.resolve(payload.resultCode == Activity.RESULT_OK)
         openScreen = null
       }
@@ -109,6 +141,62 @@ class OpenPgpModule : Module() {
     val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
     return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
       OpenPgpApi.RESULT_CODE_SUCCESS -> result(reply, screen)
+      OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
+        mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
+      else -> {
+        @Suppress("DEPRECATION")
+        val error = reply.getParcelableExtra<OpenPgpError>(OpenPgpApi.RESULT_ERROR)
+        mapOf("kind" to "error", "message" to error?.message)
+      }
+    }
+  }
+
+  /** Whether the provider already lets this app use it, else the screen which asks the user. */
+  private fun checkAccess(provider: String): Map<String, Any?> {
+    val reply = withProvider(provider) { api ->
+      api.executeApi(Intent(OpenPgpApi.ACTION_CHECK_PERMISSION), null as InputStream?, null)
+    } ?: return mapOf("kind" to "unavailable")
+
+    @Suppress("DEPRECATION")
+    val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
+    return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
+      OpenPgpApi.RESULT_CODE_SUCCESS -> mapOf("kind" to "granted")
+      OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
+        mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
+      else -> mapOf("kind" to "unavailable")
+    }
+  }
+
+  /** The plain text is only ever held in memory. */
+  private fun decrypt(provider: String, encrypted: File, sender: String, answer: Intent?): Map<String, Any?> {
+    val request = answer?.takeIf { it.action == OpenPgpApi.ACTION_DECRYPT_VERIFY }
+      ?: Intent(OpenPgpApi.ACTION_DECRYPT_VERIFY).apply { putExtra(OpenPgpApi.EXTRA_SENDER_ADDRESS, sender) }
+    val plain = BoundedOutput(MAX_PLAIN_BYTES)
+    val reply = withProvider(provider) { api ->
+      encrypted.inputStream().use { api.executeApi(request, it, plain) }
+    } ?: return mapOf("kind" to "unavailable")
+
+    @Suppress("DEPRECATION")
+    val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
+    return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
+      OpenPgpApi.RESULT_CODE_SUCCESS -> {
+        @Suppress("DEPRECATION")
+        val decryption = reply.getParcelableExtra<OpenPgpDecryptionResult>(OpenPgpApi.RESULT_DECRYPTION)
+        @Suppress("DEPRECATION")
+        val signature = reply.getParcelableExtra<OpenPgpSignatureResult>(OpenPgpApi.RESULT_SIGNATURE)
+        when {
+          // e.g. no integrity protection: the text could have been tampered with, don't show it
+          decryption?.result != OpenPgpDecryptionResult.RESULT_ENCRYPTED || plain.overflowed ->
+            mapOf("kind" to "error", "message" to null)
+          else -> mapOf(
+            "kind" to "decrypted",
+            "data" to plain.toByteArray(),
+            "signature" to
+              if (signature == null || signature.result == OpenPgpSignatureResult.RESULT_NO_SIGNATURE) null
+              else result(reply, screen),
+          )
+        }
+      }
       OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
         mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
       else -> {
@@ -173,5 +261,19 @@ class OpenPgpModule : Module() {
       // throws when binding failed
       runCatching { connection.unbindFromService() }
     }
+  }
+}
+
+/** Keeps at most [limit] bytes. Goes on reading, so that the provider isn't blocked on the pipe. */
+private class BoundedOutput(private val limit: Int) : ByteArrayOutputStream() {
+  var overflowed = false
+    private set
+
+  override fun write(buffer: ByteArray, offset: Int, length: Int) {
+    if (overflowed || length > limit - size()) overflowed = true else super.write(buffer, offset, length)
+  }
+
+  override fun write(byte: Int) {
+    if (overflowed || size() >= limit) overflowed = true else super.write(byte)
   }
 }

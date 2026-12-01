@@ -38,6 +38,27 @@ fn fetches_cached_signed_bodies_again_to_mark_them() {
 }
 
 #[test]
+fn fetches_cached_encrypted_bodies_again_to_mark_them() {
+    let path = fresh_path("cached-encrypted");
+    {
+        let connection = Connection::open(&path).unwrap();
+        migrate_with(&connection, &MIGRATIONS[..18]).unwrap();
+        connection.execute_batch(SEED).unwrap();
+        connection
+            .execute_batch(
+                r#"INSERT INTO email_body (email_id, html, text, attachments_json, has_remote_content) VALUES
+                     (7, NULL, '', '[{"index":0,"filename":"attachment-1","mime_type":"application/pgp-encrypted","size":10}]', 0),
+                     (8, NULL, 'Plain', '[]', 0);"#,
+            )
+            .unwrap();
+    }
+    let store = Store::open(&path).unwrap();
+    assert!(store.body(7).unwrap().is_none());
+    assert!(!store.body(8).unwrap().unwrap().pgp_encrypted);
+    std::fs::remove_dir_all(path.parent().unwrap()).ok();
+}
+
+#[test]
 fn keeps_the_signed_mark_with_the_cached_body() {
     let path = fresh_path("signed-roundtrip");
     let store = Store::open(&path).unwrap();
@@ -53,6 +74,7 @@ fn keeps_the_signed_mark_with_the_cached_body() {
         unsubscribe: None,
         calendar: None,
         pgp_signed: true,
+        pgp_encrypted: false,
     };
     store.save_body(7, &body).unwrap();
     assert!(store.body(7).unwrap().unwrap().pgp_signed);

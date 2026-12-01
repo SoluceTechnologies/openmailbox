@@ -714,6 +714,16 @@ impl Engine {
         .await
     }
 
+    pub async fn save_encrypted_part(&self, email_id: i64, directory: PathBuf) -> Result<String> {
+        let account_id = self.store.account_of_email(email_id)?;
+        self.request(&account_id, |reply| Command::SaveEncryptedPart {
+            email_id,
+            directory,
+            reply,
+        })
+        .await
+    }
+
     pub async fn save_attachment(
         &self,
         email_id: i64,
@@ -1272,6 +1282,23 @@ pub fn save_attachment_from_file(path: &Path, index: u32, directory: &Path) -> R
         .unwrap_or_default();
     let target = directory
         .join(format!("{}-{index}", safe_file_name(&stem)))
+        .join(safe_file_name(&filename));
+    let parent = target.parent().ok_or(Error::NotFound)?;
+    std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;
+    std::fs::write(&target, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// Renders what an OpenPGP app decrypted. Kept in memory: nothing here is stored.
+pub fn render_decrypted(mime: &[u8]) -> Result<RenderedBody> {
+    mail_mime::render(mime)
+}
+
+/// Writes one attachment of a decrypted message, when the user opens it.
+pub fn save_decrypted_attachment(mime: &[u8], index: u32, directory: &Path) -> Result<String> {
+    let (filename, bytes) = mail_mime::attachment(mime, index).ok_or(Error::NotFound)?;
+    let target = directory
+        .join(index.to_string())
         .join(safe_file_name(&filename));
     let parent = target.parent().ok_or(Error::NotFound)?;
     std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;

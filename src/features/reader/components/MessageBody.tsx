@@ -16,6 +16,7 @@ import { Button, Spinner, Typography } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
 import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
+import { EncryptedMessage } from '@/features/openpgp/EncryptedMessage';
 import { SignatureBanner } from '@/features/openpgp/SignatureBanner';
 
 import { HtmlBody } from './HtmlBody';
@@ -82,12 +83,15 @@ export function BodyContent({
   hasRemoteContent,
   attachments,
   onOpen,
+  localOnly = false,
 }: {
   html?: string;
   text: string;
   hasRemoteContent: boolean;
   attachments: Attachment[];
   onOpen: (attachment: Attachment) => Promise<void>;
+  /** Never load anything from the network, whatever the settings say. */
+  localOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -109,7 +113,7 @@ export function BodyContent({
         </Pressable>
       ) : null}
       {html ? (
-        <HtmlBody html={html} allowRemoteContent={remoteAllowed} />
+        <HtmlBody html={html} allowRemoteContent={remoteAllowed && !localOnly} />
       ) : text.trim() ? (
         <Typography variant="body1" weight="400" selectable style={styles.text}>
           {segments.map((segment, index) =>
@@ -163,13 +167,24 @@ function MessageBodyImpl({ emailId, accountId, sender = '' }: { emailId: string;
       ) : null}
       {unsubscribe ? <UnsubscribeBanner emailId={emailId} list={unsubscribe} /> : null}
       {body.data.pgpSigned ? <SignatureBanner emailId={emailId} sender={sender} /> : null}
-      <BodyContent
-        html={html}
-        text={text}
-        hasRemoteContent={hasRemoteContent}
-        attachments={attachments}
-        onOpen={(attachment) => openAttachment(emailId, attachment)}
-      />
+      {body.data.pgpEncrypted ? (
+        <EncryptedMessage
+          emailId={emailId}
+          sender={sender}
+          renderContent={(plain, onOpen) => (
+            // remote content in a decrypted message could send its text to someone else
+            <BodyContent html={plain.html} text={plain.text} hasRemoteContent={false} attachments={plain.attachments} onOpen={onOpen} localOnly />
+          )}
+        />
+      ) : (
+        <BodyContent
+          html={html}
+          text={text}
+          hasRemoteContent={hasRemoteContent}
+          attachments={attachments}
+          onOpen={(attachment) => openAttachment(emailId, attachment)}
+        />
+      )}
     </View>
   );
 }

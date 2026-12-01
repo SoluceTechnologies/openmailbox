@@ -115,7 +115,7 @@ describe('reader', () => {
   describe('mailing lists', () => {
     const LIST_BODY = {
       text: 'Les nouvelles de la semaine.',
-      bcc: [], hasRemoteContent: false, pgpSigned: false,
+      bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false,
       attachments: [],
       unsubscribe: { httpsUrl: 'https://lists.example/leave', mailto: undefined, oneClick: false },
     };

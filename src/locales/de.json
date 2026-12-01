@@ -450,6 +450,15 @@
     "failed": "Die Signatur konnte nicht geprüft werden",
     "allow": "Erlauben",
     "getKey": "Schlüssel holen",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "encrypted": "Verschlüsselte Nachricht",
+    "decrypted": "Entschlüsselt, nicht auf diesem Gerät gespeichert",
+    "decrypt": "Entschlüsseln",
+    "decryptFailed": "Die Nachricht konnte nicht entschlüsselt werden",
+    "chooseProvider": "Wähle in den Leseeinstellungen eine OpenPGP-App zum Entschlüsseln",
+    "notSupported": "Verschlüsselte Nachrichten können auf diesem Gerät nicht gelesen werden",
+    "notSigned": "Nicht signiert",
+    "innerSignature": "Enthält eine nicht geprüfte Signatur",
+    "accessDenied": "Open Mailbox hat keinen Zugriff auf die OpenPGP-App erhalten"
   }
 }

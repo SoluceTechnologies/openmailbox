@@ -513,6 +513,7 @@ fn newsletter(fixture: &Fixture, unsubscribe: Unsubscribe) -> i64 {
                 unsubscribe: Some(unsubscribe),
                 calendar: None,
                 pgp_signed: false,
+                pgp_encrypted: false,
             },
         )
         .unwrap();
@@ -944,4 +945,25 @@ fn saves_an_attachment_of_a_saved_message() {
         save_attachment_from_file(&saved, 5, &directory),
         Err(Error::NotFound)
     ));
+}
+
+#[test]
+fn renders_and_saves_what_was_decrypted() {
+    let mime = b"Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nSecret\r\n--m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"../a.pdf\"\r\n\r\nPDF\r\n--m--\r\n";
+    let body = render_decrypted(mime).unwrap();
+    assert_eq!(body.text.trim(), "Secret");
+    assert!(!body.pgp_encrypted);
+
+    let directory =
+        std::env::temp_dir().join(format!("mail-sync-decrypted-{}", uuid::Uuid::new_v4()));
+    let path = save_decrypted_attachment(mime, body.attachments[0].index, &directory).unwrap();
+    // a hostile file name must stay inside the directory
+    assert!(
+        Path::new(&path)
+            .canonicalize()
+            .unwrap()
+            .starts_with(directory.canonicalize().unwrap())
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"PDF");
+    std::fs::remove_dir_all(directory).ok();
 }

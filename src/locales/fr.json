@@ -450,6 +450,15 @@
     "failed": "La signature n’a pas pu être vérifiée",
     "allow": "Autoriser",
     "getKey": "Obtenir la clé",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "encrypted": "Message chiffré",
+    "decrypted": "Déchiffré, non enregistré sur cet appareil",
+    "decrypt": "Déchiffrer",
+    "decryptFailed": "Le message n’a pas pu être déchiffré",
+    "chooseProvider": "Choisissez une application OpenPGP dans les réglages de lecture pour le déchiffrer",
+    "notSupported": "Les messages chiffrés ne peuvent pas être lus sur cet appareil",
+    "notSigned": "Non signé",
+    "innerSignature": "Contient une signature qui n’a pas été vérifiée",
+    "accessDenied": "Open Mailbox n’a pas obtenu l’accès à l’application OpenPGP"
   }
 }

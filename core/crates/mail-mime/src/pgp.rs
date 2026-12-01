@@ -1,4 +1,4 @@
-//! PGP/MIME signed messages (RFC 3156). The check itself happens outside the core.
+//! PGP/MIME signed and encrypted messages (RFC 3156). Checking and decrypting happen outside the core.
 
 use mail_parser::{Message, MessageParser, MessagePart};
 
@@ -35,6 +35,38 @@ pub(crate) fn signed_children<'m>(
     let (content, signature) = (children.next()?, children.next()?);
     (children.next().is_none() && signature.is_content_type("application", "pgp-signature"))
         .then_some((content, signature))
+}
+
+/// The version and payload parts of a message whose top level is PGP encrypted.
+///
+/// Only the top level counts: decrypting a part nested next to other content would let that
+/// content read the plain text back.
+pub(crate) fn encrypted_children<'m>(
+    message: &'m Message<'_>,
+) -> Option<(MessagePart<'m>, MessagePart<'m>)> {
+    let root = message.root_part();
+    let content_type = root.content_type()?;
+    let is_encrypted = content_type.ctype().eq_ignore_ascii_case("multipart")
+        && content_type
+            .subtype()
+            .is_some_and(|subtype| subtype.eq_ignore_ascii_case("encrypted"))
+        && content_type
+            .attribute("protocol")
+            .is_some_and(|protocol| protocol.eq_ignore_ascii_case("application/pgp-encrypted"));
+    if !is_encrypted {
+        return None;
+    }
+    let mut children = root.children();
+    let (version, payload) = (children.next()?, children.next()?);
+    (children.next().is_none() && version.is_content_type("application", "pgp-encrypted"))
+        .then_some((version, payload))
+}
+
+/// The OpenPGP data of an encrypted message.
+pub fn encrypted_payload(raw: &[u8]) -> Option<Vec<u8>> {
+    let message = MessageParser::default().parse(raw)?;
+    let (_, payload) = encrypted_children(&message)?;
+    Some(payload.decoded().into_owned())
 }
 
 pub fn signed_parts(raw: &[u8]) -> Option<SignedParts> {

@@ -243,6 +243,7 @@ pub struct RenderedBody {
     pub unsubscribe: Option<Unsubscribe>,
     pub calendar: Option<String>,
     pub pgp_signed: bool,
+    pub pgp_encrypted: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -657,6 +658,7 @@ impl From<mail_model::RenderedBody> for RenderedBody {
             }),
             calendar: body.calendar,
             pgp_signed: body.pgp_signed,
+            pgp_encrypted: body.pgp_encrypted,
         }
     }
 }
@@ -1026,6 +1028,38 @@ impl MailCore {
                     UnsubscribeOutcome::OpenInBrowser { url }
                 }
             })
+        })
+        .await
+    }
+
+    /// Downloads a PGP encrypted message again and writes its still encrypted data.
+    pub async fn save_encrypted_part(
+        &self,
+        email_id: String,
+        directory: String,
+    ) -> CoreResult<String> {
+        let email_id = parse_id(&email_id)?;
+        self.asynchronous(async move |engine| {
+            engine
+                .save_encrypted_part(email_id, PathBuf::from(directory))
+                .await
+        })
+        .await
+    }
+
+    pub async fn render_decrypted(&self, mime: Vec<u8>) -> CoreResult<RenderedBody> {
+        self.blocking(move |_| mail_sync::render_decrypted(&mime).map(Into::into))
+            .await
+    }
+
+    pub async fn save_decrypted_attachment(
+        &self,
+        mime: Vec<u8>,
+        index: u32,
+        directory: String,
+    ) -> CoreResult<String> {
+        self.blocking(move |_| {
+            mail_sync::save_decrypted_attachment(&mime, index, Path::new(&directory))
         })
         .await
     }

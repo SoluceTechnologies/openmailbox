@@ -90,7 +90,7 @@ describe('composer', () => {
       mockParams = { mode: 'forward', emailId: 'email-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
       core.threadEmails.mockResolvedValue([makeEmail({ hasAttachment: true })]);
       const original = [{ index: 0, filename: 'Plan.pdf', mimeType: 'application/pdf', size: 1_000 }];
-      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: original });
+      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: original });
       (forwardedAttachments as jest.Mock).mockResolvedValue([{ ...DEVIS, filename: 'Plan.pdf', size: 1_000 }]);
       renderWithProviders(<ComposeScreen />);
 
@@ -102,7 +102,7 @@ describe('composer', () => {
       mockParams = { mode: 'forward', emailId: 'email-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
       core.threadEmails.mockResolvedValue([makeEmail({ hasAttachment: true })]);
       const original = [{ index: 0, filename: 'Plan.pdf', mimeType: 'application/pdf', size: 1_000 }];
-      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: original });
+      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: original });
       let finish: (attachments: (typeof DEVIS)[]) => void = () => undefined;
       (forwardedAttachments as jest.Mock).mockReturnValue(new Promise((resolve) => (finish = resolve)));
       renderWithProviders(<ComposeScreen />);
@@ -123,7 +123,7 @@ describe('composer', () => {
       mockParams = { mode: 'forward', emailId: 'email-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
       core.threadEmails.mockResolvedValue([makeEmail({ hasAttachment: true })]);
       const original = [{ index: 0, filename: 'Plan.pdf', mimeType: 'application/pdf', size: 1_000 }];
-      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: original });
+      core.body.mockResolvedValue({ text: 'Voici le plan.', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: original });
       (forwardedAttachments as jest.Mock).mockRejectedValue(new Error('offline'));
       renderWithProviders(<ComposeScreen />);
 
@@ -287,7 +287,7 @@ describe('composer', () => {
     it('puts the quote of a plain-text reply in the HTML part too', async () => {
       mockParams = { mode: 'reply', emailId: 'email-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
       core.threadEmails.mockResolvedValue([makeEmail()]);
-      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: [] });
+      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [] });
       renderWithProviders(<ComposeScreen />);
       await screen.findByText(/> Bonjour/);
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Send' })));
@@ -300,7 +300,7 @@ describe('composer', () => {
     it('focuses the start of the body when replying', async () => {
       mockParams = { mode: 'reply', emailId: 'email-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
       core.threadEmails.mockResolvedValue([makeEmail()]);
-      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: [] });
+      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [] });
       renderWithProviders(<ComposeScreen />);
       await screen.findByText(/> Bonjour/);
       await waitFor(() => expect(enriched.setSelection).toHaveBeenCalledWith(0, 0));
@@ -372,7 +372,7 @@ describe('composer', () => {
           cc: [{ email: 'carol@example.org' }],
         }),
       ]);
-      core.body.mockResolvedValue({ html: SAVED, text: 'Encore', bcc: [{ email: 'dave@example.org' }], hasRemoteContent: false, pgpSigned: false, attachments: [] });
+      core.body.mockResolvedValue({ html: SAVED, text: 'Encore', bcc: [{ email: 'dave@example.org' }], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [] });
       enriched.getHTML.mockResolvedValue('<html><p>Encore</p></html>');
     });
 
@@ -686,7 +686,7 @@ describe('composer', () => {
       core.threadEmails.mockResolvedValue([
         makeEmail({ to: [{ name: undefined, email: 'INFO@example.com' }, { name: 'Carol', email: 'carol@example.org' }] }),
       ]);
-      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, attachments: [] });
+      core.body.mockResolvedValue({ text: 'Bonjour', bcc: [], hasRemoteContent: false, pgpSigned: false, pgpEncrypted: false, attachments: [] });
       renderWithProviders(<ComposeScreen />);
 
       expect(await screen.findByText('Cc/Bcc, From: info@example.com')).toBeOnTheScreen();

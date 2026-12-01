@@ -450,6 +450,15 @@
     "failed": "De handtekening kon niet worden gecontroleerd",
     "allow": "Toestaan",
     "getKey": "Sleutel ophalen",
-    "retry": "Opnieuw proberen"
+    "retry": "Opnieuw proberen",
+    "encrypted": "Versleuteld bericht",
+    "decrypted": "Ontsleuteld, niet op dit apparaat opgeslagen",
+    "decrypt": "Ontsleutelen",
+    "decryptFailed": "Het bericht kon niet worden ontsleuteld",
+    "chooseProvider": "Kies in de leesinstellingen een OpenPGP-app om het te ontsleutelen",
+    "notSupported": "Versleutelde berichten kunnen op dit apparaat niet worden gelezen",
+    "notSigned": "Niet ondertekend",
+    "innerSignature": "Bevat een niet gecontroleerde handtekening",
+    "accessDenied": "Open Mailbox heeft geen toegang tot de OpenPGP-app gekregen"
   }
 }

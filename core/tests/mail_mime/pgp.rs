@@ -52,6 +52,38 @@ fn ignores_other_protocols_and_plain_mail() {
     assert_eq!(signed_parts(b"Subject: s\r\n\r\nHello\r\n"), None);
 }
 
+fn encrypted() -> &'static str {
+    "From: a@example.com\r\nSubject: s\r\n\
+Content-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"e\"\r\n\r\n\
+--e\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n\
+--e\r\nContent-Type: application/octet-stream; name=\"encrypted.asc\"\r\n\r\n\
+-----BEGIN PGP MESSAGE-----\r\nabcd\r\n-----END PGP MESSAGE-----\r\n\
+--e--\r\n"
+}
+
+#[test]
+fn finds_the_encrypted_data() {
+    let payload = encrypted_payload(encrypted().as_bytes()).unwrap();
+    assert!(payload.starts_with(b"-----BEGIN PGP MESSAGE-----"));
+    assert_eq!(encrypted_payload(signed(CONTENT).as_bytes()), None);
+
+    let nested = format!(
+        "Content-Type: multipart/mixed; boundary=\"list\"\r\n\r\n--list\r\n{}\r\n--list--\r\n",
+        encrypted().split_once("Subject: s\r\n").unwrap().1
+    );
+    assert_eq!(encrypted_payload(nested.as_bytes()), None);
+}
+
+#[test]
+fn rendering_marks_encrypted_mail_and_shows_none_of_its_parts() {
+    let body = crate::render(encrypted().as_bytes()).unwrap();
+    assert!(body.pgp_encrypted);
+    assert!(!body.pgp_signed);
+    assert_eq!(body.text, "");
+    assert_eq!(body.html, None);
+    assert!(body.attachments.is_empty());
+}
+
 #[test]
 fn rendering_marks_signed_mail_and_hides_the_signature() {
     let body = crate::render(signed(CONTENT).as_bytes()).unwrap();

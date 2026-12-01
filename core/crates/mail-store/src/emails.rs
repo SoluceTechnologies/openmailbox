@@ -383,7 +383,7 @@ impl Store {
         let connection = self.read();
         connection
             .query_row(
-                "SELECT html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed FROM email_body WHERE email_id = ?1",
+                "SELECT html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed, pgp_encrypted FROM email_body WHERE email_id = ?1",
                 [email_id],
                 |row| {
                     Ok(RenderedBody {
@@ -400,6 +400,7 @@ impl Store {
                             .and_then(|json| serde_json::from_str(&json).ok()),
                         calendar: row.get(5)?,
                         pgp_signed: row.get(7)?,
+                        pgp_encrypted: row.get(8)?,
                     })
                 },
             )
@@ -411,8 +412,8 @@ impl Store {
         self.write(|transaction| {
             transaction
                 .execute(
-                    "INSERT OR REPLACE INTO email_body (email_id, html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    "INSERT OR REPLACE INTO email_body (email_id, html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed, pgp_encrypted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                     params![
                         email_id,
                         body.html,
@@ -425,6 +426,7 @@ impl Store {
                         body.calendar,
                         addresses_to_json(&body.bcc),
                         body.pgp_signed,
+                        body.pgp_encrypted,
                     ],
                 )
                 .storage()?;

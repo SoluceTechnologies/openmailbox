@@ -450,6 +450,15 @@
     "failed": "Impossibile controllare la firma",
     "allow": "Consenti",
     "getKey": "Ottieni chiave",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "encrypted": "Messaggio cifrato",
+    "decrypted": "Decifrato, non salvato su questo dispositivo",
+    "decrypt": "Decifra",
+    "decryptFailed": "Impossibile decifrare il messaggio",
+    "chooseProvider": "Scegli un’app OpenPGP nelle impostazioni di lettura per decifrarlo",
+    "notSupported": "I messaggi cifrati non possono essere letti su questo dispositivo",
+    "notSigned": "Non firmato",
+    "innerSignature": "Contiene una firma non controllata",
+    "accessDenied": "Open Mailbox non ha ottenuto l’accesso all’app OpenPGP"
   }
 }

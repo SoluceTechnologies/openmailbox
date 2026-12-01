@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Alert } from 'react-native';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronsUpDown, ShieldCheck } from 'lucide-react-native';
@@ -7,6 +8,8 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { FormSection, ListRow, Select } from '@/ui/components';
 
 import { openPgp } from '../../../modules/openpgp';
+
+import { requestAccess } from './requestAccess';
 
 /** Choice of the app which checks signatures. Hidden where there is no OpenPGP support. */
 export function OpenPgpSetting() {
@@ -23,12 +26,18 @@ export function OpenPgpSetting() {
   ];
   const detail = options.find((option) => option.value === provider)?.label ?? t('openpgp.unavailable');
 
+  // only choose a provider which lets the app in; otherwise keep what was set
+  const choose = async (next: string) => {
+    if (next === '' || (await requestAccess(next))) setProvider(next);
+    else Alert.alert(t('openpgp.accessDenied'));
+  };
+
   return (
     <FormSection footer={t(providers.length > 0 ? 'openpgp.settingHint' : 'openpgp.noProvider')}>
       <Select<string>
         value={provider}
         options={options}
-        onChange={setProvider}
+        onChange={choose}
         accessibilityLabel={t('openpgp.setting')}
         trigger={
           <ListRow
