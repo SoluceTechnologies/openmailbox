@@ -325,6 +325,7 @@ fn search_finds_words_inside_text_written_without_spaces() {
                 attachments: Vec::new(),
                 unsubscribe: None,
                 calendar: None,
+                pgp_signed: false,
             },
         )
         .unwrap();

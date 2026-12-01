@@ -430,5 +430,26 @@
     "bytes": "{{value}} B",
     "kilobytes": "{{value}} KB",
     "megabytes": "{{value}} MB"
+  },
+  "openpgp": {
+    "setting": "OpenPGP-handtekeningen",
+    "settingHint": "Ondertekende berichten controleren met een OpenPGP-app. Bij het controleren wordt het bericht opnieuw gedownload.",
+    "noProvider": "Installeer een OpenPGP-app zoals OpenKeychain om ondertekende berichten te controleren.",
+    "off": "Uit",
+    "checking": "Handtekening controleren…",
+    "verified": "Geverifieerde handtekening",
+    "unconfirmed": "Geldige handtekening, sleutel niet bevestigd",
+    "senderMismatch": "Ondertekend met een sleutel die niet van de afzender is",
+    "keyMissing": "Ondertekend met een onbekende sleutel",
+    "revoked": "Ingetrokken sleutel",
+    "expired": "Verlopen sleutel",
+    "insecure": "Onveilige handtekening",
+    "invalid": "Onjuiste handtekening",
+    "needsPermission": "Sta Open Mailbox toe je OpenPGP-app te gebruiken",
+    "unavailable": "De OpenPGP-app is niet beschikbaar",
+    "failed": "De handtekening kon niet worden gecontroleerd",
+    "allow": "Toestaan",
+    "getKey": "Sleutel ophalen",
+    "retry": "Opnieuw proberen"
   }
 }

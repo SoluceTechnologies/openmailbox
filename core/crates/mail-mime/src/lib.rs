@@ -16,9 +16,11 @@ use mail_parser::{AddressList, HeaderForm, Message, MessagePart};
 mod charsets;
 mod code_pages;
 mod images;
+mod pgp;
 mod tnef;
 
 pub use images::readable_png;
+pub use pgp::{SignedParts, signed_parts};
 
 const PREVIEW_LENGTH: usize = 180;
 const INLINE_IMAGE_LIMIT: usize = 2 * 1024 * 1024;
@@ -226,13 +228,15 @@ pub fn render(raw: &[u8]) -> Result<RenderedBody> {
         embed_inline_images(&message, sanitized, &mut inline_content_ids)
     });
     let has_remote_content = html.as_deref().is_some_and(references_remote_content);
+    let signature = pgp::signed_children(&message).map(|(_, signature)| signature.offset_header());
     let attachments = message
         .attachments()
         .enumerate()
         .filter(|(_, part)| {
-            !part
-                .content_id()
-                .is_some_and(|content_id| inline_content_ids.contains(content_id))
+            Some(part.offset_header()) != signature
+                && !part
+                    .content_id()
+                    .is_some_and(|content_id| inline_content_ids.contains(content_id))
         })
         .map(|(index, part)| {
             let filename = attachment_filename(&part, index);
@@ -252,6 +256,7 @@ pub fn render(raw: &[u8]) -> Result<RenderedBody> {
         attachments,
         unsubscribe: unsubscribe(&message),
         calendar: calendar(&message),
+        pgp_signed: signature.is_some(),
     })
 }
 
@@ -446,6 +451,7 @@ fn tnef_message(tnef: tnef::Tnef) -> Result<SavedMessage> {
             attachments,
             unsubscribe: None,
             calendar: None,
+            pgp_signed: false,
         },
     })
 }

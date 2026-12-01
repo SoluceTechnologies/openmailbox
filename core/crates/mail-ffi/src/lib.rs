@@ -242,6 +242,13 @@ pub struct RenderedBody {
     pub attachments: Vec<Attachment>,
     pub unsubscribe: Option<Unsubscribe>,
     pub calendar: Option<String>,
+    pub pgp_signed: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SignedPartFiles {
+    pub content_path: String,
+    pub signature_path: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -649,6 +656,7 @@ impl From<mail_model::RenderedBody> for RenderedBody {
                 one_click: unsubscribe.one_click,
             }),
             calendar: body.calendar,
+            pgp_signed: body.pgp_signed,
         }
     }
 }
@@ -1042,6 +1050,26 @@ impl MailCore {
     pub async fn readable_image(&self, path: String) -> CoreResult<Option<String>> {
         self.blocking(move |_| mail_sync::readable_image(Path::new(&path)))
             .await
+    }
+
+    /// Downloads a PGP signed message again and writes what is needed to check it.
+    pub async fn save_signed_parts(
+        &self,
+        email_id: String,
+        directory: String,
+    ) -> CoreResult<SignedPartFiles> {
+        let email_id = parse_id(&email_id)?;
+        let files = self
+            .asynchronous(async move |engine| {
+                engine
+                    .save_signed_parts(email_id, PathBuf::from(directory))
+                    .await
+            })
+            .await?;
+        Ok(SignedPartFiles {
+            content_path: files.content_path,
+            signature_path: files.signature_path,
+        })
     }
 
     pub async fn save_attachment(

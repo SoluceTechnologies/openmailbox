@@ -3,6 +3,7 @@ import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Tags } from 'lucide-react-native';
 
+import { OpenPgpSetting } from '@/features/openpgp/OpenPgpSetting';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -92,6 +93,8 @@ export default function ReadingSettingsScreen() {
           trailing={<Toggle value={contactPictures} onValueChange={setContactPictures} accessibilityLabel={t('settings.contactPictures')} />}
         />
       </FormSection>
+
+      <OpenPgpSetting />
     </SettingsPage>
   );
 }

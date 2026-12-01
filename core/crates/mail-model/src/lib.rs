@@ -335,6 +335,15 @@ pub struct RenderedBody {
     pub attachments: Vec<Attachment>,
     pub unsubscribe: Option<Unsubscribe>,
     pub calendar: Option<String>,
+    /// PGP/MIME signed at the top level. Says nothing about whether the signature is good.
+    pub pgp_signed: bool,
+}
+
+/// Files with the signed content of a message and its detached signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedPartFiles {
+    pub content_path: String,
+    pub signature_path: String,
 }
 
 #[derive(Debug, Clone)]

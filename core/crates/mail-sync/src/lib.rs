@@ -13,8 +13,8 @@ use mail_mime::{AttachmentContent, OutgoingMessage};
 use mail_model::{
     Account, AccountConfig, Address, Authentication, Category, CoreEvent, Credential, Draft,
     EmailSummary, Error, Keyword, MAX_ATTACHMENTS_BYTES, Mailbox, MailboxRole, NewMessage,
-    OutgoingAttachment, RenderedBody, Result, SearchHit, ServerConfig, ThreadFilter, ThreadPage,
-    ThreadScope, UnsubscribeOutcome, now_millis,
+    OutgoingAttachment, RenderedBody, Result, SearchHit, ServerConfig, SignedPartFiles,
+    ThreadFilter, ThreadPage, ThreadScope, UnsubscribeOutcome, now_millis,
 };
 use mail_store::Store;
 use tokio::runtime::Handle;
@@ -698,6 +698,20 @@ impl Engine {
         let account_id = self.store.account_of_email(email_id)?;
         self.request(&account_id, |reply| Command::FetchBody { email_id, reply })
             .await
+    }
+
+    pub async fn save_signed_parts(
+        &self,
+        email_id: i64,
+        directory: PathBuf,
+    ) -> Result<SignedPartFiles> {
+        let account_id = self.store.account_of_email(email_id)?;
+        self.request(&account_id, |reply| Command::SaveSignedParts {
+            email_id,
+            directory,
+            reply,
+        })
+        .await
     }
 
     pub async fn save_attachment(

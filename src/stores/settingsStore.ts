@@ -49,6 +49,8 @@ interface SettingsState {
   reduceMotion: boolean;
   loadRemoteImages: boolean;
   contactPictures: boolean;
+  /** Package of the app checking OpenPGP signatures, empty when off. Android only. */
+  openPgpProvider: string;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
   signatures: Record<string, Signature>;
@@ -73,6 +75,7 @@ interface SettingsState {
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
+  setOpenPgpProvider: (openPgpProvider: string) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
   setSignature: (accountId: string, signature: Signature) => void;
@@ -105,6 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
       reduceMotion: false,
       loadRemoteImages: false,
       contactPictures: true,
+      openPgpProvider: '',
       sentFromFooter: true,
       defaultAccountId: null,
       signatures: {},
@@ -129,6 +133,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
+      setOpenPgpProvider: (openPgpProvider) => set({ openPgpProvider }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
@@ -210,6 +215,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion,
         loadRemoteImages,
         contactPictures,
+        openPgpProvider,
         sentFromFooter,
         defaultAccountId,
         signatures,
@@ -236,6 +242,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion,
         loadRemoteImages,
         contactPictures,
+        openPgpProvider,
         sentFromFooter,
         defaultAccountId,
         signatures,

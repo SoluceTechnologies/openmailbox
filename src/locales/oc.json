@@ -430,5 +430,26 @@
     "bytes": "{{value}} o",
     "kilobytes": "{{value}} Ko",
     "megabytes": "{{value}} Mo"
+  },
+  "openpgp": {
+    "setting": "OpenPGP signatures",
+    "settingHint": "Check signed messages with an OpenPGP app. Checking a message downloads it again.",
+    "noProvider": "Install an OpenPGP app such as OpenKeychain to check signed messages.",
+    "off": "Off",
+    "checking": "Checking signature…",
+    "verified": "Verified signature",
+    "unconfirmed": "Valid signature, key not confirmed",
+    "senderMismatch": "Signed by a key that does not belong to the sender",
+    "keyMissing": "Signed with an unknown key",
+    "revoked": "Revoked key",
+    "expired": "Expired key",
+    "insecure": "Insecure signature",
+    "invalid": "Bad signature",
+    "needsPermission": "Allow Open Mailbox to use your OpenPGP app",
+    "unavailable": "The OpenPGP app is not available",
+    "failed": "The signature could not be checked",
+    "allow": "Allow",
+    "getKey": "Get key",
+    "retry": "Try again"
   }
 }

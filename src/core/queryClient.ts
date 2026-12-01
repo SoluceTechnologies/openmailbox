@@ -24,6 +24,7 @@ export const queryKeys = {
   thread: (threadId: string, mailboxId: string | undefined) => ['thread', threadId, mailboxId ?? null] as const,
   body: (emailId: string) => ['body', emailId] as const,
   savedMessage: (path: string) => ['savedMessage', path] as const,
+  signature: (emailId: string, provider: string, sender: string) => ['signature', emailId, provider, sender] as const,
   search: (query: string, mailboxIds: string[]) => ['search', query, mailboxIds.join(',')] as const,
 };
 

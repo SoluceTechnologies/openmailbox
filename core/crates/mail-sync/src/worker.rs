@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use mail_model::{
     Account, Authentication, CoreEvent, Credential, Error, FetchedMessage, Mailbox, MailboxRole,
-    RenderedBody, Result, SyncErrorKind, SyncStatus, now_millis,
+    RenderedBody, Result, SignedPartFiles, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
@@ -43,6 +43,11 @@ pub enum Command {
         index: u32,
         directory: PathBuf,
         reply: oneshot::Sender<Result<String>>,
+    },
+    SaveSignedParts {
+        email_id: i64,
+        directory: PathBuf,
+        reply: oneshot::Sender<Result<SignedPartFiles>>,
     },
     DrainOperations,
     Disconnect,
@@ -223,6 +228,21 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::SaveSignedParts {
+                email_id,
+                directory,
+                reply,
+            } => {
+                let mut result = self.save_signed_parts(email_id, &directory).await;
+                if retry_on_new_connection(&result) {
+                    self.connection = None;
+                    result = self.save_signed_parts(email_id, &directory).await;
+                }
+                if let Err(error) = &result {
+                    self.forget_connection_on(error);
+                }
+                let _ = reply.send(result);
+            }
             other => self.deferred.push_back(other),
         }
     }
@@ -240,9 +260,9 @@ impl Worker {
                         });
                     }
                 }
-                command @ (Command::FetchBody { .. } | Command::SaveAttachment { .. }) => {
-                    self.handle_urgent(command).await
-                }
+                command @ (Command::FetchBody { .. }
+                | Command::SaveAttachment { .. }
+                | Command::SaveSignedParts { .. }) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -638,6 +658,28 @@ impl Worker {
         let body = mail_mime::render(&self.fetch_raw(email_id).await?)?;
         self.store.save_body(email_id, &body)?;
         Ok(body)
+    }
+
+    /// Writes what an OpenPGP provider needs to check a signed message. The raw message is not
+    /// stored, so this downloads it again.
+    async fn save_signed_parts(
+        &mut self,
+        email_id: i64,
+        directory: &Path,
+    ) -> Result<SignedPartFiles> {
+        let raw = self.fetch_raw(email_id).await?;
+        let parts = mail_mime::signed_parts(&raw).ok_or(Error::NotFound)?;
+        let directory = directory.join(format!("{email_id}-signed"));
+        std::fs::create_dir_all(&directory).map_err(|error| Error::Storage(error.to_string()))?;
+        let write = |name: &str, bytes: Vec<u8>| {
+            let path = directory.join(name);
+            std::fs::write(&path, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+            Ok::<_, Error>(path.to_string_lossy().into_owned())
+        };
+        Ok(SignedPartFiles {
+            content_path: write("content", parts.content)?,
+            signature_path: write("signature.asc", parts.signature)?,
+        })
     }
 
     async fn save_attachment(

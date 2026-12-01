@@ -882,7 +882,8 @@ export type RenderedBody = {
     hasRemoteContent: boolean,
     attachments: Array<Attachment>,
     unsubscribe?: Unsubscribe,
-    calendar?: string
+    calendar?: string,
+    pgpSigned: boolean
 }
 
 /**
@@ -912,7 +913,8 @@ const FfiConverterTypeRenderedBody = (() => {
                 hasRemoteContent: FfiConverterBool.readFromCursor(c), 
                 attachments: FfiConverterSequenceTypeAttachment.readFromCursor(c), 
                 unsubscribe: FfiConverterOptionalTypeUnsubscribe.readFromCursor(c), 
-                calendar: FfiConverterOptionalString.readFromCursor(c)
+                calendar: FfiConverterOptionalString.readFromCursor(c), 
+                pgpSigned: FfiConverterBool.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
@@ -923,6 +925,7 @@ const FfiConverterTypeRenderedBody = (() => {
             FfiConverterSequenceTypeAttachment.writeIntoCursor(value.attachments, c);
             FfiConverterOptionalTypeUnsubscribe.writeIntoCursor(value.unsubscribe, c);
             FfiConverterOptionalString.writeIntoCursor(value.calendar, c);
+            FfiConverterBool.writeIntoCursor(value.pgpSigned, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterOptionalString.allocationSize(value.html) +
@@ -931,7 +934,8 @@ const FfiConverterTypeRenderedBody = (() => {
              FfiConverterBool.allocationSize(value.hasRemoteContent) +
              FfiConverterSequenceTypeAttachment.allocationSize(value.attachments) +
              FfiConverterOptionalTypeUnsubscribe.allocationSize(value.unsubscribe) +
-             FfiConverterOptionalString.allocationSize(value.calendar);
+             FfiConverterOptionalString.allocationSize(value.calendar) +
+             FfiConverterBool.allocationSize(value.pgpSigned);
             
         }
     };
@@ -1128,6 +1132,49 @@ const FfiConverterTypeSignInRequest = (() => {
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.url) +
              FfiConverterString.allocationSize(value.redirectUri);
+            
+        }
+    };
+    return new FFIConverter();
+})();
+
+export type SignedPartFiles = {
+    contentPath: string,
+    signaturePath: string
+}
+
+/**
+ * Generated factory for {@link SignedPartFiles} record objects.
+ */
+export const SignedPartFiles = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<SignedPartFiles, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<SignedPartFiles>,
+    });
+})();
+
+const FfiConverterTypeSignedPartFiles = (() => {
+    type TypeName = SignedPartFiles;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                contentPath: FfiConverterString.readFromCursor(c), 
+                signaturePath: FfiConverterString.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterString.writeIntoCursor(value.contentPath, c);
+            FfiConverterString.writeIntoCursor(value.signaturePath, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterString.allocationSize(value.contentPath) +
+             FfiConverterString.allocationSize(value.signaturePath);
             
         }
     };
@@ -2996,6 +3043,10 @@ export interface MailCoreLike {
     saveAttachment(emailId: string, index: number, directory: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<string>;
     saveAttachmentFromFile(path: string, index: number, directory: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<string>;
     saveDraft(draft: Draft, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+/**
+ * Downloads a PGP signed message again and writes what is needed to check it.
+ */
+    saveSignedParts(emailId: string, directory: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<SignedPartFiles>;
     search(query: string, limit: number, mailboxIds: Array<string>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<SearchHit>>;
     send(draft: Draft, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setAccountColor(accountId: string, color: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
@@ -3917,6 +3968,50 @@ private constructor(pointer: UniffiHandle) {
     }
     }
     
+/**
+ * Downloads a PGP signed message again and writes what is needed to check it.
+ */
+    async saveSignedParts(emailId: string, directory: string, asyncOpts_?: { signal: AbortSignal }): Promise<SignedPartFiles> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_save_signed_parts(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(emailId, nativeModule().rustbuffer_alloc),FfiConverterString.lower(directory, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterTypeSignedPartFiles.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
     async search(query: string, limit: number, mailboxIds: Array<string>, asyncOpts_?: { signal: AbortSignal }): Promise<Array<SearchHit>> /*throws*/ {
     const __stack = uniffiIsDebug ? new Error().stack : undefined;
     try {
@@ -4512,6 +4607,9 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_draft() !== 14425) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_save_draft");
     }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_signed_parts() !== 20824) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_save_signed_parts");
+    }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_search() !== 62065) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_search");
     }
@@ -4587,6 +4685,7 @@ export default Object.freeze({
     FfiConverterTypeServerConfig,
     FfiConverterTypeServerEndpoint,
     FfiConverterTypeSignInRequest,
+    FfiConverterTypeSignedPartFiles,
     FfiConverterTypeSyncErrorKind,
     FfiConverterTypeSyncStatus,
     FfiConverterTypeThreadFilter,

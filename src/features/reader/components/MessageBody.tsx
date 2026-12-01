@@ -16,6 +16,7 @@ import { Button, Spinner, Typography } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
 import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
+import { SignatureBanner } from '@/features/openpgp/SignatureBanner';
 
 import { HtmlBody } from './HtmlBody';
 import { UnsubscribeBanner } from './UnsubscribeBanner';
@@ -133,7 +134,7 @@ export function BodyContent({
   );
 }
 
-function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: string }) {
+function MessageBodyImpl({ emailId, accountId, sender = '' }: { emailId: string; accountId?: string; sender?: string }) {
   const { t } = useTranslation();
   const body = useBody(emailId);
   const { invite, senders } = useInvite(body.data?.calendar, accountId);
@@ -161,6 +162,7 @@ function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: 
         <InviteCard emailId={emailId} accountId={accountId} source={calendar} invite={invite} senders={senders} />
       ) : null}
       {unsubscribe ? <UnsubscribeBanner emailId={emailId} list={unsubscribe} /> : null}
+      {body.data.pgpSigned ? <SignatureBanner emailId={emailId} sender={sender} /> : null}
       <BodyContent
         html={html}
         text={text}

@@ -430,5 +430,26 @@
     "bytes": "{{value}} B",
     "kilobytes": "{{value}} KB",
     "megabytes": "{{value}} MB"
+  },
+  "openpgp": {
+    "setting": "Firme OpenPGP",
+    "settingHint": "Controlla i messaggi firmati con un’app OpenPGP. Il controllo scarica di nuovo il messaggio.",
+    "noProvider": "Installa un’app OpenPGP come OpenKeychain per controllare i messaggi firmati.",
+    "off": "Disattivato",
+    "checking": "Controllo della firma…",
+    "verified": "Firma verificata",
+    "unconfirmed": "Firma valida, chiave non confermata",
+    "senderMismatch": "Firmato con una chiave che non appartiene al mittente",
+    "keyMissing": "Firmato con una chiave sconosciuta",
+    "revoked": "Chiave revocata",
+    "expired": "Chiave scaduta",
+    "insecure": "Firma non sicura",
+    "invalid": "Firma non valida",
+    "needsPermission": "Consenti a Open Mailbox di usare la tua app OpenPGP",
+    "unavailable": "L’app OpenPGP non è disponibile",
+    "failed": "Impossibile controllare la firma",
+    "allow": "Consenti",
+    "getKey": "Ottieni chiave",
+    "retry": "Riprova"
   }
 }

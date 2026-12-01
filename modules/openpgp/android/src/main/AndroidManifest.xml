@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 11+: see and bind OpenPGP providers such as OpenKeychain -->
+  <queries>
+    <intent>
+      <action android:name="org.openintents.openpgp.IOpenPgpService2" />
+    </intent>
+  </queries>
+</manifest>

@@ -512,6 +512,7 @@ fn newsletter(fixture: &Fixture, unsubscribe: Unsubscribe) -> i64 {
                 attachments: vec![],
                 unsubscribe: Some(unsubscribe),
                 calendar: None,
+                pgp_signed: false,
             },
         )
         .unwrap();

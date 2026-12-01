@@ -1,0 +1,177 @@
+package com.openmailbox.openpgp
+
+import android.app.Activity
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.openintents.openpgp.IOpenPgpService2
+import org.openintents.openpgp.OpenPgpError
+import org.openintents.openpgp.OpenPgpSignatureResult
+import org.openintents.openpgp.util.OpenPgpApi
+import org.openintents.openpgp.util.OpenPgpServiceConnection
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+private const val REQUEST_CODE = 0x5047
+private const val BIND_TIMEOUT_SECONDS = 10L
+
+/**
+ * Client of an app implementing the OpenPGP API.
+ *
+ * Nothing here opens a screen by itself: when the provider wants one (permission, key import),
+ * its PendingIntent is kept and only started when JavaScript calls `openProviderScreen`.
+ */
+class OpenPgpModule : Module() {
+  private val screens = ConcurrentHashMap<String, PendingIntent>()
+
+  @Volatile private var openScreen: Promise? = null
+
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("OpenPgp")
+
+    Function("listProviders") {
+      val packages = context.packageManager
+      packages.queryIntentServices(Intent(OpenPgpApi.SERVICE_INTENT_2), 0)
+        .mapNotNull { it.serviceInfo }
+        .distinctBy { it.packageName }
+        .map { mapOf("packageName" to it.packageName, "label" to it.applicationInfo.loadLabel(packages).toString()) }
+    }
+
+    AsyncFunction("verifyDetached") { provider: String, contentPath: String, signaturePath: String, sender: String ->
+      val content = File(contentPath)
+      val signature = File(signaturePath)
+      try {
+        verify(provider, content, signature, sender)
+      } finally {
+        // copies of mail content, only needed for this check
+        content.delete()
+        signature.delete()
+      }
+    }
+
+    AsyncFunction("openProviderScreen") { id: String, promise: Promise ->
+      val screen = screens.remove(id)
+      val activity = appContext.currentActivity
+      if (screen == null || activity == null || openScreen != null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      openScreen = promise
+      activity.runOnUiThread {
+        try {
+          // Android 14+ only lets the provider's PendingIntent start a screen if we allow it
+          val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            ActivityOptions.makeBasic()
+              .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+              .toBundle()
+          } else {
+            null
+          }
+          activity.startIntentSenderForResult(screen.intentSender, REQUEST_CODE, null, 0, 0, 0, options)
+        } catch (error: Exception) {
+          openScreen = null
+          promise.resolve(false)
+        }
+      }
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == REQUEST_CODE) {
+        openScreen?.resolve(payload.resultCode == Activity.RESULT_OK)
+        openScreen = null
+      }
+    }
+  }
+
+  private fun verify(provider: String, content: File, signature: File, sender: String): Map<String, Any?> {
+    val request = Intent(OpenPgpApi.ACTION_DECRYPT_VERIFY).apply {
+      putExtra(OpenPgpApi.EXTRA_DETACHED_SIGNATURE, signature.readBytes())
+      putExtra(OpenPgpApi.EXTRA_SENDER_ADDRESS, sender)
+    }
+    val reply = withProvider(provider) { api ->
+      content.inputStream().use { api.executeApi(request, it, null) }
+    } ?: return mapOf("kind" to "unavailable")
+
+    @Suppress("DEPRECATION")
+    val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
+    return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
+      OpenPgpApi.RESULT_CODE_SUCCESS -> result(reply, screen)
+      OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
+        mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
+      else -> {
+        @Suppress("DEPRECATION")
+        val error = reply.getParcelableExtra<OpenPgpError>(OpenPgpApi.RESULT_ERROR)
+        mapOf("kind" to "error", "message" to error?.message)
+      }
+    }
+  }
+
+  private fun result(reply: Intent, screen: PendingIntent?): Map<String, Any?> {
+    @Suppress("DEPRECATION")
+    val signature = reply.getParcelableExtra<OpenPgpSignatureResult>(OpenPgpApi.RESULT_SIGNATURE)
+      ?: return mapOf("kind" to "error", "message" to null)
+    val status = when (signature.result) {
+      OpenPgpSignatureResult.RESULT_VALID_KEY_CONFIRMED -> "confirmed"
+      OpenPgpSignatureResult.RESULT_VALID_KEY_UNCONFIRMED -> "unconfirmed"
+      OpenPgpSignatureResult.RESULT_KEY_MISSING -> "keyMissing"
+      OpenPgpSignatureResult.RESULT_INVALID_KEY_REVOKED -> "revoked"
+      OpenPgpSignatureResult.RESULT_INVALID_KEY_EXPIRED -> "expired"
+      OpenPgpSignatureResult.RESULT_INVALID_KEY_INSECURE -> "insecure"
+      // anything unknown must never look valid
+      else -> "invalid"
+    }
+    return mapOf(
+      "kind" to "result",
+      "status" to status,
+      "senderMismatch" to
+        (signature.senderStatusResult == OpenPgpSignatureResult.SenderStatusResult.USER_ID_MISSING),
+      "keyId" to if (signature.keyId == 0L) null else "%016X".format(signature.keyId),
+      "userId" to signature.primaryUserId,
+      // only the missing key screen is useful here: it imports the key
+      "screen" to if (status == "keyMissing") screen?.let(::keep) else null,
+    )
+  }
+
+  private fun keep(screen: PendingIntent): String {
+    val id = UUID.randomUUID().toString()
+    screens[id] = screen
+    return id
+  }
+
+  /** Runs [block] bound to the provider, or returns null if it can't be bound. */
+  private fun <T> withProvider(provider: String, block: (OpenPgpApi) -> T): T? {
+    val latch = CountDownLatch(1)
+    var service: IOpenPgpService2? = null
+    val connection = OpenPgpServiceConnection(context, provider, object : OpenPgpServiceConnection.OnBound {
+      override fun onBound(bound: IOpenPgpService2) {
+        service = bound
+        latch.countDown()
+      }
+
+      override fun onError(error: Exception) {
+        latch.countDown()
+      }
+    })
+    try {
+      connection.bindToService()
+      latch.await(BIND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+      return service?.let { block(OpenPgpApi(context, it)) }
+    } finally {
+      // throws when binding failed
+      runCatching { connection.unbindFromService() }
+    }
+  }
+}

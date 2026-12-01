@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0015_smtp_username.sql"),
     include_str!("migrations/0016_body_calendar.sql"),
     include_str!("migrations/0017_body_bcc.sql"),
+    include_str!("migrations/0018_body_pgp_signed.sql"),
 ];
 
 pub struct Store {
@@ -184,6 +185,10 @@ mod cached_html_tests;
 #[cfg(test)]
 #[path = "../../../tests/mail_store/cached_invitation_tests.rs"]
 mod cached_invitation_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/mail_store/pgp_signed_tests.rs"]
+mod pgp_signed_tests;
 
 #[cfg(test)]
 #[path = "../../../tests/mail_store/search_text_tests.rs"]
