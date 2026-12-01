@@ -10,6 +10,7 @@ import { Checkbox, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
 import { haptic, ImpactFeedbackStyle } from '@/utils/haptics';
+import { useShownSubject } from '@/stores/decryptedSubjectStore';
 
 interface ThreadRowProps {
   thread: ThreadSummary;
@@ -29,11 +30,12 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
     ? recipients.map(displayName).filter(Boolean).join(', ') || t('threads.noRecipients')
     : displayName(sender) || t('threads.unknownSender');
   const unread = thread.unreadCount > 0;
+  const subject = useShownSubject(thread.latest);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, senderName, thread.latest.subject, formatListDate(thread.lastReceivedAt)].filter(Boolean).join(', ')}
+      accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, senderName, subject, formatListDate(thread.lastReceivedAt)].filter(Boolean).join(', ')}
       onPress={() => onOpen(thread)}
       onLongPress={
         onLongPress
@@ -75,7 +77,7 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
         </View>
         <View style={styles.line}>
           <Typography numberOfLines={1} style={[styles.subject, { color: colors.text, fontWeight: unread ? '600' : '400' }]}>
-            {thread.latest.subject || t('reader.noSubject')}
+            {subject || t('reader.noSubject')}
           </Typography>
           {thread.hasAttachment ? <Paperclip size={13} color={colors.textTertiary} /> : null}
           {thread.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}

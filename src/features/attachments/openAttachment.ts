@@ -64,6 +64,15 @@ export async function openAttachmentOfFile(file: string, original: Attachment): 
   return openSaved(await mailCore().saveAttachmentFromFile(file, original.index, attachmentsDirectory()), original);
 }
 
+/**
+ * Opens an attachment of a decrypted message. Attached messages go to another app:
+ * the built-in reader could load remote content, which would leak the decrypted text.
+ */
+export async function openDecryptedFile(saved: string, original: Attachment): Promise<void> {
+  if (opensAsMessage(original)) return share(fileUri(saved), original);
+  return openSaved(saved, original);
+}
+
 async function openSaved(saved: string, original: Attachment): Promise<void> {
   if (opensAsMessage(original)) {
     const message = await mailCore().readMessageFile(saved).catch(() => undefined);

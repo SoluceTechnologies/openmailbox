@@ -16,6 +16,7 @@ import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import { SubjectTitle } from '@/features/reader/components/SubjectTitle';
+import { useDecryptedSubjectStore } from '@/stores/decryptedSubjectStore';
 import type { ComposeMode } from '@/features/composer/prefill';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '@/features/threads/threadActions';
@@ -52,6 +53,10 @@ export default function ThreadScreen() {
   const mailbox = mailboxes.find((candidate) => candidate.id === mailboxId);
   const reference: ThreadReference | null = mailboxId ? { mailboxId, threadId } : null;
   const latest = emails[emails.length - 1];
+  // of the newest message which is open and had its subject encrypted
+  const shownSubject = useDecryptedSubjectStore(
+    (state) => state.subjects[[...emails].reverse().find((email) => state.subjects[email.id] !== undefined)?.id ?? ''],
+  );
   const flagged = emails.some((email) => email.isFlagged);
   const thread: ThreadSummary | null = useMemo(
     () =>
@@ -199,7 +204,7 @@ export default function ThreadScreen() {
             contentContainerStyle={[styles.content, { backgroundColor: colors.card }]}
           >
             <View style={styles.titleBlock}>
-              <SubjectTitle subject={latest?.subject || t('reader.noSubject')} />
+              <SubjectTitle subject={shownSubject || latest?.subject || t('reader.noSubject')} />
               {mailbox ? (
                 <Typography variant="caption" color={colors.textSecondary} style={styles.mailbox}>
                   {mailboxName(mailbox, t)}

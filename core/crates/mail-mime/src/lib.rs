@@ -3,9 +3,10 @@ use std::sync::LazyLock;
 
 use base64::Engine;
 use lettre::address::Envelope;
-use lettre::message::header::ContentType;
+use lettre::message::header::{ContentTransferEncoding, ContentType};
 use lettre::message::{
-    Attachment as LettreAttachment, Mailbox as LettreMailbox, MessageBuilder, MultiPart, SinglePart,
+    Attachment as LettreAttachment, Body, Mailbox as LettreMailbox, MessageBuilder, MultiPart,
+    SinglePart,
 };
 use mail_model::{
     Address, Attachment, Error, ParsedHeaders, RenderedBody, Result, SavedMessage, SendingSignals,
@@ -16,9 +17,15 @@ use mail_parser::{AddressList, HeaderForm, Message, MessagePart};
 mod charsets;
 mod code_pages;
 mod images;
+mod pgp;
+mod protect;
 mod tnef;
 
 pub use images::readable_png;
+pub use pgp::{SignedParts, encrypted_payload, is_pgp_header, signed_parts};
+pub use protect::{
+    Split, hide_subject, protected_subject, split_message, wrap_encrypted, wrap_signed,
+};
 
 const PREVIEW_LENGTH: usize = 180;
 const INLINE_IMAGE_LIMIT: usize = 2 * 1024 * 1024;
@@ -215,6 +222,20 @@ pub fn with_bcc_header(raw: &[u8], recipients: &[String]) -> Vec<u8> {
 
 pub fn render(raw: &[u8]) -> Result<RenderedBody> {
     let message = charsets::parse(raw).ok_or_else(|| Error::Server("unreadable message".into()))?;
+    if pgp::encrypted_children(&message).is_some() {
+        // nothing to show until an OpenPGP app has decrypted it
+        return Ok(RenderedBody {
+            html: None,
+            text: String::new(),
+            bcc: addresses(message.bcc()),
+            has_remote_content: false,
+            attachments: Vec::new(),
+            unsubscribe: unsubscribe(&message),
+            calendar: None,
+            pgp_signed: false,
+            pgp_encrypted: true,
+        });
+    }
     let has_html = message
         .html_body()
         .any(|part| part.is_content_type("text", "html"));
@@ -226,13 +247,15 @@ pub fn render(raw: &[u8]) -> Result<RenderedBody> {
         embed_inline_images(&message, sanitized, &mut inline_content_ids)
     });
     let has_remote_content = html.as_deref().is_some_and(references_remote_content);
+    let signature = pgp::signed_children(&message).map(|(_, signature)| signature.offset_header());
     let attachments = message
         .attachments()
         .enumerate()
         .filter(|(_, part)| {
-            !part
-                .content_id()
-                .is_some_and(|content_id| inline_content_ids.contains(content_id))
+            Some(part.offset_header()) != signature
+                && !part
+                    .content_id()
+                    .is_some_and(|content_id| inline_content_ids.contains(content_id))
         })
         .map(|(index, part)| {
             let filename = attachment_filename(&part, index);
@@ -252,6 +275,8 @@ pub fn render(raw: &[u8]) -> Result<RenderedBody> {
         attachments,
         unsubscribe: unsubscribe(&message),
         calendar: calendar(&message),
+        pgp_signed: signature.is_some(),
+        pgp_encrypted: false,
     })
 }
 
@@ -446,6 +471,8 @@ fn tnef_message(tnef: tnef::Tnef) -> Result<SavedMessage> {
             attachments,
             unsubscribe: None,
             calendar: None,
+            pgp_signed: false,
+            pgp_encrypted: false,
         },
     })
 }
@@ -482,11 +509,14 @@ fn alternative_body(
     text: &str,
     html: Option<&str>,
     calendar: Option<&str>,
+    canonical: bool,
 ) -> Result<Option<MultiPart>> {
     let Some(calendar) = calendar else {
-        return Ok(
-            html.map(|html| MultiPart::alternative_plain_html(text.to_owned(), html.to_owned()))
-        );
+        return Ok(html.map(|html| {
+            MultiPart::alternative()
+                .singlepart(text_part(ContentType::TEXT_PLAIN, text, canonical))
+                .singlepart(text_part(ContentType::TEXT_HTML, html, canonical))
+        }));
     };
     let method = calendar
         .lines()
@@ -497,20 +527,46 @@ fn alternative_body(
     let content_type =
         ContentType::parse(&format!("text/calendar; charset=UTF-8; method={method}"))
             .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let mut alternative = MultiPart::alternative().singlepart(SinglePart::plain(text.to_owned()));
+    let mut alternative =
+        MultiPart::alternative().singlepart(text_part(ContentType::TEXT_PLAIN, text, canonical));
     if let Some(html) = html {
-        alternative = alternative.singlepart(SinglePart::html(html.to_owned()));
+        alternative = alternative.singlepart(text_part(ContentType::TEXT_HTML, html, canonical));
     }
-    Ok(Some(
-        alternative.singlepart(
-            SinglePart::builder()
-                .header(content_type)
-                .body(calendar.to_owned()),
-        ),
-    ))
+    Ok(Some(alternative.singlepart(text_part(
+        content_type,
+        calendar,
+        canonical,
+    ))))
+}
+
+/// `canonical` text is quoted-printable whatever it holds: 7 bit text would keep trailing
+/// white space, which a signature doesn't survive (RFC 3156).
+fn text_part(content_type: ContentType, text: &str, canonical: bool) -> SinglePart {
+    let builder = SinglePart::builder().header(content_type);
+    match canonical {
+        true => builder.body(encoded(
+            text.as_bytes().to_vec(),
+            ContentTransferEncoding::QuotedPrintable,
+        )),
+        false => builder.body(text.to_owned()),
+    }
+}
+
+fn encoded(bytes: Vec<u8>, encoding: ContentTransferEncoding) -> Body {
+    // these two encodings accept any input
+    Body::new_with_encoding(bytes, encoding).expect("quoted-printable and base64 take anything")
 }
 
 pub fn build_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
+    build(outgoing, false)
+}
+
+/// A message whose MIME entity can be signed or encrypted.
+pub fn build_canonical_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
+    build(outgoing, true)
+}
+
+fn build(outgoing: OutgoingMessage, canonical: bool) -> Result<BuiltMessage> {
     let from = mailbox(outgoing.from)?;
     let mut builder = MessageBuilder::new()
         .from(from.clone())
@@ -544,16 +600,21 @@ pub fn build_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
         builder = builder.references(references);
     }
     let text = outgoing.body_text.to_owned();
-    let alternative = alternative_body(&text, outgoing.body_html, outgoing.calendar)?;
+    let alternative = alternative_body(&text, outgoing.body_html, outgoing.calendar, canonical)?;
     let message = if outgoing.attachments.is_empty() {
         match alternative {
             Some(alternative) => builder.multipart(alternative),
+            None if canonical => {
+                builder.singlepart(text_part(ContentType::TEXT_PLAIN, &text, canonical))
+            }
             None => builder.header(ContentType::TEXT_PLAIN).body(text),
         }
     } else {
         let body = match alternative {
             Some(alternative) => MultiPart::mixed().multipart(alternative),
-            None => MultiPart::mixed().singlepart(SinglePart::plain(text)),
+            None => {
+                MultiPart::mixed().singlepart(text_part(ContentType::TEXT_PLAIN, &text, canonical))
+            }
         };
         let parts = outgoing
             .attachments
@@ -561,9 +622,14 @@ pub fn build_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
             .fold(body, |parts, attachment| {
                 let content_type = ContentType::parse(&attachment.mime_type)
                     .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
-                parts.singlepart(
-                    LettreAttachment::new(attachment.filename).body(attachment.bytes, content_type),
-                )
+                let part = LettreAttachment::new(attachment.filename);
+                parts.singlepart(match canonical {
+                    true => part.body(
+                        encoded(attachment.bytes, ContentTransferEncoding::Base64),
+                        content_type,
+                    ),
+                    false => part.body(attachment.bytes, content_type),
+                })
             });
         builder.multipart(parts)
     }

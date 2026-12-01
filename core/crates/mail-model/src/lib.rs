@@ -335,6 +335,17 @@ pub struct RenderedBody {
     pub attachments: Vec<Attachment>,
     pub unsubscribe: Option<Unsubscribe>,
     pub calendar: Option<String>,
+    /// PGP/MIME signed at the top level. Says nothing about whether the signature is good.
+    pub pgp_signed: bool,
+    /// PGP/MIME encrypted at the top level: the body is empty, the plain text is never stored.
+    pub pgp_encrypted: bool,
+}
+
+/// Files with the signed content of a message and its detached signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedPartFiles {
+    pub content_path: String,
+    pub signature_path: String,
 }
 
 #[derive(Debug, Clone)]
@@ -383,6 +394,22 @@ pub struct Draft {
     pub attachments: Vec<OutgoingAttachment>,
     pub from: Option<Address>,
     pub calendar: Option<String>,
+}
+
+/// A draft built and waiting for an OpenPGP app to sign or encrypt `content`.
+#[derive(Debug, Clone)]
+pub struct PreparedMessage {
+    pub headers: Vec<u8>,
+    pub content: Vec<u8>,
+    pub envelope_from: String,
+    pub recipients: Vec<String>,
+}
+
+/// What the OpenPGP app made of `PreparedMessage::content`.
+#[derive(Debug, Clone)]
+pub enum Protection {
+    Signed { signature: Vec<u8>, micalg: String },
+    Encrypted { encrypted: Vec<u8> },
 }
 
 #[derive(Debug, Clone)]

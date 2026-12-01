@@ -15,3 +15,8 @@ export function mailCore(): MailCoreLike {
 export function attachmentsDirectory(): string {
   return directoryPath(Paths.cache.uri, 'attachments');
 }
+
+/** For attachments of decrypted messages, removed when the message is closed. */
+export function decryptedDirectory(): string {
+  return directoryPath(Paths.cache.uri, 'decrypted');
+}

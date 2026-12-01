@@ -33,10 +33,17 @@ import {
 } from '@/features/composer/prefill';
 import { replySender, sendersOf } from '@/features/composer/senders';
 import { readSharedContent } from '@/features/composer/shared';
+import { confirmMismatch, confirmReadableSubject } from '@/features/openpgp/confirmMismatch';
+import { ProtectionBar } from '@/features/openpgp/ProtectionBar';
+import { saveEncryptedDraft, sendProtected } from '@/features/openpgp/protect';
+import { useEncryptedDraft } from '@/features/openpgp/useEncryptedDraft';
+import { useProtection } from '@/features/openpgp/useProtection';
+import { useRecipientKeys } from '@/features/openpgp/useRecipientKeys';
 import { HtmlBody } from '@/features/reader/components/HtmlBody';
 import { INITIAL_EDITOR_STATE, sameState, type EditorState } from '@/features/signatures/FormatBar';
 import { FormatSheets, type FormatPanel } from '@/features/signatures/FormatSheets';
 import { mailHtml, signatureHtml, signatureText } from '@/features/composer/signature';
+import { useDecryptedSubjectStore } from '@/stores/decryptedSubjectStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
 import { ActionList, IconButton, Select, Sheet, Typography, ViewContainer } from '@/ui/components';
@@ -123,6 +130,19 @@ export default function ComposeScreen() {
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [attachmentsTouched, setAttachmentsTouched] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const encryptedSource = originalBody.data?.pgpEncrypted ?? false;
+  const hiddenSubject = useDecryptedSubjectStore((state) => state.subjects[params.emailId ?? '']);
+  const protection = useProtection(sender?.email ?? '', encryptedSource && mode !== 'forward');
+  const recipientKeys = useRecipientKeys([...to, ...cc].map((address) => address.email));
+  const cannotOpenDraft = useCallback(() => {
+    Alert.alert(t('openpgp.draftLocked'));
+    goBack();
+  }, [t]);
+  const decryptedDraft = useEncryptedDraft(
+    mode === 'draft' && encryptedSource ? params.emailId : undefined,
+    original?.from[0]?.email ?? '',
+    cannotOpenDraft,
+  );
   const draftHtml = useRef<string | null>(null);
   const draftSigned = useRef<boolean | null>(null);
   const [draftQuote, setDraftQuote] = useState('');
@@ -138,21 +158,24 @@ export default function ComposeScreen() {
   useEffect(() => {
     if (prefilled || !original || originalBody.isLoading) return;
     if (mode === 'draft') {
-      const saved = originalBody.data;
-      const bccAddresses = saved?.bcc ?? [];
+      if (encryptedSource && !decryptedDraft) return;
+      const saved = decryptedDraft?.body ?? originalBody.data;
+      // Bcc is a header of the message itself, outside the encrypted part
+      const bccAddresses = originalBody.data?.bcc ?? [];
       setAccountId(original.accountId);
       setIdentityId(replySender(senders, original)?.key);
       setTo(original.to);
       setCc(original.cc);
       setBcc(bccAddresses);
       setShowCopies(original.cc.length + bccAddresses.length > 0);
-      setSubject(original.subject ?? '');
+      const draftSubject = decryptedDraft?.subject ?? original.subject ?? '';
+      setSubject(draftSubject);
       const parts = saved?.html ? draftParts(saved.html) : { body: linkedParagraphs(saved?.text ?? ''), hasSignature: false, quote: '' };
       draftSigned.current = parts.hasSignature;
       setSignatureRemoved(!parts.hasSignature);
       setDraftQuote(parts.quote);
       setInitialContent(
-        snapshot(formatAddressList(original.to), formatAddressList(original.cc), formatAddressList(bccAddresses), original.subject ?? ''),
+        snapshot(formatAddressList(original.to), formatAddressList(original.cc), formatAddressList(bccAddresses), draftSubject),
       );
       body.current?.setValue(parts.body);
       setTimeout(() => {
@@ -162,7 +185,9 @@ export default function ComposeScreen() {
           .catch(() => undefined);
       }, 0);
       setPrefilled(true);
-      if (params.emailId && saved && saved.attachments.length > 0) {
+      if (decryptedDraft) {
+        setAttachments(decryptedDraft.attachments);
+      } else if (params.emailId && saved && saved.attachments.length > 0) {
         setForwarding(true);
         forwardedAttachments(params.emailId, saved.attachments)
           .then(setAttachments)
@@ -172,7 +197,9 @@ export default function ComposeScreen() {
       return;
     }
     const ownAddresses = senders.map((candidate) => candidate.email);
-    const content = prefill(mode, original, originalBody.data?.text ?? original.preview ?? '', ownAddresses, formatFullDate(original.receivedAt), {
+    // answering a message with an encrypted subject, while it is open: use the real one
+    const answered = hiddenSubject === undefined ? original : { ...original, subject: hiddenSubject };
+    const content = prefill(mode, answered, originalBody.data?.text ?? original.preview ?? '', ownAddresses, formatFullDate(original.receivedAt), {
       wrote: (date, author) => t('compose.wrote', { date, author }),
       forwardedHeader: t('compose.forwardedHeader'),
       from: t('compose.headerFrom'),
@@ -198,7 +225,7 @@ export default function ComposeScreen() {
         .catch(() => Alert.alert(t('compose.forwardedAttachmentsFailed')))
         .finally(() => setForwarding(false));
     }
-  }, [prefilled, original, originalBody.isLoading, originalBody.data, senders, mode, t, params.emailId]);
+  }, [prefilled, original, originalBody.isLoading, originalBody.data, decryptedDraft, senders, mode, t, params.emailId]);
 
   useEffect(() => {
     if (!params.mailto) return;
@@ -362,7 +389,17 @@ export default function ComposeScreen() {
     }
     const { to: toAddresses, cc: ccAddresses, bcc: bccAddresses } = recipients();
     try {
-      await saveDraft(await message(accountId, { to: toAddresses, cc: ccAddresses, bcc: bccAddresses }));
+      const draft = await message(accountId, { to: toAddresses, cc: ccAddresses, bcc: bccAddresses });
+      if (protection.encrypt) {
+        // never falls back to a readable draft
+        const options = await protection.options();
+        if (!options || !(await saveEncryptedDraft(draft, options))) return;
+      } else if (encryptedSource && mode === 'draft') {
+        Alert.alert(t('openpgp.draftStaysEncrypted'));
+        return;
+      } else {
+        await saveDraft(draft);
+      }
       goBack();
       showToast({ label: t('compose.draftSaved'), moves: [] });
     } catch (error) {
@@ -405,9 +442,29 @@ export default function ComposeScreen() {
       Alert.alert(t('compose.noRecipient'));
       return;
     }
+    // a subject which arrived encrypted shouldn't leave readable without a yes
+    const exposesSubject = hiddenSubject !== undefined && subject.includes(hiddenSubject) && !(protection.encrypt && protection.hideSubject);
+    if (hiddenSubject && exposesSubject && !(await confirmReadableSubject(t))) return;
+    if (protection.encrypt && addresses.bcc.length > 0) {
+      Alert.alert(t('openpgp.noBcc'));
+      return;
+    }
     setSending(true);
     try {
-      await sendDraft(await message(accountId, addresses));
+      const draft = await message(accountId, addresses);
+      if (protection.sign || protection.encrypt) {
+        const options = await protection.options();
+        // every recipient needs a key, and a key naming someone else needs a yes
+        const keys = options?.encrypt ? await recipientKeys.forSending([...draft.to, ...draft.cc].map((address) => address.email)) : [];
+        const confirmed = keys !== null && (await confirmMismatch(keys, t));
+        const recipientKeyIds = keys?.flatMap((key) => key.keyIds) ?? [];
+        if (!options || !confirmed || !(await sendProtected(draft, { ...options, recipientKeyIds }))) {
+          setSending(false);
+          return;
+        }
+      } else {
+        await sendDraft(draft);
+      }
       goBack();
       showToast({ label: t('compose.messageSent'), moves: [] });
     } catch (error) {
@@ -554,6 +611,7 @@ export default function ComposeScreen() {
                 style={[styles.input, { color: colors.text }]}
               />
             </FieldRow>
+            <ProtectionBar protection={protection} recipientKeys={recipientKeys} />
             <AttachmentList
               attachments={attachments}
               onRemove={(removed) => {
@@ -599,7 +657,7 @@ export default function ComposeScreen() {
             ) : null}
             {draftQuote ? (
               <View style={styles.quote}>
-                <HtmlBody html={draftQuote} allowRemoteContent={loadRemoteImages} />
+                <HtmlBody html={draftQuote} allowRemoteContent={loadRemoteImages && !encryptedSource} />
               </View>
             ) : null}
           </ScrollView>

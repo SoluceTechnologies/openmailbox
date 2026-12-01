@@ -263,6 +263,17 @@ impl Store {
         })
     }
 
+    pub fn email_with_uid(&self, mailbox_id: i64, uid: u32) -> Result<Option<i64>> {
+        self.read()
+            .query_row(
+                "SELECT email_id FROM email_mailbox WHERE mailbox_id = ?1 AND uid = ?2",
+                params![mailbox_id, uid],
+                |row| row.get(0),
+            )
+            .optional()
+            .storage()
+    }
+
     pub fn fetch_location(&self, email_id: i64) -> Result<(String, u32)> {
         let connection = self.read();
         connection
@@ -383,7 +394,7 @@ impl Store {
         let connection = self.read();
         connection
             .query_row(
-                "SELECT html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json FROM email_body WHERE email_id = ?1",
+                "SELECT html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed, pgp_encrypted FROM email_body WHERE email_id = ?1",
                 [email_id],
                 |row| {
                     Ok(RenderedBody {
@@ -399,6 +410,8 @@ impl Store {
                             .get::<_, Option<String>>(4)?
                             .and_then(|json| serde_json::from_str(&json).ok()),
                         calendar: row.get(5)?,
+                        pgp_signed: row.get(7)?,
+                        pgp_encrypted: row.get(8)?,
                     })
                 },
             )
@@ -406,12 +419,36 @@ impl Store {
             .storage()
     }
 
+    /// A PGP message as it was received, if it was kept.
+    pub fn pgp_message(&self, email_id: i64) -> Result<Option<Vec<u8>>> {
+        self.read()
+            .query_row(
+                "SELECT raw FROM pgp_message WHERE email_id = ?1",
+                [email_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .storage()
+    }
+
+    pub fn save_pgp_message(&self, email_id: i64, raw: &[u8]) -> Result<()> {
+        self.write(|transaction| {
+            transaction
+                .execute(
+                    "INSERT OR REPLACE INTO pgp_message (email_id, raw) VALUES (?1, ?2)",
+                    params![email_id, raw],
+                )
+                .storage()?;
+            Ok(())
+        })
+    }
+
     pub fn save_body(&self, email_id: i64, body: &RenderedBody) -> Result<()> {
         self.write(|transaction| {
             transaction
                 .execute(
-                    "INSERT OR REPLACE INTO email_body (email_id, html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT OR REPLACE INTO email_body (email_id, html, text, attachments_json, has_remote_content, unsubscribe_json, calendar, bcc_json, pgp_signed, pgp_encrypted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                     params![
                         email_id,
                         body.html,
@@ -423,6 +460,8 @@ impl Store {
                             .and_then(|unsubscribe| serde_json::to_string(unsubscribe).ok()),
                         body.calendar,
                         addresses_to_json(&body.bcc),
+                        body.pgp_signed,
+                        body.pgp_encrypted,
                     ],
                 )
                 .storage()?;

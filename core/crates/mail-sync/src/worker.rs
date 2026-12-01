@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use mail_model::{
     Account, Authentication, CoreEvent, Credential, Error, FetchedMessage, Mailbox, MailboxRole,
-    RenderedBody, Result, SyncErrorKind, SyncStatus, now_millis,
+    RenderedBody, Result, SignedPartFiles, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
@@ -17,6 +17,11 @@ use crate::events::Events;
 use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
 
 const FETCH_BATCH_SIZE: usize = 50;
+/// Bigger PGP messages are downloaded again each time rather than filling the database.
+const KEPT_PGP_MESSAGE_LIMIT: usize = 10 * 1024 * 1024;
+/// New PGP messages up to this size are downloaded while syncing, so that opening them is quick.
+/// The default of Thunderbird for any message.
+const PREFETCHED_PGP_MESSAGE_LIMIT: u32 = 128 * 1024;
 const RECLASSIFY_BATCHES: usize = 20;
 const CONNECTION_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const CONNECTION_CHECK_AFTER_MS: i64 = 30 * 1000;
@@ -25,6 +30,52 @@ const FLAG_RESYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const SYNC_WINDOW_MS: i64 = 30 * ONE_DAY_MS;
 const MAX_ACTIVE_MAILBOXES: usize = 5;
+
+fn keep_pgp_message(store: &Store, email_id: i64, raw: &[u8]) -> Result<()> {
+    if raw.len() <= KEPT_PGP_MESSAGE_LIMIT {
+        store.save_pgp_message(email_id, raw)?;
+    }
+    Ok(())
+}
+
+/// Stores what a downloaded message shows, and the message itself if an OpenPGP app will need it.
+pub(crate) fn keep_downloaded(store: &Store, email_id: i64, raw: &[u8]) -> Result<RenderedBody> {
+    let body = mail_mime::render(raw)?;
+    if body.pgp_signed || body.pgp_encrypted {
+        keep_pgp_message(store, email_id, raw)?;
+    }
+    store.save_body(email_id, &body)?;
+    Ok(body)
+}
+
+/// Writes what an OpenPGP provider needs to check a signed message.
+pub(crate) fn write_signed_parts(
+    raw: &[u8],
+    email_id: i64,
+    directory: &Path,
+) -> Result<SignedPartFiles> {
+    let parts = mail_mime::signed_parts(raw).ok_or(Error::NotFound)?;
+    let directory = directory.join(format!("{email_id}-signed"));
+    std::fs::create_dir_all(&directory).map_err(|error| Error::Storage(error.to_string()))?;
+    let write = |name: &str, bytes: Vec<u8>| {
+        let path = directory.join(name);
+        std::fs::write(&path, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+        Ok::<_, Error>(path.to_string_lossy().into_owned())
+    };
+    Ok(SignedPartFiles {
+        content_path: write("content", parts.content)?,
+        signature_path: write("signature.asc", parts.signature)?,
+    })
+}
+
+/// Writes the OpenPGP data of an encrypted message, still encrypted.
+pub(crate) fn write_encrypted_part(raw: &[u8], email_id: i64, directory: &Path) -> Result<String> {
+    let payload = mail_mime::encrypted_payload(raw).ok_or(Error::NotFound)?;
+    let target = directory.join(format!("{email_id}-encrypted.asc"));
+    std::fs::create_dir_all(directory).map_err(|error| Error::Storage(error.to_string()))?;
+    std::fs::write(&target, payload).map_err(|error| Error::Storage(error.to_string()))?;
+    Ok(target.to_string_lossy().into_owned())
+}
 
 pub enum Command {
     Sync {
@@ -41,6 +92,16 @@ pub enum Command {
     SaveAttachment {
         email_id: i64,
         index: u32,
+        directory: PathBuf,
+        reply: oneshot::Sender<Result<String>>,
+    },
+    SaveSignedParts {
+        email_id: i64,
+        directory: PathBuf,
+        reply: oneshot::Sender<Result<SignedPartFiles>>,
+    },
+    SaveEncryptedPart {
+        email_id: i64,
         directory: PathBuf,
         reply: oneshot::Sender<Result<String>>,
     },
@@ -223,6 +284,36 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::SaveSignedParts {
+                email_id,
+                directory,
+                reply,
+            } => {
+                let mut result = self.save_signed_parts(email_id, &directory).await;
+                if retry_on_new_connection(&result) {
+                    self.connection = None;
+                    result = self.save_signed_parts(email_id, &directory).await;
+                }
+                if let Err(error) = &result {
+                    self.forget_connection_on(error);
+                }
+                let _ = reply.send(result);
+            }
+            Command::SaveEncryptedPart {
+                email_id,
+                directory,
+                reply,
+            } => {
+                let mut result = self.save_encrypted_part(email_id, &directory).await;
+                if retry_on_new_connection(&result) {
+                    self.connection = None;
+                    result = self.save_encrypted_part(email_id, &directory).await;
+                }
+                if let Err(error) = &result {
+                    self.forget_connection_on(error);
+                }
+                let _ = reply.send(result);
+            }
             other => self.deferred.push_back(other),
         }
     }
@@ -240,9 +331,10 @@ impl Worker {
                         });
                     }
                 }
-                command @ (Command::FetchBody { .. } | Command::SaveAttachment { .. }) => {
-                    self.handle_urgent(command).await
-                }
+                command @ (Command::FetchBody { .. }
+                | Command::SaveAttachment { .. }
+                | Command::SaveSignedParts { .. }
+                | Command::SaveEncryptedPart { .. }) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -561,6 +653,15 @@ impl Worker {
                     connection.fetch_summaries(batch).await
                 })
                 .await?;
+            let pgp_uids: Vec<u32> = summaries
+                .iter()
+                .filter(|summary| {
+                    !summary.flags.deleted
+                        && summary.size <= PREFETCHED_PGP_MESSAGE_LIMIT
+                        && mail_mime::is_pgp_header(&summary.header)
+                })
+                .map(|summary| summary.uid)
+                .collect();
             let messages: Vec<FetchedMessage> = summaries
                 .into_iter()
                 .filter(|summary| !summary.flags.deleted)
@@ -569,6 +670,7 @@ impl Worker {
             self.store
                 .insert_messages(&self.account.id, mailbox.id, &messages)?;
             self.events.mailboxes_changed([mailbox.id]);
+            self.prefetch_pgp(mailbox, &pgp_uids).await;
             self.serve_urgent().await;
         }
         if unfinished {
@@ -635,9 +737,50 @@ impl Worker {
         if let Some(body) = self.store.body(email_id)? {
             return Ok(body);
         }
-        let body = mail_mime::render(&self.fetch_raw(email_id).await?)?;
-        self.store.save_body(email_id, &body)?;
-        Ok(body)
+        let raw = self.fetch_raw(email_id).await?;
+        keep_downloaded(&self.store, email_id, &raw)
+    }
+
+    /// Only a head start: a failure is left for the moment the message gets opened.
+    async fn prefetch_pgp(&mut self, mailbox: &Mailbox, uids: &[u32]) {
+        for &uid in uids {
+            let Ok(Some(email_id)) = self.store.email_with_uid(mailbox.id, uid) else {
+                continue;
+            };
+            if matches!(self.store.pgp_message(email_id), Ok(Some(_))) {
+                continue;
+            }
+            let downloaded = self
+                .with_imap(Some(&mailbox.remote_name), async |connection| {
+                    connection.fetch_raw(uid).await
+                })
+                .await;
+            // the connection is gone: no point in trying the others
+            let Ok(raw) = downloaded else { return };
+            let _ = keep_downloaded(&self.store, email_id, &raw);
+            self.serve_urgent().await;
+        }
+    }
+
+    /// For a message which wasn't kept: downloads it, and keeps it for next time.
+    async fn fetch_pgp_message(&mut self, email_id: i64) -> Result<Vec<u8>> {
+        let raw = self.fetch_raw(email_id).await?;
+        keep_pgp_message(&self.store, email_id, &raw)?;
+        Ok(raw)
+    }
+
+    async fn save_signed_parts(
+        &mut self,
+        email_id: i64,
+        directory: &Path,
+    ) -> Result<SignedPartFiles> {
+        let raw = self.fetch_pgp_message(email_id).await?;
+        write_signed_parts(&raw, email_id, directory)
+    }
+
+    async fn save_encrypted_part(&mut self, email_id: i64, directory: &Path) -> Result<String> {
+        let raw = self.fetch_pgp_message(email_id).await?;
+        write_encrypted_part(&raw, email_id, directory)
     }
 
     async fn save_attachment(

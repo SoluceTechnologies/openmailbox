@@ -242,6 +242,50 @@ pub struct RenderedBody {
     pub attachments: Vec<Attachment>,
     pub unsubscribe: Option<Unsubscribe>,
     pub calendar: Option<String>,
+    pub pgp_signed: bool,
+    pub pgp_encrypted: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PreparedMessage {
+    pub headers: Vec<u8>,
+    pub content: Vec<u8>,
+    pub envelope_from: String,
+    pub recipients: Vec<String>,
+}
+
+impl From<PreparedMessage> for mail_model::PreparedMessage {
+    fn from(prepared: PreparedMessage) -> mail_model::PreparedMessage {
+        mail_model::PreparedMessage {
+            headers: prepared.headers,
+            content: prepared.content,
+            envelope_from: prepared.envelope_from,
+            recipients: prepared.recipients,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Protection {
+    Signed { signature: Vec<u8>, micalg: String },
+    Encrypted { encrypted: Vec<u8> },
+}
+
+impl From<Protection> for mail_model::Protection {
+    fn from(protection: Protection) -> mail_model::Protection {
+        match protection {
+            Protection::Signed { signature, micalg } => {
+                mail_model::Protection::Signed { signature, micalg }
+            }
+            Protection::Encrypted { encrypted } => mail_model::Protection::Encrypted { encrypted },
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SignedPartFiles {
+    pub content_path: String,
+    pub signature_path: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -649,6 +693,8 @@ impl From<mail_model::RenderedBody> for RenderedBody {
                 one_click: unsubscribe.one_click,
             }),
             calendar: body.calendar,
+            pgp_signed: body.pgp_signed,
+            pgp_encrypted: body.pgp_encrypted,
         }
     }
 }
@@ -1022,6 +1068,42 @@ impl MailCore {
         .await
     }
 
+    /// Writes the still encrypted data of a message, downloading it if it wasn't kept.
+    pub async fn save_encrypted_part(
+        &self,
+        email_id: String,
+        directory: String,
+    ) -> CoreResult<String> {
+        let email_id = parse_id(&email_id)?;
+        self.asynchronous(async move |engine| {
+            engine
+                .save_encrypted_part(email_id, PathBuf::from(directory))
+                .await
+        })
+        .await
+    }
+
+    pub async fn render_decrypted(&self, mime: Vec<u8>) -> CoreResult<RenderedBody> {
+        self.blocking(move |_| mail_sync::render_decrypted(&mime).map(Into::into))
+            .await
+    }
+
+    pub fn protected_subject(&self, mime: Vec<u8>) -> Option<String> {
+        mail_sync::protected_subject(&mime)
+    }
+
+    pub async fn save_decrypted_attachment(
+        &self,
+        mime: Vec<u8>,
+        index: u32,
+        directory: String,
+    ) -> CoreResult<String> {
+        self.blocking(move |_| {
+            mail_sync::save_decrypted_attachment(&mime, index, Path::new(&directory))
+        })
+        .await
+    }
+
     pub async fn read_message_file(&self, path: String) -> CoreResult<SavedMessage> {
         self.blocking(move |_| mail_sync::read_message_file(Path::new(&path)).map(Into::into))
             .await
@@ -1042,6 +1124,26 @@ impl MailCore {
     pub async fn readable_image(&self, path: String) -> CoreResult<Option<String>> {
         self.blocking(move |_| mail_sync::readable_image(Path::new(&path)))
             .await
+    }
+
+    /// Writes what is needed to check a PGP signed message, downloading it if it wasn't kept.
+    pub async fn save_signed_parts(
+        &self,
+        email_id: String,
+        directory: String,
+    ) -> CoreResult<SignedPartFiles> {
+        let email_id = parse_id(&email_id)?;
+        let files = self
+            .asynchronous(async move |engine| {
+                engine
+                    .save_signed_parts(email_id, PathBuf::from(directory))
+                    .await
+            })
+            .await?;
+        Ok(SignedPartFiles {
+            content_path: files.content_path,
+            signature_path: files.signature_path,
+        })
     }
 
     pub async fn save_attachment(
@@ -1159,6 +1261,51 @@ impl MailCore {
     pub async fn save_draft(&self, draft: Draft) -> CoreResult<()> {
         let draft = model_draft(draft)?;
         self.blocking(move |engine| engine.save_draft(draft)).await
+    }
+
+    /// First half of sending signed or encrypted mail, see `send_protected`.
+    pub async fn prepare_protected(
+        &self,
+        draft: Draft,
+        as_draft: bool,
+        hide_subject: bool,
+    ) -> CoreResult<PreparedMessage> {
+        let draft = model_draft(draft)?;
+        self.blocking(move |engine| {
+            engine
+                .prepare_protected(draft, as_draft, hide_subject)
+                .map(|prepared| PreparedMessage {
+                    headers: prepared.headers,
+                    content: prepared.content,
+                    envelope_from: prepared.envelope_from,
+                    recipients: prepared.recipients,
+                })
+        })
+        .await
+    }
+
+    pub async fn send_protected(
+        &self,
+        draft: Draft,
+        prepared: PreparedMessage,
+        protection: Protection,
+    ) -> CoreResult<()> {
+        let draft = model_draft(draft)?;
+        self.blocking(move |engine| {
+            engine.send_protected(draft, prepared.into(), protection.into())
+        })
+        .await
+    }
+
+    pub async fn save_encrypted_draft(
+        &self,
+        draft: Draft,
+        prepared: PreparedMessage,
+        encrypted: Vec<u8>,
+    ) -> CoreResult<()> {
+        let draft = model_draft(draft)?;
+        self.blocking(move |engine| engine.save_encrypted_draft(draft, prepared.into(), encrypted))
+            .await
     }
 
     pub fn sync_now(&self, account_id: Option<String>) {

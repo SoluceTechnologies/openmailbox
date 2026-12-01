@@ -11,6 +11,7 @@ import { displayName } from '@/utils/addresses';
 import { formatFullDate } from '@/utils/dates';
 
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
+import { useShownSubject } from '@/stores/decryptedSubjectStore';
 
 const COMPOSE_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward'];
 const PREVIEW_LINES = 12;
@@ -36,6 +37,7 @@ function PreviewContent({ thread, actions, onAction, onOpen, onClose }: ThreadPr
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const body = useBody(thread.latest.id);
+  const subject = useShownSubject(thread.latest);
   const sender = thread.latest.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
   const text = body.data?.text.trim() || thread.latest.preview || '';
@@ -72,7 +74,7 @@ function PreviewContent({ thread, actions, onAction, onOpen, onClose }: ThreadPr
             </View>
           </View>
           <Typography variant="title" style={styles.subject}>
-            {thread.latest.subject || t('reader.noSubject')}
+            {subject || t('reader.noSubject')}
           </Typography>
           <Typography weight="400" numberOfLines={PREVIEW_LINES} style={styles.body}>
             {text}

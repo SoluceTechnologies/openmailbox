@@ -16,6 +16,8 @@ import { Button, Spinner, Typography } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
 import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
+import { EncryptedMessage } from '@/features/openpgp/EncryptedMessage';
+import { SignatureBanner } from '@/features/openpgp/SignatureBanner';
 
 import { HtmlBody } from './HtmlBody';
 import { UnsubscribeBanner } from './UnsubscribeBanner';
@@ -81,12 +83,15 @@ export function BodyContent({
   hasRemoteContent,
   attachments,
   onOpen,
+  localOnly = false,
 }: {
   html?: string;
   text: string;
   hasRemoteContent: boolean;
   attachments: Attachment[];
   onOpen: (attachment: Attachment) => Promise<void>;
+  /** Never load anything from the network, whatever the settings say. */
+  localOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -108,7 +113,7 @@ export function BodyContent({
         </Pressable>
       ) : null}
       {html ? (
-        <HtmlBody html={html} allowRemoteContent={remoteAllowed} />
+        <HtmlBody html={html} allowRemoteContent={remoteAllowed && !localOnly} />
       ) : text.trim() ? (
         <Typography variant="body1" weight="400" selectable style={styles.text}>
           {segments.map((segment, index) =>
@@ -133,7 +138,7 @@ export function BodyContent({
   );
 }
 
-function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: string }) {
+function MessageBodyImpl({ emailId, accountId, sender = '' }: { emailId: string; accountId?: string; sender?: string }) {
   const { t } = useTranslation();
   const body = useBody(emailId);
   const { invite, senders } = useInvite(body.data?.calendar, accountId);
@@ -161,13 +166,25 @@ function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: 
         <InviteCard emailId={emailId} accountId={accountId} source={calendar} invite={invite} senders={senders} />
       ) : null}
       {unsubscribe ? <UnsubscribeBanner emailId={emailId} list={unsubscribe} /> : null}
-      <BodyContent
-        html={html}
-        text={text}
-        hasRemoteContent={hasRemoteContent}
-        attachments={attachments}
-        onOpen={(attachment) => openAttachment(emailId, attachment)}
-      />
+      {body.data.pgpSigned ? <SignatureBanner emailId={emailId} sender={sender} /> : null}
+      {body.data.pgpEncrypted ? (
+        <EncryptedMessage
+          emailId={emailId}
+          sender={sender}
+          renderContent={(plain, onOpen) => (
+            // remote content in a decrypted message could send its text to someone else
+            <BodyContent html={plain.html} text={plain.text} hasRemoteContent={false} attachments={plain.attachments} onOpen={onOpen} localOnly />
+          )}
+        />
+      ) : (
+        <BodyContent
+          html={html}
+          text={text}
+          hasRemoteContent={hasRemoteContent}
+          attachments={attachments}
+          onOpen={(attachment) => openAttachment(emailId, attachment)}
+        />
+      )}
     </View>
   );
 }

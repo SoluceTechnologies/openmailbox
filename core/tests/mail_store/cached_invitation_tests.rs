@@ -57,6 +57,8 @@ fn keeps_the_invitation_with_the_cached_body() {
         attachments: Vec::new(),
         unsubscribe: None,
         calendar: Some("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into()),
+        pgp_signed: false,
+        pgp_encrypted: false,
     };
     store.save_body(7, &body).unwrap();
     assert_eq!(store.body(7).unwrap().unwrap().calendar, body.calendar);
@@ -82,6 +84,8 @@ fn keeps_the_hidden_recipients_with_the_cached_body() {
         attachments: Vec::new(),
         unsubscribe: None,
         calendar: None,
+        pgp_signed: false,
+        pgp_encrypted: false,
     };
     store.save_body(7, &body).unwrap();
     assert_eq!(store.body(7).unwrap().unwrap().bcc, vec![carol]);

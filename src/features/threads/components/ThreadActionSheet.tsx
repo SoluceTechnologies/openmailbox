@@ -8,6 +8,7 @@ import { ActionList, Sheet, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
+import { useShownSubject } from '@/stores/decryptedSubjectStore';
 
 const TOP_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'delete'];
 const STATE_ACTIONS: ThreadActionId[] = ['flag', 'unflag', 'markRead', 'markUnread'];
@@ -23,6 +24,7 @@ export function ThreadActionSheet({ thread, actions, onAction, onClose }: Thread
   const { t } = useTranslation();
   const { colors } = useTheme();
   const sender = thread?.latest.from[0];
+  const subject = useShownSubject(thread?.latest);
   const senderName = displayName(sender) || t('threads.unknownSender');
   const choose = (action: ThreadActionId) => {
     onClose();
@@ -47,7 +49,7 @@ export function ThreadActionSheet({ thread, actions, onAction, onClose }: Thread
                 {senderName}
               </Typography>
               <Typography variant="caption" weight="400" color={colors.textSecondary} numberOfLines={1}>
-                {thread.latest.subject || t('reader.noSubject')}
+                {subject || t('reader.noSubject')}
               </Typography>
             </View>
           </View>
