@@ -432,8 +432,8 @@
     "megabytes": "{{value}} MB"
   },
   "openpgp": {
-    "setting": "Assinaturas OpenPGP",
-    "settingHint": "Verificar mensagens assinadas com um app OpenPGP. A verificação baixa a mensagem novamente.",
+    "setting": "App OpenPGP",
+    "settingHint": "Verificar assinaturas, descriptografar, assinar e criptografar e-mails com um app OpenPGP.",
     "noProvider": "Instale um app OpenPGP como o OpenKeychain para verificar mensagens assinadas.",
     "off": "Desativado",
     "checking": "Verificando a assinatura…",
@@ -459,6 +459,31 @@
     "notSupported": "Mensagens criptografadas não podem ser lidas neste aparelho",
     "notSigned": "Não assinada",
     "innerSignature": "Contém uma assinatura não verificada",
-    "accessDenied": "O Open Mailbox não recebeu acesso ao app OpenPGP"
+    "accessDenied": "O Open Mailbox não recebeu acesso ao app OpenPGP",
+    "sign": "Assinar",
+    "encrypt": "Criptografar",
+    "subjectNotEncrypted": "O assunto e os endereços não são criptografados",
+    "keys": "Chaves OpenPGP",
+    "keysHint": "Usadas para assinar os e-mails de cada endereço e ler suas próprias mensagens criptografadas.",
+    "noKey": "Nenhuma chave escolhida",
+    "signByDefault": "Assinar por padrão",
+    "keyFailed": "Não foi possível escolher a chave",
+    "draftLocked": "Não foi possível abrir este rascunho criptografado",
+    "draftStaysEncrypted": "Este rascunho é criptografado. Ative Criptografar para salvá-lo.",
+    "noBcc": "Mensagens criptografadas não podem ter destinatários em Cco",
+    "canEncrypt": "Todos têm uma chave: toque para criptografar",
+    "lookingForKey": "{{address}}: procurando uma chave…",
+    "noRecipientKey": "{{address}}: sem chave. Toque para escolher.",
+    "recipientKey": "{{address}}: chave de {{owner}}",
+    "keyMismatch": "Atenção: a chave escolhida para {{address}} pertence a {{owner}}",
+    "keyMismatchTitle": "A chave não corresponde ao destinatário",
+    "sendAnyway": "Enviar mesmo assim",
+    "addressesNotEncrypted": "Os endereços não são criptografados",
+    "encryptSubject": "Criptografar assuntos",
+    "encryptSubjectHint": "Mensagens criptografadas mostram [...] como assunto até serem descriptografadas.",
+    "readableSubjectTitle": "O assunto ficará legível",
+    "readableSubject": "Este assunto chegou criptografado. Ele será enviado sem criptografia.",
+    "askSubjectTitle": "Criptografar também os assuntos?",
+    "notNow": "Agora não"
   }
 }

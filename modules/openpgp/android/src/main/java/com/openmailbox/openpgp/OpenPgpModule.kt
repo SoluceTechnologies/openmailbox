@@ -16,9 +16,11 @@ import org.openintents.openpgp.OpenPgpError
 import org.openintents.openpgp.OpenPgpSignatureResult
 import org.openintents.openpgp.util.OpenPgpApi
 import org.openintents.openpgp.util.OpenPgpServiceConnection
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -74,6 +76,29 @@ class OpenPgpModule : Module() {
 
     AsyncFunction("checkAccess") { provider: String ->
       checkAccess(provider)
+    }
+
+    // key ids are passed as hexadecimal text: they don't fit in a JavaScript number
+    AsyncFunction("selectKey") { provider: String, address: String, answered: String? ->
+      selectKey(provider, address, answered?.let(answers::remove))
+    }
+
+    AsyncFunction("sign") { provider: String, content: ByteArray, keyId: String, answered: String? ->
+      sign(provider, content, parseKeyId(keyId), answered?.let(answers::remove))
+    }
+
+    // `keyId` is the sender's own key: the message is also encrypted to it, and signed with it if `sign`
+    AsyncFunction("encrypt") { provider: String, content: ByteArray, keyId: String, sign: Boolean, recipientKeyIds: List<String>, answered: String? ->
+      encrypt(provider, content, parseKeyId(keyId), sign, recipientKeyIds.map(::parseKeyId), answered?.let(answers::remove))
+    }
+
+    // the keys the provider holds for an address, or the screen to pick one if there is none or several
+    AsyncFunction("recipientKeys") { provider: String, address: String, answered: String? ->
+      recipientKeys(provider, address, answered?.let(answers::remove))
+    }
+
+    AsyncFunction("publicKey") { provider: String, keyId: String ->
+      publicKey(provider, parseKeyId(keyId))
     }
 
     // `answered` is the id of the provider screen which was just completed, for example to type a password
@@ -141,6 +166,93 @@ class OpenPgpModule : Module() {
     val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
     return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
       OpenPgpApi.RESULT_CODE_SUCCESS -> result(reply, screen)
+      OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
+        mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
+      else -> {
+        @Suppress("DEPRECATION")
+        val error = reply.getParcelableExtra<OpenPgpError>(OpenPgpApi.RESULT_ERROR)
+        mapOf("kind" to "error", "message" to error?.message)
+      }
+    }
+  }
+
+  private fun parseKeyId(keyId: String): Long = java.lang.Long.parseUnsignedLong(keyId, 16)
+
+  private fun selectKey(provider: String, address: String, answer: Intent?): Map<String, Any?> {
+    // the key picker answers with the chosen key, there is nothing to ask again
+    val chosen = answer?.getLongExtra(OpenPgpApi.EXTRA_SIGN_KEY_ID, 0L) ?: 0L
+    if (chosen != 0L) return mapOf("kind" to "key", "keyId" to "%016X".format(chosen))
+    val request = Intent(OpenPgpApi.ACTION_GET_SIGN_KEY_ID).apply { putExtra(OpenPgpApi.EXTRA_USER_ID, address) }
+    return perform(provider, request, null, null) { mapOf("kind" to "error", "message" to null) }
+  }
+
+  private fun sign(provider: String, content: ByteArray, keyId: Long, answer: Intent?): Map<String, Any?> {
+    val request = answer?.takeIf { it.action == OpenPgpApi.ACTION_DETACHED_SIGN }
+      ?: Intent(OpenPgpApi.ACTION_DETACHED_SIGN).apply {
+        putExtra(OpenPgpApi.EXTRA_SIGN_KEY_ID, keyId)
+        putExtra(OpenPgpApi.EXTRA_REQUEST_ASCII_ARMOR, true)
+      }
+    return perform(provider, request, content, null) { reply ->
+      val signature = reply.getByteArrayExtra(OpenPgpApi.RESULT_DETACHED_SIGNATURE)
+      val algorithm = reply.getStringExtra(OpenPgpApi.RESULT_SIGNATURE_MICALG)
+      if (signature == null || algorithm == null) mapOf("kind" to "error", "message" to null)
+      else mapOf("kind" to "signed", "signature" to signature, "micalg" to algorithm)
+    }
+  }
+
+  private fun encrypt(
+    provider: String,
+    content: ByteArray,
+    keyId: Long,
+    sign: Boolean,
+    recipientKeyIds: List<Long>,
+    answer: Intent?,
+  ): Map<String, Any?> {
+    val action = if (sign) OpenPgpApi.ACTION_SIGN_AND_ENCRYPT else OpenPgpApi.ACTION_ENCRYPT
+    val request = answer?.takeIf { it.action == action }
+      ?: Intent(action).apply {
+        putExtra(OpenPgpApi.EXTRA_KEY_IDS, (listOf(keyId) + recipientKeyIds).distinct().toLongArray())
+        if (sign) putExtra(OpenPgpApi.EXTRA_SIGN_KEY_ID, keyId)
+        putExtra(OpenPgpApi.EXTRA_REQUEST_ASCII_ARMOR, true)
+      }
+    val encrypted = BoundedOutput(MAX_PLAIN_BYTES)
+    return perform(provider, request, content, encrypted) {
+      if (encrypted.overflowed || encrypted.size() == 0) mapOf("kind" to "error", "message" to null)
+      else mapOf("kind" to "encrypted", "data" to encrypted.toByteArray())
+    }
+  }
+
+  private fun recipientKeys(provider: String, address: String, answer: Intent?): Map<String, Any?> {
+    val request = answer?.takeIf { it.action == OpenPgpApi.ACTION_GET_KEY_IDS }
+      ?: Intent(OpenPgpApi.ACTION_GET_KEY_IDS).apply { putExtra(OpenPgpApi.EXTRA_USER_IDS, arrayOf(address)) }
+    return perform(provider, request, null, null) { reply ->
+      val ids = reply.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS) ?: LongArray(0)
+      mapOf("kind" to "keys", "keyIds" to ids.map { "%016X".format(it) })
+    }
+  }
+
+  private fun publicKey(provider: String, keyId: Long): Map<String, Any?> {
+    val request = Intent(OpenPgpApi.ACTION_GET_KEY).apply { putExtra(OpenPgpApi.EXTRA_KEY_ID, keyId) }
+    val key = BoundedOutput(MAX_PLAIN_BYTES)
+    return perform(provider, request, null, key) { mapOf("kind" to "publicKey", "data" to key.toByteArray()) }
+  }
+
+  /** Runs one request, and turns the provider's replies other than success into the map for JavaScript. */
+  private fun perform(
+    provider: String,
+    request: Intent,
+    input: ByteArray?,
+    output: OutputStream?,
+    success: (Intent) -> Map<String, Any?>,
+  ): Map<String, Any?> {
+    val reply = withProvider(provider) { api ->
+      api.executeApi(request, input?.let(::ByteArrayInputStream) as InputStream?, output)
+    } ?: return mapOf("kind" to "unavailable")
+
+    @Suppress("DEPRECATION")
+    val screen = reply.getParcelableExtra<PendingIntent>(OpenPgpApi.RESULT_INTENT)
+    return when (reply.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
+      OpenPgpApi.RESULT_CODE_SUCCESS -> success(reply)
       OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED ->
         mapOf("kind" to "interaction", "screen" to screen?.let(::keep))
       else -> {

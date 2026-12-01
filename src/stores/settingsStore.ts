@@ -41,6 +41,11 @@ function withText(texts: Record<string, string>, accountId: string, text: string
   return text.trim() ? { ...others, [accountId]: text } : others;
 }
 
+export interface OpenPgpKey {
+  keyId: string;
+  signByDefault: boolean;
+}
+
 interface SettingsState {
   themePreference: ThemePreference;
   language: AppLanguage;
@@ -51,6 +56,12 @@ interface SettingsState {
   contactPictures: boolean;
   /** Package of the app checking OpenPGP signatures, empty when off. Android only. */
   openPgpProvider: string;
+  /** Key of the OpenPGP provider for each sender address, in lower case. */
+  openPgpKeys: Record<string, OpenPgpKey>;
+  /** Put the subject of encrypted mail inside the encrypted part. */
+  openPgpEncryptSubject: boolean;
+  /** Whether the user already answered if they want encrypted subjects. */
+  openPgpSubjectAsked: boolean;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
   signatures: Record<string, Signature>;
@@ -76,6 +87,8 @@ interface SettingsState {
   setLoadRemoteImages: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
   setOpenPgpProvider: (openPgpProvider: string) => void;
+  setOpenPgpKey: (address: string, key: OpenPgpKey) => void;
+  setOpenPgpEncryptSubject: (openPgpEncryptSubject: boolean) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
   setSignature: (accountId: string, signature: Signature) => void;
@@ -109,6 +122,9 @@ export const useSettingsStore = create<SettingsState>()(
       loadRemoteImages: false,
       contactPictures: true,
       openPgpProvider: '',
+      openPgpKeys: {},
+      openPgpEncryptSubject: false,
+      openPgpSubjectAsked: false,
       sentFromFooter: true,
       defaultAccountId: null,
       signatures: {},
@@ -133,7 +149,11 @@ export const useSettingsStore = create<SettingsState>()(
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
-      setOpenPgpProvider: (openPgpProvider) => set({ openPgpProvider }),
+      // key ids belong to the provider which gave them
+      setOpenPgpProvider: (openPgpProvider) =>
+        set((state) => (state.openPgpProvider === openPgpProvider ? state : { openPgpProvider, openPgpKeys: {} })),
+      setOpenPgpEncryptSubject: (openPgpEncryptSubject) => set({ openPgpEncryptSubject, openPgpSubjectAsked: true }),
+      setOpenPgpKey: (address, key) => set((state) => ({ openPgpKeys: { ...state.openPgpKeys, [address.toLowerCase()]: key } })),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
@@ -216,6 +236,9 @@ export const useSettingsStore = create<SettingsState>()(
         loadRemoteImages,
         contactPictures,
         openPgpProvider,
+        openPgpKeys,
+        openPgpEncryptSubject,
+        openPgpSubjectAsked,
         sentFromFooter,
         defaultAccountId,
         signatures,
@@ -243,6 +266,9 @@ export const useSettingsStore = create<SettingsState>()(
         loadRemoteImages,
         contactPictures,
         openPgpProvider,
+        openPgpKeys,
+        openPgpEncryptSubject,
+        openPgpSubjectAsked,
         sentFromFooter,
         defaultAccountId,
         signatures,

@@ -59,6 +59,28 @@ fn fetches_cached_encrypted_bodies_again_to_mark_them() {
 }
 
 #[test]
+fn keeps_pgp_messages_until_the_email_goes() {
+    let path = fresh_path("pgp-message");
+    let store = Store::open(&path).unwrap();
+    store
+        .write(|transaction| transaction.execute_batch(SEED).storage())
+        .unwrap();
+    assert_eq!(store.pgp_message(7).unwrap(), None);
+    store.save_pgp_message(7, b"raw").unwrap();
+    assert_eq!(store.pgp_message(7).unwrap().as_deref(), Some(&b"raw"[..]));
+
+    store
+        .write(|transaction| {
+            transaction
+                .execute("DELETE FROM email WHERE id = 7", [])
+                .storage()
+        })
+        .unwrap();
+    assert_eq!(store.pgp_message(7).unwrap(), None);
+    std::fs::remove_dir_all(path.parent().unwrap()).ok();
+}
+
+#[test]
 fn keeps_the_signed_mark_with_the_cached_body() {
     let path = fresh_path("signed-roundtrip");
     let store = Store::open(&path).unwrap();

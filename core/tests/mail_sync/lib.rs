@@ -967,3 +967,169 @@ fn renders_and_saves_what_was_decrypted() {
     assert_eq!(std::fs::read(&path).unwrap(), b"PDF");
     std::fs::remove_dir_all(directory).ok();
 }
+
+const PGP_SIGNATURE: &[u8] = b"-----BEGIN PGP SIGNATURE-----\n\nabcd\n-----END PGP SIGNATURE-----";
+const PGP_MESSAGE: &[u8] = b"-----BEGIN PGP MESSAGE-----\n\nwxyz\n-----END PGP MESSAGE-----";
+
+#[test]
+fn prepares_without_queueing_and_sends_what_was_signed() {
+    let fixture = Fixture::new(STANDARD);
+    let prepared = fixture
+        .engine
+        .prepare_protected(draft_with(vec![]), false, false)
+        .unwrap();
+    assert!(
+        fixture
+            .engine
+            .store
+            .waiting_operations("alice", "send")
+            .unwrap()
+            .is_empty()
+    );
+
+    fixture
+        .engine
+        .send_protected(
+            draft_with(vec![]),
+            prepared.clone(),
+            Protection::Signed {
+                signature: PGP_SIGNATURE.to_vec(),
+                micalg: "pgp-sha256".into(),
+            },
+        )
+        .unwrap();
+
+    let raw = queued_raw(&fixture, "send");
+    assert_eq!(
+        mail_mime::signed_parts(raw.as_bytes()).unwrap().content,
+        prepared.content
+    );
+}
+
+#[test]
+fn encrypted_mail_is_queued_without_its_plain_text() {
+    let fixture = Fixture::new(STANDARD);
+    let mut draft = draft_with(vec![]);
+    draft.body_text = "Very secret".into();
+    let prepared = fixture
+        .engine
+        .prepare_protected(draft.clone(), false, false)
+        .unwrap();
+    let protection = Protection::Encrypted {
+        encrypted: PGP_MESSAGE.to_vec(),
+    };
+
+    fixture
+        .engine
+        .send_protected(draft, prepared, protection)
+        .unwrap();
+
+    let raw = queued_raw(&fixture, "send");
+    assert!(!raw.contains("Very secret"));
+    assert!(mail_mime::render(raw.as_bytes()).unwrap().pgp_encrypted);
+}
+
+#[test]
+fn encrypted_mail_refuses_hidden_recipients_and_plain_data() {
+    let fixture = Fixture::new(STANDARD);
+    let mut draft = draft_with(vec![]);
+    draft.bcc = draft.to.clone();
+    let prepared = fixture
+        .engine
+        .prepare_protected(draft.clone(), false, false)
+        .unwrap();
+    let encrypted = |bytes: &[u8]| Protection::Encrypted {
+        encrypted: bytes.to_vec(),
+    };
+
+    let hidden =
+        fixture
+            .engine
+            .send_protected(draft.clone(), prepared.clone(), encrypted(PGP_MESSAGE));
+    draft.bcc = Vec::new();
+    let plain = fixture
+        .engine
+        .send_protected(draft, prepared, encrypted(b"Very secret"));
+
+    assert!(matches!(hidden, Err(Error::InvalidInput(_))));
+    assert!(matches!(plain, Err(Error::InvalidInput(_))));
+    assert!(
+        fixture
+            .engine
+            .store
+            .waiting_operations("alice", "send")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn saves_encrypted_drafts() {
+    let fixture = Fixture::new(WITH_DRAFTS);
+    let mut draft = draft_with(vec![]);
+    draft.body_text = "Very secret".into();
+    let prepared = fixture
+        .engine
+        .prepare_protected(draft.clone(), true, false)
+        .unwrap();
+
+    fixture
+        .engine
+        .save_encrypted_draft(draft, prepared, PGP_MESSAGE.to_vec())
+        .unwrap();
+
+    let raw = queued_raw(&fixture, "append_draft");
+    assert!(!raw.contains("Very secret"));
+    assert!(mail_mime::render(raw.as_bytes()).unwrap().pgp_encrypted);
+}
+
+#[test]
+fn encrypted_mail_can_hide_its_subject() {
+    let fixture = Fixture::new(STANDARD);
+    let mut draft = draft_with(vec![]);
+    draft.subject = "Top secret".into();
+    let prepared = fixture
+        .engine
+        .prepare_protected(draft.clone(), false, true)
+        .unwrap();
+    assert_eq!(
+        protected_subject(&prepared.content).as_deref(),
+        Some("Top secret")
+    );
+
+    let protection = Protection::Encrypted {
+        encrypted: PGP_MESSAGE.to_vec(),
+    };
+    fixture
+        .engine
+        .send_protected(draft, prepared, protection)
+        .unwrap();
+
+    assert!(!queued_raw(&fixture, "send").contains("Top secret"));
+}
+
+#[test]
+fn checks_a_kept_message_without_downloading_it() {
+    let fixture = Fixture::new(STANDARD);
+    let (_, email_ids) = fixture.deliver(fixture.id(MailboxRole::Inbox), 9);
+    let raw = b"Content-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"e\"\r\n\r\n--e\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--e\r\nContent-Type: application/octet-stream\r\n\r\nCIPHER\r\n--e--\r\n";
+    fixture
+        .engine
+        .store
+        .save_pgp_message(email_ids[0], raw)
+        .unwrap();
+    let directory = std::env::temp_dir().join(format!("mail-sync-kept-{}", uuid::Uuid::new_v4()));
+
+    // there is no server in this test: only the kept copy can answer
+    let path = fixture
+        ._runtime
+        .block_on(
+            fixture
+                .engine
+                .save_encrypted_part(email_ids[0], directory.clone()),
+        )
+        .unwrap();
+
+    assert_eq!(std::fs::read(path).unwrap(), b"CIPHER");
+    std::fs::remove_dir_all(directory).ok();
+}

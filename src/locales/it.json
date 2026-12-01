@@ -432,8 +432,8 @@
     "megabytes": "{{value}} MB"
   },
   "openpgp": {
-    "setting": "Firme OpenPGP",
-    "settingHint": "Controlla i messaggi firmati con un’app OpenPGP. Il controllo scarica di nuovo il messaggio.",
+    "setting": "App OpenPGP",
+    "settingHint": "Controlla le firme, decifra, firma e cifra la posta con un’app OpenPGP.",
     "noProvider": "Installa un’app OpenPGP come OpenKeychain per controllare i messaggi firmati.",
     "off": "Disattivato",
     "checking": "Controllo della firma…",
@@ -459,6 +459,31 @@
     "notSupported": "I messaggi cifrati non possono essere letti su questo dispositivo",
     "notSigned": "Non firmato",
     "innerSignature": "Contiene una firma non controllata",
-    "accessDenied": "Open Mailbox non ha ottenuto l’accesso all’app OpenPGP"
+    "accessDenied": "Open Mailbox non ha ottenuto l’accesso all’app OpenPGP",
+    "sign": "Firma",
+    "encrypt": "Cifra",
+    "subjectNotEncrypted": "L’oggetto e gli indirizzi non sono cifrati",
+    "keys": "Chiavi OpenPGP",
+    "keysHint": "Servono a firmare la posta di ogni indirizzo e a leggere i tuoi messaggi cifrati.",
+    "noKey": "Nessuna chiave scelta",
+    "signByDefault": "Firma per impostazione predefinita",
+    "keyFailed": "Impossibile scegliere la chiave",
+    "draftLocked": "Impossibile aprire questa bozza cifrata",
+    "draftStaysEncrypted": "Questa bozza è cifrata. Riattiva Cifra per salvarla.",
+    "noBcc": "I messaggi cifrati non possono avere destinatari in Ccn",
+    "canEncrypt": "Tutti hanno una chiave: tocca per cifrare",
+    "lookingForKey": "{{address}}: ricerca di una chiave…",
+    "noRecipientKey": "{{address}}: nessuna chiave. Tocca per sceglierla.",
+    "recipientKey": "{{address}}: chiave di {{owner}}",
+    "keyMismatch": "Attenzione: la chiave scelta per {{address}} appartiene a {{owner}}",
+    "keyMismatchTitle": "La chiave non corrisponde al destinatario",
+    "sendAnyway": "Invia comunque",
+    "addressesNotEncrypted": "Gli indirizzi non sono cifrati",
+    "encryptSubject": "Cifra gli oggetti",
+    "encryptSubjectHint": "La posta cifrata mostra [...] come oggetto finché non viene decifrata.",
+    "readableSubjectTitle": "L’oggetto sarà leggibile",
+    "readableSubject": "Questo oggetto è arrivato cifrato. Verrà inviato in chiaro.",
+    "askSubjectTitle": "Cifrare anche gli oggetti?",
+    "notNow": "Non ora"
   }
 }

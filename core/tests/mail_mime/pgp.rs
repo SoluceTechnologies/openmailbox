@@ -85,6 +85,23 @@ fn rendering_marks_encrypted_mail_and_shows_none_of_its_parts() {
 }
 
 #[test]
+fn recognises_pgp_mail_from_its_header_alone() {
+    let header = |content_type: &str| format!("Subject: s\r\nContent-Type: {content_type}\r\n\r\n");
+    let is = |content_type: &str| is_pgp_header(header(content_type).as_bytes());
+    assert!(is(
+        "multipart/signed;\r\n protocol=\"application/pgp-signature\"; boundary=b"
+    ));
+    assert!(is(
+        "multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=b"
+    ));
+    assert!(!is(
+        "multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=b"
+    ));
+    assert!(!is("multipart/mixed; boundary=b"));
+    assert!(!is_pgp_header(b"Subject: s\r\n\r\n"));
+}
+
+#[test]
 fn rendering_marks_signed_mail_and_hides_the_signature() {
     let body = crate::render(signed(CONTENT).as_bytes()).unwrap();
     assert!(body.pgp_signed);

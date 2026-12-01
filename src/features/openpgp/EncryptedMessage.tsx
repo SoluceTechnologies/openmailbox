@@ -7,6 +7,7 @@ import type { Attachment, RenderedBody } from '@openmailbox/mail-core';
 
 import { decryptedDirectory, mailCore } from '@/core/mailCore';
 import { openDecryptedFile } from '@/features/attachments/openAttachment';
+import { useDecryptedSubjectStore } from '@/stores/decryptedSubjectStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { Button, Spinner, Typography } from '@/ui/components';
 
@@ -39,6 +40,7 @@ export function EncryptedMessage({ emailId, sender, renderContent }: Props) {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const shown = useRef(true);
+  const showSubject = useDecryptedSubjectStore((state) => state.show);
 
   useEffect(() => {
     shown.current = true;
@@ -57,7 +59,11 @@ export function EncryptedMessage({ emailId, sender, renderContent }: Props) {
       if (reply?.kind === 'decrypted') {
         const mime = new Uint8Array(reply.data).slice().buffer;
         const body = await mailCore().renderDecrypted(mime);
-        if (shown.current) setPlain({ body, mime, signature: reply.signature });
+        const subject = mailCore().protectedSubject(mime);
+        if (shown.current) {
+          setPlain({ body, mime, signature: reply.signature });
+          if (subject !== undefined) showSubject(emailId, subject);
+        }
       } else if (reply) {
         setFailure(reply.kind === 'unavailable' ? 'openpgp.unavailable' : 'openpgp.decryptFailed');
       }
@@ -84,6 +90,8 @@ export function EncryptedMessage({ emailId, sender, renderContent }: Props) {
       ? t(signature.title)
       : // a signature made before encrypting, as its own MIME part, is not checked
         t(plain.body.pgpSigned ? 'openpgp.innerSignature' : 'openpgp.notSigned');
+  // the same colours as the banner of a signed message
+  const signatureColor = { good: colors.primary, neutral: colors.textSecondary, warning: colors.warning }[signature?.tone ?? 'neutral'];
   const signer = plain?.signature ? [plain.signature.userId, plain.signature.keyId].filter(Boolean).join('\n') : '';
 
   return (
@@ -95,7 +103,7 @@ export function EncryptedMessage({ emailId, sender, renderContent }: Props) {
             {t(plain ? 'openpgp.decrypted' : 'openpgp.encrypted')}
           </Typography>
           {signatureText ? (
-            <Typography variant="caption" style={{ color: signature?.tone === 'warning' ? colors.warning : colors.textSecondary }}>
+            <Typography variant="caption" weight="600" style={{ color: signatureColor }}>
               {signatureText}
             </Typography>
           ) : null}

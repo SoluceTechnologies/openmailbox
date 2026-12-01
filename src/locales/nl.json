@@ -432,8 +432,8 @@
     "megabytes": "{{value}} MB"
   },
   "openpgp": {
-    "setting": "OpenPGP-handtekeningen",
-    "settingHint": "Ondertekende berichten controleren met een OpenPGP-app. Bij het controleren wordt het bericht opnieuw gedownload.",
+    "setting": "OpenPGP-app",
+    "settingHint": "Handtekeningen controleren, en e-mail ontsleutelen, ondertekenen en versleutelen met een OpenPGP-app.",
     "noProvider": "Installeer een OpenPGP-app zoals OpenKeychain om ondertekende berichten te controleren.",
     "off": "Uit",
     "checking": "Handtekening controleren…",
@@ -459,6 +459,31 @@
     "notSupported": "Versleutelde berichten kunnen op dit apparaat niet worden gelezen",
     "notSigned": "Niet ondertekend",
     "innerSignature": "Bevat een niet gecontroleerde handtekening",
-    "accessDenied": "Open Mailbox heeft geen toegang tot de OpenPGP-app gekregen"
+    "accessDenied": "Open Mailbox heeft geen toegang tot de OpenPGP-app gekregen",
+    "sign": "Ondertekenen",
+    "encrypt": "Versleutelen",
+    "subjectNotEncrypted": "Het onderwerp en de adressen worden niet versleuteld",
+    "keys": "OpenPGP-sleutels",
+    "keysHint": "Om e-mail van elk adres te ondertekenen en je eigen versleutelde berichten te lezen.",
+    "noKey": "Geen sleutel gekozen",
+    "signByDefault": "Standaard ondertekenen",
+    "keyFailed": "De sleutel kon niet worden gekozen",
+    "draftLocked": "Dit versleutelde concept kon niet worden geopend",
+    "draftStaysEncrypted": "Dit concept is versleuteld. Zet Versleutelen weer aan om het te bewaren.",
+    "noBcc": "Versleutelde berichten kunnen geen Bcc-ontvangers hebben",
+    "canEncrypt": "Iedereen heeft een sleutel: tik om te versleutelen",
+    "lookingForKey": "{{address}}: sleutel zoeken…",
+    "noRecipientKey": "{{address}}: geen sleutel. Tik om er een te kiezen.",
+    "recipientKey": "{{address}}: sleutel van {{owner}}",
+    "keyMismatch": "Let op: de voor {{address}} gekozen sleutel is van {{owner}}",
+    "keyMismatchTitle": "Sleutel hoort niet bij de ontvanger",
+    "sendAnyway": "Toch verzenden",
+    "addressesNotEncrypted": "De adressen worden niet versleuteld",
+    "encryptSubject": "Onderwerpen versleutelen",
+    "encryptSubjectHint": "Versleutelde berichten tonen [...] als onderwerp tot ze ontsleuteld zijn.",
+    "readableSubjectTitle": "Onderwerp wordt leesbaar",
+    "readableSubject": "Dit onderwerp kwam versleuteld binnen. Het wordt leesbaar verzonden.",
+    "askSubjectTitle": "Ook onderwerpen versleutelen?",
+    "notNow": "Niet nu"
   }
 }

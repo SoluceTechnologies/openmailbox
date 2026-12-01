@@ -432,8 +432,8 @@
     "megabytes": "{{value}} MB"
   },
   "openpgp": {
-    "setting": "OpenPGP signatures",
-    "settingHint": "Check signed messages with an OpenPGP app. Checking a message downloads it again.",
+    "setting": "OpenPGP app",
+    "settingHint": "Check signatures, decrypt, sign and encrypt mail with an OpenPGP app.",
     "noProvider": "Install an OpenPGP app such as OpenKeychain to check signed messages.",
     "off": "Off",
     "checking": "Checking signature…",
@@ -459,6 +459,31 @@
     "notSupported": "Encrypted messages cannot be read on this device",
     "notSigned": "Not signed",
     "innerSignature": "Contains a signature which was not checked",
-    "accessDenied": "Open Mailbox was not given access to the OpenPGP app"
+    "accessDenied": "Open Mailbox was not given access to the OpenPGP app",
+    "sign": "Sign",
+    "encrypt": "Encrypt",
+    "subjectNotEncrypted": "The subject and addresses are not encrypted",
+    "keys": "OpenPGP keys",
+    "keysHint": "Used to sign mail from each address and to read your own encrypted mail.",
+    "noKey": "No key chosen",
+    "signByDefault": "Sign by default",
+    "keyFailed": "The key could not be chosen",
+    "draftLocked": "This encrypted draft could not be opened",
+    "draftStaysEncrypted": "This draft is encrypted. Turn Encrypt back on to save it.",
+    "noBcc": "Encrypted mail cannot have Bcc recipients",
+    "canEncrypt": "Everyone has a key: tap to encrypt",
+    "lookingForKey": "{{address}}: looking for a key…",
+    "noRecipientKey": "{{address}}: no key. Tap to choose one.",
+    "recipientKey": "{{address}}: key of {{owner}}",
+    "keyMismatch": "Warning: the key chosen for {{address}} belongs to {{owner}}",
+    "keyMismatchTitle": "Key does not match the recipient",
+    "sendAnyway": "Send anyway",
+    "addressesNotEncrypted": "The addresses are not encrypted",
+    "encryptSubject": "Encrypt subjects",
+    "encryptSubjectHint": "Encrypted mail shows [...] as its subject until it is decrypted.",
+    "readableSubjectTitle": "Subject will be readable",
+    "readableSubject": "This subject arrived encrypted. It will be sent readable.",
+    "askSubjectTitle": "Encrypt subjects too?",
+    "notNow": "Not now"
   }
 }

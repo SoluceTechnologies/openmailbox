@@ -17,6 +17,7 @@ import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
 import { highlightParts, snippetAround } from '@/utils/highlight';
+import { useShownSubject } from '@/stores/decryptedSubjectStore';
 
 type Scope = 'all' | 'current';
 
@@ -55,6 +56,7 @@ function SearchResultRow({ thread, query, onOpen }: { thread: ThreadSummary; que
   const { t } = useTranslation();
   const { colors } = useTheme();
   const email = thread.latest;
+  const subject = useShownSubject(email);
   const sender = email.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
 
@@ -84,7 +86,7 @@ function SearchResultRow({ thread, query, onOpen }: { thread: ThreadSummary; que
           <ChevronRight size={14} color={colors.textTertiary} />
         </View>
         <Highlighted
-          text={email.subject || t('reader.noSubject')}
+          text={subject || t('reader.noSubject')}
           query={query}
           numberOfLines={1}
           style={[styles.subject, { color: colors.text }]}

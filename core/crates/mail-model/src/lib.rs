@@ -396,6 +396,22 @@ pub struct Draft {
     pub calendar: Option<String>,
 }
 
+/// A draft built and waiting for an OpenPGP app to sign or encrypt `content`.
+#[derive(Debug, Clone)]
+pub struct PreparedMessage {
+    pub headers: Vec<u8>,
+    pub content: Vec<u8>,
+    pub envelope_from: String,
+    pub recipients: Vec<String>,
+}
+
+/// What the OpenPGP app made of `PreparedMessage::content`.
+#[derive(Debug, Clone)]
+pub enum Protection {
+    Signed { signature: Vec<u8>, micalg: String },
+    Encrypted { encrypted: Vec<u8> },
+}
+
 #[derive(Debug, Clone)]
 pub struct FetchedMessage {
     pub uid: u32,

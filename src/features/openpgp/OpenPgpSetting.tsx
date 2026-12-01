@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronsUpDown, ShieldCheck } from 'lucide-react-native';
 
 import { useSettingsStore } from '@/stores/settingsStore';
-import { FormSection, ListRow, Select } from '@/ui/components';
+import { FormSection, ListRow, Select, Toggle } from '@/ui/components';
 
 import { openPgp } from '../../../modules/openpgp';
 
@@ -17,6 +17,8 @@ export function OpenPgpSetting() {
   const { colors } = useTheme();
   const provider = useSettingsStore((state) => state.openPgpProvider);
   const setProvider = useSettingsStore((state) => state.setOpenPgpProvider);
+  const encryptSubject = useSettingsStore((state) => state.openPgpEncryptSubject);
+  const setEncryptSubject = useSettingsStore((state) => state.setOpenPgpEncryptSubject);
   const providers = useMemo(() => openPgp?.listProviders() ?? [], []);
   if (!openPgp) return null;
 
@@ -28,8 +30,18 @@ export function OpenPgpSetting() {
 
   // only choose a provider which lets the app in; otherwise keep what was set
   const choose = async (next: string) => {
-    if (next === '' || (await requestAccess(next))) setProvider(next);
-    else Alert.alert(t('openpgp.accessDenied'));
+    if (next !== '' && !(await requestAccess(next))) {
+      Alert.alert(t('openpgp.accessDenied'));
+      return;
+    }
+    setProvider(next);
+    // the first time it is switched on, offer what is otherwise easy to miss
+    if (next !== '' && !useSettingsStore.getState().openPgpSubjectAsked) {
+      Alert.alert(t('openpgp.askSubjectTitle'), t('openpgp.encryptSubjectHint'), [
+        { text: t('openpgp.notNow'), style: 'cancel', onPress: () => setEncryptSubject(false) },
+        { text: t('openpgp.encryptSubject'), onPress: () => setEncryptSubject(true) },
+      ]);
+    }
   };
 
   return (
@@ -48,6 +60,13 @@ export function OpenPgpSetting() {
           />
         }
       />
+      {provider !== '' ? (
+        <ListRow
+          title={t('openpgp.encryptSubject')}
+          subtitle={t('openpgp.encryptSubjectHint')}
+          trailing={<Toggle value={encryptSubject} onValueChange={setEncryptSubject} accessibilityLabel={t('openpgp.encryptSubject')} />}
+        />
+      ) : null}
     </FormSection>
   );
 }

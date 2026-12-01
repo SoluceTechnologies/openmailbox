@@ -91,7 +91,9 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_background(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_foreground(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_open_mailbox(uniffiSelf: bigint, mailboxId: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_prepare_protected(uniffiSelf: bigint, draft: Uint8Array, asDraft: number, hideSubject: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_probe_oauth(uniffiSelf: bigint, email: Uint8Array, imap: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_protected_subject(uniffiSelf: bigint, mime: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_read_message_file(uniffiSelf: bigint, path: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_readable_image(uniffiSelf: bigint, path: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_reauthorize(uniffiSelf: bigint, accountId: Uint8Array, callbackUrl: Uint8Array): bigint;
@@ -102,10 +104,12 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_save_attachment_from_file(uniffiSelf: bigint, path: Uint8Array, index: number, directory: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_save_decrypted_attachment(uniffiSelf: bigint, mime: Uint8Array, index: number, directory: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_save_draft(uniffiSelf: bigint, draft: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_save_encrypted_draft(uniffiSelf: bigint, draft: Uint8Array, prepared: Uint8Array, encrypted: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_save_encrypted_part(uniffiSelf: bigint, emailId: Uint8Array, directory: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_save_signed_parts(uniffiSelf: bigint, emailId: Uint8Array, directory: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_search(uniffiSelf: bigint, query: Uint8Array, limit: number, mailboxIds: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_send(uniffiSelf: bigint, draft: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_send_protected(uniffiSelf: bigint, draft: Uint8Array, prepared: Uint8Array, protection: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_account_color(uniffiSelf: bigint, accountId: Uint8Array, color: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_keywords(uniffiSelf: bigint, emailIds: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_sender_category(uniffiSelf: bigint, sender: Uint8Array, category: Uint8Array): bigint;
@@ -138,7 +142,9 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_background(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_foreground(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_open_mailbox(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_prepare_protected(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_probe_oauth(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_protected_subject(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_read_message_file(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_readable_image(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_reauthorize(): number;
@@ -149,10 +155,12 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_attachment_from_file(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_decrypted_attachment(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_draft(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_encrypted_draft(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_encrypted_part(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_save_signed_parts(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_search(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_send(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_send_protected(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_account_color(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_keywords(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_sender_category(): number;

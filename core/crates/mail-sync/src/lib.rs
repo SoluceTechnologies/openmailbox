@@ -13,8 +13,8 @@ use mail_mime::{AttachmentContent, OutgoingMessage};
 use mail_model::{
     Account, AccountConfig, Address, Authentication, Category, CoreEvent, Credential, Draft,
     EmailSummary, Error, Keyword, MAX_ATTACHMENTS_BYTES, Mailbox, MailboxRole, NewMessage,
-    OutgoingAttachment, RenderedBody, Result, SearchHit, ServerConfig, SignedPartFiles,
-    ThreadFilter, ThreadPage, ThreadScope, UnsubscribeOutcome, now_millis,
+    OutgoingAttachment, PreparedMessage, Protection, RenderedBody, Result, SearchHit, ServerConfig,
+    SignedPartFiles, ThreadFilter, ThreadPage, ThreadScope, UnsubscribeOutcome, now_millis,
 };
 use mail_store::Store;
 use tokio::runtime::Handle;
@@ -705,6 +705,10 @@ impl Engine {
         email_id: i64,
         directory: PathBuf,
     ) -> Result<SignedPartFiles> {
+        // a kept message needs neither the network nor a turn of the account's worker
+        if let Some(raw) = self.store.pgp_message(email_id)? {
+            return worker::write_signed_parts(&raw, email_id, &directory);
+        }
         let account_id = self.store.account_of_email(email_id)?;
         self.request(&account_id, |reply| Command::SaveSignedParts {
             email_id,
@@ -715,6 +719,9 @@ impl Engine {
     }
 
     pub async fn save_encrypted_part(&self, email_id: i64, directory: PathBuf) -> Result<String> {
+        if let Some(raw) = self.store.pgp_message(email_id)? {
+            return worker::write_encrypted_part(&raw, email_id, &directory);
+        }
         let account_id = self.store.account_of_email(email_id)?;
         self.request(&account_id, |reply| Command::SaveEncryptedPart {
             email_id,
@@ -856,6 +863,10 @@ impl Engine {
             return Err(Error::InvalidInput("no recipient".into()));
         }
         let built = self.build(&draft, false)?;
+        self.queue_built(draft, built, remember_recipients)
+    }
+
+    fn queue_built(&self, draft: Draft, built: Built, remember_recipients: bool) -> Result<()> {
         operations::enqueue(
             &self.store,
             &draft.account_id,
@@ -886,18 +897,81 @@ impl Engine {
     }
 
     pub fn save_draft(&self, draft: Draft) -> Result<()> {
+        self.require_drafts(&draft.account_id)?;
+        let built = self.build(&draft, true)?;
+        self.queue_draft(draft, built.raw)
+    }
+
+    /// Builds a draft for an OpenPGP app to sign or encrypt. Nothing is queued or stored.
+    pub fn prepare_protected(
+        &self,
+        draft: Draft,
+        as_draft: bool,
+        hide_subject: bool,
+    ) -> Result<PreparedMessage> {
+        let built = self.build_with(&draft, as_draft, mail_mime::build_canonical_message)?;
+        let mut split = mail_mime::split_message(built.raw.as_bytes())?;
+        if hide_subject {
+            split = mail_mime::hide_subject(split);
+        }
+        Ok(PreparedMessage {
+            headers: split.headers,
+            content: split.content,
+            envelope_from: built.envelope_from,
+            recipients: built.recipients,
+        })
+    }
+
+    /// Sends a prepared message, signed or encrypted. Does what `send` does, with these bytes.
+    pub fn send_protected(
+        &self,
+        draft: Draft,
+        prepared: PreparedMessage,
+        protection: Protection,
+    ) -> Result<()> {
+        if draft.to.is_empty() && draft.cc.is_empty() && draft.bcc.is_empty() {
+            return Err(Error::InvalidInput("no recipient".into()));
+        }
+        // the encrypted data would name the hidden recipients to the others
+        if matches!(protection, Protection::Encrypted { .. }) && !draft.bcc.is_empty() {
+            return Err(Error::InvalidInput("encrypted mail can't have Bcc".into()));
+        }
+        let built = Built {
+            raw: protected_message(&prepared, protection)?,
+            envelope_from: prepared.envelope_from,
+            recipients: prepared.recipients,
+        };
+        self.queue_built(draft, built, true)
+    }
+
+    /// Saves an encrypted draft. Signed drafts don't exist: a draft is signed when sent.
+    pub fn save_encrypted_draft(
+        &self,
+        draft: Draft,
+        prepared: PreparedMessage,
+        encrypted: Vec<u8>,
+    ) -> Result<()> {
+        self.require_drafts(&draft.account_id)?;
+        let raw = protected_message(&prepared, Protection::Encrypted { encrypted })?;
+        self.queue_draft(draft, raw)
+    }
+
+    fn require_drafts(&self, account_id: &str) -> Result<()> {
         if self
             .store
-            .mailbox_by_role(&draft.account_id, MailboxRole::Drafts)?
+            .mailbox_by_role(account_id, MailboxRole::Drafts)?
             .is_none()
         {
             return Err(Error::InvalidInput("no drafts mailbox".into()));
         }
-        let built = self.build(&draft, true)?;
+        Ok(())
+    }
+
+    fn queue_draft(&self, draft: Draft, raw: String) -> Result<()> {
         operations::enqueue(
             &self.store,
             &draft.account_id,
-            &Operation::AppendDraft { raw: built.raw },
+            &Operation::AppendDraft { raw },
         )?;
         if let Some(email_id) = draft.draft_email_id {
             self.drop_draft(&draft.account_id, email_id)?;
@@ -920,6 +994,15 @@ impl Engine {
     }
 
     fn build(&self, draft: &Draft, as_draft: bool) -> Result<Built> {
+        self.build_with(draft, as_draft, mail_mime::build_message)
+    }
+
+    fn build_with(
+        &self,
+        draft: &Draft,
+        as_draft: bool,
+        build_message: fn(OutgoingMessage) -> Result<mail_mime::BuiltMessage>,
+    ) -> Result<Built> {
         let attachments = read_attachments(&draft.attachments)?;
         let account = self.store.account(&draft.account_id)?;
         let (in_reply_to, references) = match (draft.in_reply_to_email_id, draft.draft_email_id) {
@@ -949,7 +1032,7 @@ impl Engine {
             .map(|(_, domain)| domain)
             .unwrap_or("localhost");
         let message_id = format!("{}@{domain}", uuid::Uuid::new_v4());
-        let built = mail_mime::build_message(OutgoingMessage {
+        let built = build_message(OutgoingMessage {
             message_id: &message_id,
             from: &from,
             to: &draft.to,
@@ -1289,9 +1372,32 @@ pub fn save_attachment_from_file(path: &Path, index: u32, directory: &Path) -> R
     Ok(target.to_string_lossy().into_owned())
 }
 
+fn protected_message(prepared: &PreparedMessage, protection: Protection) -> Result<String> {
+    let split = mail_mime::Split {
+        headers: prepared.headers.clone(),
+        content: prepared.content.clone(),
+    };
+    // random, so it can't occur in the content
+    let boundary = format!("pgp-{}", uuid::Uuid::new_v4().simple());
+    let raw = match protection {
+        Protection::Signed { signature, micalg } => {
+            mail_mime::wrap_signed(&split, &signature, &micalg, &boundary)?
+        }
+        Protection::Encrypted { encrypted } => {
+            mail_mime::wrap_encrypted(&split, &encrypted, &boundary)?
+        }
+    };
+    String::from_utf8(raw).map_err(|_| Error::InvalidInput("message is not 7-bit safe".into()))
+}
+
 /// Renders what an OpenPGP app decrypted. Kept in memory: nothing here is stored.
 pub fn render_decrypted(mime: &[u8]) -> Result<RenderedBody> {
     mail_mime::render(mime)
+}
+
+/// The subject which was encrypted along with a message, if there is one.
+pub fn protected_subject(mime: &[u8]) -> Option<String> {
+    mail_mime::protected_subject(mime)
 }
 
 /// Writes one attachment of a decrypted message, when the user opens it.

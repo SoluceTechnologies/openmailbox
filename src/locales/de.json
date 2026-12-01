@@ -432,8 +432,8 @@
     "megabytes": "{{value}} MB"
   },
   "openpgp": {
-    "setting": "OpenPGP-Signaturen",
-    "settingHint": "Signierte Nachrichten mit einer OpenPGP-App prüfen. Beim Prüfen wird die Nachricht erneut geladen.",
+    "setting": "OpenPGP-App",
+    "settingHint": "Signaturen prüfen sowie Nachrichten mit einer OpenPGP-App entschlüsseln, signieren und verschlüsseln.",
     "noProvider": "Installiere eine OpenPGP-App wie OpenKeychain, um signierte Nachrichten zu prüfen.",
     "off": "Aus",
     "checking": "Signatur wird geprüft…",
@@ -459,6 +459,31 @@
     "notSupported": "Verschlüsselte Nachrichten können auf diesem Gerät nicht gelesen werden",
     "notSigned": "Nicht signiert",
     "innerSignature": "Enthält eine nicht geprüfte Signatur",
-    "accessDenied": "Open Mailbox hat keinen Zugriff auf die OpenPGP-App erhalten"
+    "accessDenied": "Open Mailbox hat keinen Zugriff auf die OpenPGP-App erhalten",
+    "sign": "Signieren",
+    "encrypt": "Verschlüsseln",
+    "subjectNotEncrypted": "Betreff und Adressen werden nicht verschlüsselt",
+    "keys": "OpenPGP-Schlüssel",
+    "keysHint": "Zum Signieren der Nachrichten jeder Adresse und zum Lesen deiner eigenen verschlüsselten Nachrichten.",
+    "noKey": "Kein Schlüssel gewählt",
+    "signByDefault": "Standardmäßig signieren",
+    "keyFailed": "Der Schlüssel konnte nicht gewählt werden",
+    "draftLocked": "Dieser verschlüsselte Entwurf konnte nicht geöffnet werden",
+    "draftStaysEncrypted": "Dieser Entwurf ist verschlüsselt. Aktiviere Verschlüsseln, um ihn zu speichern.",
+    "noBcc": "Verschlüsselte Nachrichten können keine Bcc-Empfänger haben",
+    "canEncrypt": "Alle haben einen Schlüssel: zum Verschlüsseln tippen",
+    "lookingForKey": "{{address}}: Schlüssel wird gesucht…",
+    "noRecipientKey": "{{address}}: kein Schlüssel. Zum Auswählen tippen.",
+    "recipientKey": "{{address}}: Schlüssel von {{owner}}",
+    "keyMismatch": "Achtung: Der für {{address}} gewählte Schlüssel gehört {{owner}}",
+    "keyMismatchTitle": "Schlüssel passt nicht zum Empfänger",
+    "sendAnyway": "Trotzdem senden",
+    "addressesNotEncrypted": "Die Adressen werden nicht verschlüsselt",
+    "encryptSubject": "Betreff verschlüsseln",
+    "encryptSubjectHint": "Verschlüsselte Nachrichten zeigen [...] als Betreff, bis sie entschlüsselt sind.",
+    "readableSubjectTitle": "Betreff wird lesbar sein",
+    "readableSubject": "Dieser Betreff kam verschlüsselt an. Er wird lesbar gesendet.",
+    "askSubjectTitle": "Auch den Betreff verschlüsseln?",
+    "notNow": "Nicht jetzt"
   }
 }

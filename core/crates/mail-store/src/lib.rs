@@ -36,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0017_body_bcc.sql"),
     include_str!("migrations/0018_body_pgp_signed.sql"),
     include_str!("migrations/0019_body_pgp_encrypted.sql"),
+    include_str!("migrations/0020_pgp_message.sql"),
 ];
 
 pub struct Store {

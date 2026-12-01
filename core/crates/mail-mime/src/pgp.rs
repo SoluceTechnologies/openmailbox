@@ -69,6 +69,26 @@ pub fn encrypted_payload(raw: &[u8]) -> Option<Vec<u8>> {
     Some(payload.decoded().into_owned())
 }
 
+/// Whether the header of a message says it is PGP signed or encrypted, before downloading it.
+pub fn is_pgp_header(header: &[u8]) -> bool {
+    let Some(message) = MessageParser::default().parse(header) else {
+        return false;
+    };
+    let Some(content_type) = message.root_part().content_type() else {
+        return false;
+    };
+    let is = |subtype: &str, protocol: &str| {
+        content_type.ctype().eq_ignore_ascii_case("multipart")
+            && content_type
+                .subtype()
+                .is_some_and(|found| found.eq_ignore_ascii_case(subtype))
+            && content_type
+                .attribute("protocol")
+                .is_some_and(|found| found.eq_ignore_ascii_case(protocol))
+    };
+    is("signed", PROTOCOL) || is("encrypted", "application/pgp-encrypted")
+}
+
 pub fn signed_parts(raw: &[u8]) -> Option<SignedParts> {
     // parsed from the original bytes: repairing headers would change what was signed
     let message = MessageParser::default().parse(raw)?;

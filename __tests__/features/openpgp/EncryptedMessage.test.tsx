@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { mailCore } from '@/core/mailCore';
 import { EncryptedMessage } from '@/features/openpgp/EncryptedMessage';
+import { useDecryptedSubjectStore } from '@/stores/decryptedSubjectStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 import { openPgp } from '../../../modules/openpgp';
@@ -31,6 +32,20 @@ describe('EncryptedMessage', () => {
 
     expect(await screen.findByText('Secret text')).toBeTruthy();
     expect(decrypt).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands on an encrypted subject for titles and lists', async () => {
+    decrypt.mockResolvedValue(decrypted);
+    jest.mocked(mailCore().protectedSubject).mockReturnValueOnce('Merger plans');
+    const view = message();
+
+    expect(await screen.findByText('Secret text')).toBeTruthy();
+    // for the title of the thread, not repeated above the message
+    expect(useDecryptedSubjectStore.getState().subjects).toEqual({ '1': 'Merger plans' });
+    expect(screen.queryByText('Merger plans')).toBeNull();
+    // kept for the lists after the message is closed, as long as the app runs
+    view.unmount();
+    expect(useDecryptedSubjectStore.getState().subjects).toEqual({ '1': 'Merger plans' });
   });
 
   it('points to the settings when no provider is chosen', () => {

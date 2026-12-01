@@ -15,6 +15,7 @@ import { describeCoreError } from '@/features/accounts/coreErrors';
 import { AccountColorRow } from '@/features/accounts/components/AccountColorRow';
 import { ProviderMark } from '@/features/accounts/components/ProviderMark';
 import { providerForAccount, providerName } from '@/features/accounts/providers';
+import { KeySection } from '@/features/openpgp/KeySection';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SignatureSection } from '@/features/signatures/SignatureSection';
 import { useSyncFailureMessage, useSyncLabel } from '@/features/sync/useSyncLabel';
@@ -193,6 +194,8 @@ export default function AccountSettingsScreen() {
           onPress={() => router.push({ pathname: '/settings/identity', params: { accountId: account.id } })}
         />
       </FormSection>
+
+      <KeySection addresses={[account.email, ...identities.map((identity) => identity.email)]} />
 
       <FormSection>
         <AccountColorRow account={account} />
