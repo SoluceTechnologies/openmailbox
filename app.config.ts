@@ -1,5 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
-import { withMainActivity, type ConfigPlugin } from 'expo/config-plugins';
+import { withGradleProperties, withMainActivity, type ConfigPlugin } from 'expo/config-plugins';
 
 import { version } from './package.json';
 import withShareScheme from './plugins/withShareScheme';
@@ -33,6 +33,13 @@ const withMailtoSendTo: ConfigPlugin = (config) =>
       .replace('import android.os.Bundle\n', 'import android.os.Bundle\nimport android.content.Intent\n')
       .replace('    super.onCreate(null)\n  }\n', `    viewSendTo(intent)\n    super.onCreate(null)\n  }\n${VIEW_SEND_TO}`);
     return activity;
+  });
+
+const withGradleHeap: ConfigPlugin = (config) =>
+  withGradleProperties(config, (gradle) => {
+    gradle.modResults = gradle.modResults.filter((item) => !(item.type === 'property' && item.key === 'org.gradle.jvmargs'));
+    gradle.modResults.push({ type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx6g -XX:MaxMetaspaceSize=1g' });
+    return gradle;
   });
 
 const config: ExpoConfig = {
@@ -140,4 +147,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withShareScheme(withMailtoSendTo(config));
+export default withGradleHeap(withShareScheme(withMailtoSendTo(config)));
