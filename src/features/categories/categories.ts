@@ -37,6 +37,16 @@ export function filterOf(category: Category): Exclude<InboxFilter, 'all'> {
   return FILTER_OF[category];
 }
 
+export const DEFAULT_NOTIFIED_CATEGORIES: Category[] = [Category.Primary, Category.Transactions];
+
+export function notifiedCategories(chosen: Record<string, Category[]>, accountId: string): Category[] {
+  return chosen[accountId] ?? DEFAULT_NOTIFIED_CATEGORIES;
+}
+
+export function withNotifiedCategory(current: Category[], category: Category, notified: boolean): Category[] {
+  return CATEGORIES.filter((candidate) => (candidate === category ? notified : current.includes(candidate)));
+}
+
 export function categoryOf(filter: InboxFilter): Category | undefined {
   return CATEGORIES.find((category) => FILTER_OF[category] === filter);
 }

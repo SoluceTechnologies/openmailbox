@@ -1,12 +1,16 @@
-import { Alert } from 'react-native';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Alert, AppState, Linking, Platform } from 'react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as BackgroundTask from 'expo-background-task';
+import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
-import { Security } from '@openmailbox/mail-core';
+import { Category, Security } from '@openmailbox/mail-core';
 
 import AccessibilitySettingsScreen from '../../app/settings/accessibility';
 import AccountsSettingsScreen from '../../app/settings/accounts';
 import SettingsScreen from '../../app/settings/index';
 import NotificationSettingsScreen from '../../app/settings/notifications';
+import AccountNotificationsScreen from '../../app/settings/notifications/[id]';
+import { MailPush } from '../../modules/mail-push';
 import ReadingSettingsScreen from '../../app/settings/reading';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -17,7 +21,11 @@ import { makeAccount } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => mockRouter, router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true } }));
+jest.mock('expo-intent-launcher', () => ({
+  ActivityAction: { IGNORE_BATTERY_OPTIMIZATION_SETTINGS: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS' },
+  startActivityAsync: jest.fn(async () => ({ resultCode: 0 })),
+}));
+jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => mockRouter, useLocalSearchParams: () => ({ id: 'account-1' }), router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true } }));
 
 describe('settings', () => {
   beforeAll(() => i18n.changeLanguage('en'));
@@ -155,15 +163,102 @@ describe('settings', () => {
   });
 
   describe('notifications', () => {
-    beforeEach(() => useSettingsStore.setState({ notificationsEnabled: true, silencedAccountIds: [] }));
+    beforeEach(() =>
+      useSettingsStore.setState({ notificationsEnabled: true, silencedAccountIds: [], notificationCategories: {}, categoriesEnabled: true }),
+    );
 
-    it('turns new mail notifications off, then off for one account', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('lists every account, even a single one, with what it notifies, and opens its page', () => {
+      queryClient.setQueryData(queryKeys.accounts, [makeAccount()]);
+      useSettingsStore.setState({ notificationCategories: { 'account-1': [Category.Primary] } });
       renderWithProviders(<NotificationSettingsScreen />);
-      fireEvent(screen.getByRole('switch', { name: 'Work' }), 'valueChange', false);
-      expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-1']);
+      const work = screen.getByRole('button', { name: 'Work' });
+      expect(work).toHaveTextContent(new RegExp(i18n.t('categories.primary')));
+      fireEvent.press(work);
+      expect(mockRouter.push).toHaveBeenCalledWith('/settings/notifications/account-1');
+    });
+
+    it('shows an account that notifies no category as off', () => {
+      useSettingsStore.setState({ notificationCategories: { 'account-1': [] } });
+      renderWithProviders(<NotificationSettingsScreen />);
+      expect(screen.getByRole('button', { name: 'Work' })).toHaveTextContent(new RegExp(i18n.t('settings.notificationsOff')));
+    });
+
+    it('drops the battery row once the user allowed background running and came back', () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      const isIgnoring = MailPush!.isIgnoringBatteryOptimizations as jest.Mock;
+      isIgnoring.mockReturnValue(false);
+      useSettingsStore.setState({ pushEnabled: true });
+      const listen = jest.spyOn(AppState, 'addEventListener');
+      renderWithProviders(<NotificationSettingsScreen />);
+      expect(screen.getByRole('button', { name: i18n.t('settings.batteryOptimisation') })).toBeOnTheScreen();
+      isIgnoring.mockReturnValue(true);
+      const changes = listen.mock.calls.filter(([type]) => type === 'change').map(([, handler]) => handler);
+      act(() => changes.forEach((handler) => handler('active')));
+      expect(screen.queryByRole('button', { name: i18n.t('settings.batteryOptimisation') })).toBeNull();
+      isIgnoring.mockReturnValue(true);
+    });
+
+    it('hides the accounts once new mail notifications are off', () => {
+      renderWithProviders(<NotificationSettingsScreen />);
       fireEvent(screen.getByRole('switch', { name: i18n.t('settings.notifyNewMail') }), 'valueChange', false);
       expect(useSettingsStore.getState().notificationsEnabled).toBe(false);
-      expect(screen.queryByRole('switch', { name: 'Work' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Work' })).toBeNull();
+    });
+
+    it('turns one account off and picks the categories it notifies', () => {
+      renderWithProviders(<AccountNotificationsScreen />);
+      fireEvent(screen.getByRole('switch', { name: i18n.t('categories.promotions') }), 'valueChange', true);
+      expect(useSettingsStore.getState().notificationCategories['account-1']).toEqual([Category.Primary, Category.Transactions, Category.Promotions]);
+      fireEvent(screen.getByRole('switch', { name: i18n.t('settings.notifyThisAccount') }), 'valueChange', false);
+      expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-1']);
+      expect(screen.queryByRole('switch', { name: i18n.t('categories.promotions') })).toBeNull();
+    });
+
+    it('offers no category choice while categories are off', () => {
+      useSettingsStore.setState({ categoriesEnabled: false });
+      renderWithProviders(<AccountNotificationsScreen />);
+      expect(screen.getByRole('switch', { name: i18n.t('settings.notifyThisAccount') })).toBeOnTheScreen();
+      expect(screen.queryByRole('switch', { name: i18n.t('categories.primary') })).toBeNull();
+    });
+
+    it('warns on iPhone when background refresh is off and opens the system settings', async () => {
+      (BackgroundTask.getStatusAsync as jest.Mock).mockResolvedValueOnce(BackgroundTask.BackgroundTaskStatus.Restricted);
+      const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+      renderWithProviders(<NotificationSettingsScreen />);
+      fireEvent.press(await screen.findByRole('button', { name: i18n.t('settings.backgroundRefreshOff') }));
+      expect(openSettings).toHaveBeenCalled();
+    });
+
+    it.each(['ios', 'android'] as const)('explains no check schedule on %s', (platform) => {
+      jest.replaceProperty(Platform, 'OS', platform);
+      renderWithProviders(<NotificationSettingsScreen />);
+      expect(screen.queryByText(/15 minutes|iOS decides/)).toBeNull();
+    });
+
+    it('shows no background refresh warning while iOS allows it', async () => {
+      renderWithProviders(<NotificationSettingsScreen />);
+      await waitFor(() => expect(BackgroundTask.getStatusAsync).toHaveBeenCalled());
+      expect(screen.queryByRole('button', { name: i18n.t('settings.backgroundRefreshOff') })).toBeNull();
+    });
+
+    it('turns instant delivery off on Android and opens the battery settings while Android may stop it', () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      (MailPush!.isIgnoringBatteryOptimizations as jest.Mock).mockReturnValueOnce(false);
+      useSettingsStore.setState({ pushEnabled: true });
+      renderWithProviders(<NotificationSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.batteryOptimisation') }));
+      expect(IntentLauncher.startActivityAsync).toHaveBeenCalledWith(IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+      fireEvent(screen.getByLabelText(i18n.t('settings.instantDelivery')), 'valueChange', false);
+      expect(useSettingsStore.getState().pushEnabled).toBe(false);
+      expect(screen.queryByRole('button', { name: i18n.t('settings.batteryOptimisation') })).toBeNull();
+    });
+
+    it('offers no instant delivery on iPhone', () => {
+      renderWithProviders(<NotificationSettingsScreen />);
+      expect(screen.queryByRole('switch', { name: i18n.t('settings.instantDelivery') })).toBeNull();
+      expect(screen.queryByRole('button', { name: i18n.t('settings.batteryOptimisation') })).toBeNull();
     });
 
     it('explains how to allow notifications when the system refuses them', async () => {

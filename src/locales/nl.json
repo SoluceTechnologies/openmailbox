@@ -251,8 +251,13 @@
     "title": "Postvakken"
   },
   "notifications": {
+    "channelNewMail": "Nieuwe e-mail",
+    "channelPush": "Bezorging op de achtergrond",
     "newMessages_one": "{{count}} nieuw bericht",
-    "newMessages_other": "{{count}} nieuwe berichten"
+    "newMessages_other": "{{count}} nieuwe berichten",
+    "pushStopped": "Directe bezorging is gestopt. Tik om die weer te starten.",
+    "pushText": "Wachten op nieuwe e-mail",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "Je bent offline. Wijzigingen worden verstuurd zodra er weer verbinding is.",
@@ -295,6 +300,8 @@
     "accessibility": "Toegankelijkheid",
     "accounts": "Accounts",
     "appearance": "Weergave en taal",
+    "backgroundRefreshOff": "Ververs op achtergrond staat uit",
+    "batteryOptimisation": "Uitvoeren op de achtergrond toestaan",
     "contactPictures": "Contactfoto's",
     "contactPicturesHint": "Foto's komen van Gravatar, of van het logo of de website van het bedrijf van de afzender, die zo kunnen zien dat u contact hebt.",
     "general": "Algemeen",
@@ -302,14 +309,18 @@
     "hapticsHint": "Trillen bij tikken en interacties.",
     "inboxCategories": "Inboxcategorieën",
     "inboxCategoriesHint": "Sorteert de inbox in Primair, Transacties, Updates en Promoties.",
+    "instantDelivery": "Directe bezorging",
+    "instantDeliveryHint": "Houdt een verbinding met je mailserver open zodat nieuwe e-mail meteen verschijnt. Android toont zolang een stille melding.",
     "language": "Taal",
     "languageHint": "Datums en teksten volgen deze taal.",
     "loadRemoteImages": "Laad externe afbeeldingen",
     "loadRemoteImagesHint": "Externe afbeeldingen kunnen afzenders laten weten wanneer je hun berichten opent.",
     "notifications": "Meldingen",
     "notificationsDenied": "Meldingen voor Open Mailbox staan uit in de systeeminstellingen.",
-    "notificationsHint": "De telefoon bepaalt hoe vaak er op nieuwe e-mail wordt gecontroleerd als Open Mailbox gesloten is: hooguit elke 15 minuten, minder vaak op de iPhone.",
+    "notificationsOff": "Uit",
+    "notifiedCategories": "Melden voor",
     "notifyNewMail": "Nieuwe e-mail",
+    "notifyThisAccount": "Meldingen voor dit account",
     "openSystemSettings": "Instellingen openen",
     "reading": "Lezen",
     "swipe": "Veegopties",

@@ -251,8 +251,13 @@
     "title": "Bóstias de letras"
   },
   "notifications": {
+    "channelNewMail": "Corrièrs novèls",
+    "channelPush": "Recepcion en rèireplan",
     "newMessages_one": "{{count}} messatge novèl",
-    "newMessages_other": "{{count}} messatges novèls"
+    "newMessages_other": "{{count}} messatges novèls",
+    "pushStopped": "La recepcion instantanèa s'es arrestada. Tocatz per la relançar.",
+    "pushText": "En espèra de corrièrs novèls",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "Sètz fòra linha. Las modificacions seràn mandadas quand la connexion tornarà.",
@@ -295,6 +300,8 @@
     "accessibility": "Accessibilitat",
     "accounts": "Comptes",
     "appearance": "Aparéncia e lenga",
+    "backgroundRefreshOff": "L'actualizacion en rèireplan es desactivada",
+    "batteryOptimisation": "Autorizar l'execucion en rèireplan",
     "contactPictures": "Fòtos dels contactes",
     "contactPicturesHint": "Las fòtos venon de Gravatar, o del lògo o del site de l’entrepresa del mandaire, que pòdon saber que sètz en contacte.",
     "general": "General",
@@ -302,14 +309,18 @@
     "hapticsHint": "Vibra suls tusts e interaccions.",
     "inboxCategories": "Categorias de la bóstia de recepcion",
     "inboxCategoriesHint": "Classa la bóstia de recepcion en Principal, Transaccions, Actualitats e Promocions.",
+    "instantDelivery": "Recepcion instantanèa",
+    "instantDeliveryHint": "Garda una connexion amb vòstre servidor de messatjariá per afichar los corrièrs novèls tanlèu. Android aficha una notificacion silenciosa pendent aquel temps.",
     "language": "Lenga",
     "languageHint": "Las datas e los tèxtes seguisson aquesta lenga.",
     "loadRemoteImages": "Cargar los imatges distants",
     "loadRemoteImagesHint": "Los imatges distants pòdon indicar als expeditors que avètz dobèrt lor messatge.",
     "notifications": "Notificacions",
     "notificationsDenied": "Las notificacions d'Open Mailbox son desactivadas dins los paramètres del sistèma.",
-    "notificationsHint": "Lo telefòn decidís la frequéncia de verificacion quand Open Mailbox es tampat : al melhor cada 15 minutas, mens sovent sus iPhone.",
+    "notificationsOff": "Desactivadas",
+    "notifiedCategories": "Notificar per",
     "notifyNewMail": "Messatges novèls",
+    "notifyThisAccount": "Notificacions per aqueste compte",
     "openSystemSettings": "Dobrir los paramètres",
     "reading": "Lectura",
     "swipe": "Opcions de lisament",

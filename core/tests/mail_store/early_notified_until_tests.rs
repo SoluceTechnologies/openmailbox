@@ -28,3 +28,30 @@ fn a_database_from_the_first_notified_until_migration_gets_the_missing_column() 
     store.set_notified_until("a", 1_000).unwrap();
     assert_eq!(store.notified_until("a").unwrap(), (1_000, 0));
 }
+
+#[test]
+fn a_notified_until_left_in_the_future_is_brought_back_to_now() {
+    let directory = std::env::temp_dir().join(format!(
+        "mail-store-future-{}-{}",
+        std::process::id(),
+        mail_model::now_millis()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("mail.db");
+    let future = mail_model::now_millis() + 3 * 3_600_000;
+    {
+        let store = Store::open(&path).unwrap();
+        store
+            .insert_account(&crate::test_support::account("a"))
+            .unwrap();
+        store.set_notified_until("a", future).unwrap();
+    }
+    Connection::open(&path)
+        .unwrap()
+        .pragma_update(None, "user_version", MIGRATIONS.len() as i64 - 1)
+        .unwrap();
+
+    let store = Store::open(&path).unwrap();
+
+    assert!(store.notified_until("a").unwrap().0 <= mail_model::now_millis());
+}

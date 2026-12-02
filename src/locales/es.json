@@ -251,8 +251,13 @@
     "title": "Buzones"
   },
   "notifications": {
+    "channelNewMail": "Correo nuevo",
+    "channelPush": "Entrega en segundo plano",
     "newMessages_one": "{{count}} mensaje nuevo",
-    "newMessages_other": "{{count}} mensajes nuevos"
+    "newMessages_other": "{{count}} mensajes nuevos",
+    "pushStopped": "La entrega instantánea se ha detenido. Toca para reactivarla.",
+    "pushText": "Esperando correo nuevo",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "Estás sin conexión. Los cambios se enviarán cuando vuelva la conexión.",
@@ -295,6 +300,8 @@
     "accessibility": "Accesibilidad",
     "accounts": "Cuentas",
     "appearance": "Apariencia e idioma",
+    "backgroundRefreshOff": "La actualización en segundo plano está desactivada",
+    "batteryOptimisation": "Permitir ejecución en segundo plano",
     "contactPictures": "Fotos de contactos",
     "contactPicturesHint": "Las fotos vienen de Gravatar, o del logotipo o el sitio web de la empresa del remitente, que pueden saber que estáis en contacto.",
     "general": "General",
@@ -302,14 +309,18 @@
     "hapticsHint": "Vibrar al tocar e interactuar.",
     "inboxCategories": "Categorías de la bandeja de entrada",
     "inboxCategoriesHint": "Ordena la bandeja de entrada en Principal, Transacciones, Actualizaciones y Promociones.",
+    "instantDelivery": "Entrega instantánea",
+    "instantDeliveryHint": "Mantiene una conexión con tu servidor de correo para que el correo nuevo aparezca al instante. Android muestra una notificación silenciosa mientras tanto.",
     "language": "Idioma",
     "languageHint": "Las fechas y los textos siguen este idioma.",
     "loadRemoteImages": "Cargar imágenes remotas",
     "loadRemoteImagesHint": "Las imágenes remotas pueden indicar a los remitentes cuándo abres sus mensajes.",
     "notifications": "Notificaciones",
     "notificationsDenied": "Las notificaciones de Open Mailbox están desactivadas en los ajustes del sistema.",
-    "notificationsHint": "El teléfono decide con qué frecuencia se comprueba el correo con Open Mailbox cerrado: como mucho cada 15 minutos, menos a menudo en iPhone.",
+    "notificationsOff": "Desactivadas",
+    "notifiedCategories": "Notificar para",
     "notifyNewMail": "Correo nuevo",
+    "notifyThisAccount": "Notificaciones de esta cuenta",
     "openSystemSettings": "Abrir Ajustes",
     "reading": "Lectura",
     "swipe": "Opciones de deslizamiento",

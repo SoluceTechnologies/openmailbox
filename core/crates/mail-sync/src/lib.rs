@@ -18,7 +18,7 @@ use mail_model::{
 };
 use mail_store::Store;
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use credentials::TokenCache;
@@ -65,6 +65,7 @@ struct AccountHandle {
     worker: JoinHandle<()>,
     heartbeat: Heartbeat,
     idle: Option<JoinHandle<()>>,
+    idle_refresh: Arc<Notify>,
 }
 
 impl AccountHandle {
@@ -79,7 +80,8 @@ pub struct Engine {
     runtime: Handle,
     events: Events,
     accounts: Mutex<HashMap<String, AccountHandle>>,
-    foreground: AtomicBool,
+    foreground: Arc<AtomicBool>,
+    background_watch: Arc<AtomicBool>,
     backgrounded_at: AtomicI64,
     ticker: Mutex<Option<JoinHandle<()>>>,
     pending_sign_in: Mutex<Option<PendingAccount>>,
@@ -108,7 +110,8 @@ impl Engine {
             runtime,
             events: Events::start(),
             accounts: Mutex::default(),
-            foreground: AtomicBool::new(false),
+            foreground: Arc::default(),
+            background_watch: Arc::default(),
             backgrounded_at: AtomicI64::new(0),
             ticker: Mutex::default(),
             pending_sign_in: Mutex::default(),
@@ -168,15 +171,21 @@ impl Engine {
             commands,
             heartbeat,
             idle,
+            idle_refresh: Arc::default(),
         }
     }
 
     fn restart_stalled_workers(&self, before: i64) {
+        let mut restarted_account_ids = Vec::new();
         for handle in self.accounts().values_mut() {
             if !handle.stalled(before) {
                 continue;
             }
             handle.worker.abort();
+            if let Some(idle) = handle.idle.take() {
+                idle.abort();
+            }
+            restarted_account_ids.push(handle.account.id.clone());
             let _ = self
                 .store
                 .reset_in_flight_operations(Some(&handle.account.id));
@@ -185,12 +194,17 @@ impl Engine {
                 handle.secret.clone(),
                 handle.smtp_secret.clone(),
                 handle.tokens.clone(),
-                handle.idle.take(),
+                None,
             );
             let _ = handle.commands.send(Command::Sync {
                 mailbox_ids: None,
                 force: false,
             });
+        }
+        if self.watching() {
+            for account_id in restarted_account_ids {
+                self.start_idle(&account_id);
+            }
         }
     }
 
@@ -266,7 +280,7 @@ impl Engine {
         self.store.insert_account(account)?;
         self.store.set_notified_until(&account.id, now_millis())?;
         self.start_worker(account.clone(), Some(secret), token);
-        if self.foreground.load(Ordering::SeqCst) {
+        if self.watching() {
             self.start_idle(&account.id);
         }
         self.dispatch(
@@ -515,7 +529,7 @@ impl Engine {
             }
             None => false,
         };
-        if unlocked && self.foreground.load(Ordering::SeqCst) {
+        if unlocked && self.watching() {
             self.start_idle(account_id);
             self.dispatch(
                 account_id,
@@ -611,7 +625,7 @@ impl Engine {
                 None,
             );
         }
-        if self.foreground.load(Ordering::SeqCst) {
+        if self.watching() {
             self.start_idle(account_id);
         }
         self.dispatch(
@@ -1078,6 +1092,11 @@ impl Engine {
     }
 
     pub async fn check_new_mail(&self, budget: Duration) -> Result<Vec<NewMessage>> {
+        let watching_in_background =
+            self.background_watch.load(Ordering::SeqCst) && !self.foreground.load(Ordering::SeqCst);
+        if watching_in_background {
+            self.restart_stalled_workers(now_millis() - STALLED_WORKER_TIMEOUT_MS);
+        }
         let replies: Vec<oneshot::Receiver<()>> = self
             .accounts()
             .values()
@@ -1096,11 +1115,12 @@ impl Engine {
             }
         })
         .await;
+        if watching_in_background {
+            self.refresh_idle();
+        }
         let mut found = Vec::new();
         for account in self.store.list_accounts()? {
-            let after = self.store.notified_until(&account.id)?;
-            found.extend(self.store.unread_inbox_emails_after(&account.id, after)?);
-            self.store.advance_notified_until(&account.id)?;
+            found.extend(self.store.take_new_mail(&account.id)?);
         }
         found.sort_by_key(|message| message.email.received_at);
         Ok(found)
@@ -1122,11 +1142,56 @@ impl Engine {
         {
             ticker.abort();
         }
+        let keep_watching = self.background_watch.load(Ordering::SeqCst);
         for handle in self.accounts().values_mut() {
-            if let Some(idle) = handle.idle.take() {
+            if !keep_watching && let Some(idle) = handle.idle.take() {
                 idle.abort();
             }
             let _ = handle.commands.send(Command::Disconnect);
+        }
+    }
+
+    pub fn set_background_watch(&self, enabled: bool) {
+        self.background_watch.store(enabled, Ordering::SeqCst);
+        if enabled {
+            let account_ids: Vec<String> = self.accounts().keys().cloned().collect();
+            for account_id in &account_ids {
+                self.start_idle(account_id);
+            }
+        } else if !self.foreground.load(Ordering::SeqCst) {
+            for handle in self.accounts().values_mut() {
+                if let Some(idle) = handle.idle.take() {
+                    idle.abort();
+                }
+            }
+        }
+    }
+
+    pub fn unread_inbox_email_ids(&self, email_ids: &[i64]) -> Result<Vec<i64>> {
+        self.store.unread_inbox_email_ids(email_ids)
+    }
+
+    pub fn take_new_mail(&self, account_id: &str) -> Result<Vec<NewMessage>> {
+        self.store.take_new_mail(account_id)
+    }
+
+    fn watching(&self) -> bool {
+        self.foreground.load(Ordering::SeqCst) || self.background_watch.load(Ordering::SeqCst)
+    }
+
+    fn refresh_idle(&self) {
+        let account_ids: Vec<String> = self
+            .accounts()
+            .values()
+            .map(|handle| {
+                if handle.idle.as_ref().is_some_and(|idle| !idle.is_finished()) {
+                    handle.idle_refresh.notify_one();
+                }
+                handle.account.id.clone()
+            })
+            .collect();
+        for account_id in &account_ids {
+            self.start_idle(account_id);
         }
     }
 
@@ -1138,15 +1203,35 @@ impl Engine {
         if handle.idle.as_ref().is_some_and(|idle| !idle.is_finished()) {
             return;
         }
-        let account = handle.account.clone();
-        let secret = handle.secret.clone();
-        let tokens = handle.tokens.clone();
-        let commands = handle.commands.clone();
-        let store = self.store.clone();
-        let events = self.events.clone();
-        handle.idle = Some(self.runtime.spawn(watch_inbox(
-            account, secret, tokens, events, store, commands,
-        )));
+        let watch = InboxWatch {
+            account: handle.account.clone(),
+            secret: handle.secret.clone(),
+            tokens: handle.tokens.clone(),
+            events: self.events.clone(),
+            store: self.store.clone(),
+            commands: handle.commands.clone(),
+            foreground: self.foreground.clone(),
+            background_watch: self.background_watch.clone(),
+            refresh: handle.idle_refresh.clone(),
+        };
+        handle.idle = Some(self.runtime.spawn(watch.run()));
+    }
+}
+
+fn announce_new_mail(
+    store: &Store,
+    events: &Events,
+    foreground: &AtomicBool,
+    background_watch: &AtomicBool,
+    account_id: &str,
+) {
+    if !foreground.load(Ordering::SeqCst)
+        && background_watch.load(Ordering::SeqCst)
+        && store.has_new_mail(account_id).unwrap_or(false)
+    {
+        events.emit(CoreEvent::NewMail {
+            account_id: account_id.to_string(),
+        });
     }
 }
 
@@ -1157,43 +1242,69 @@ fn refused_sign_in(error: Error, host: &str, email: &str) -> Error {
     }
 }
 
-async fn watch_inbox(
+struct InboxWatch {
     account: Account,
     secret: Secret,
     tokens: TokenCache,
     events: Events,
     store: Arc<Store>,
     commands: mpsc::UnboundedSender<Command>,
-) {
-    loop {
-        let inbox = store
-            .mailbox_by_role(&account.id, MailboxRole::Inbox)
-            .ok()
-            .flatten();
-        if let Some(inbox) = inbox
-            && let Ok(credential) =
-                credentials::credential(&account, &secret, &tokens, &events).await
-            && let Ok(mut connection) =
-                proto_imap::connect(&account.imap, &account.username, &credential).await
-        {
-            if !connection.capabilities.idle {
-                connection.logout().await;
-                return;
-            }
-            while let Ok((next, changed)) = connection
-                .wait_for_changes(&inbox.remote_name, IDLE_RENEWAL)
-                .await
+    foreground: Arc<AtomicBool>,
+    background_watch: Arc<AtomicBool>,
+    refresh: Arc<Notify>,
+}
+
+impl InboxWatch {
+    async fn run(self) {
+        loop {
+            let inbox = self
+                .store
+                .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
+                .ok()
+                .flatten();
+            if let Some(inbox) = inbox
+                && let Ok(credential) =
+                    credentials::credential(&self.account, &self.secret, &self.tokens, &self.events)
+                        .await
+                && let Ok(mut connection) =
+                    proto_imap::connect(&self.account.imap, &self.account.username, &credential)
+                        .await
             {
-                connection = next;
-                if changed {
-                    let _ = commands.send(Command::Sync {
-                        mailbox_ids: Some(vec![inbox.id]),
-                        force: true,
-                    });
+                if !connection.capabilities.idle {
+                    connection.logout().await;
+                    return;
+                }
+                if !self.foreground.load(Ordering::SeqCst) {
+                    self.catch_up().await;
+                }
+                while let Ok((next, changed)) = connection
+                    .wait_for_changes(&inbox.remote_name, IDLE_RENEWAL, self.refresh.notified())
+                    .await
+                {
+                    connection = next;
+                    if changed {
+                        self.catch_up().await;
+                    }
                 }
             }
+            tokio::select! {
+                () = tokio::time::sleep(IDLE_RECONNECT_DELAY) => {}
+                () = self.refresh.notified() => {}
+            }
         }
-        tokio::time::sleep(IDLE_RECONNECT_DELAY).await;
+    }
+
+    async fn catch_up(&self) {
+        let (reply, synced) = oneshot::channel();
+        if self.commands.send(Command::SyncInboxes { reply }).is_ok() && synced.await.is_ok() {
+            announce_new_mail(
+                &self.store,
+                &self.events,
+                &self.foreground,
+                &self.background_watch,
+                &self.account.id,
+            );
+        }
     }
 }
 

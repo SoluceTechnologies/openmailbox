@@ -6,9 +6,9 @@ import { boot } from '@/core/boot';
 import { mailCore } from '@/core/mailCore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
-import { inboxUnreadCount, notifyNewMessages, updateBadge } from './notifications';
+import { dismissReadNotifications, inboxUnreadCount, notifyNewMessages, updateBadge } from './notifications';
 
-const TASK = 'openmailbox-new-mail';
+export const BACKGROUND_CHECK_TASK = 'openmailbox-new-mail';
 const CHECK_BUDGET_MS = 20_000;
 const MINIMUM_INTERVAL_MINUTES = 15;
 
@@ -16,8 +16,9 @@ export async function runBackgroundCheck(): Promise<'newData' | 'noData' | 'fail
   try {
     await boot();
     const messages = await mailCore().checkNewMail(CHECK_BUDGET_MS);
-    const { notificationsEnabled, silencedAccountIds } = useSettingsStore.getState();
-    if (notificationsEnabled && AppState.currentState !== 'active') await notifyNewMessages(messages, { silencedAccountIds });
+    const settings = useSettingsStore.getState();
+    if (settings.notificationsEnabled && AppState.currentState !== 'active') await notifyNewMessages(messages, settings);
+    await dismissReadNotifications();
     await updateBadge(inboxUnreadCount(await mailCore().listMailboxes(undefined)));
     return messages.length > 0 ? 'newData' : 'noData';
   } catch {
@@ -25,10 +26,10 @@ export async function runBackgroundCheck(): Promise<'newData' | 'noData' | 'fail
   }
 }
 
-TaskManager.defineTask(TASK, async () =>
+TaskManager.defineTask(BACKGROUND_CHECK_TASK, async () =>
   (await runBackgroundCheck()) === 'failed' ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success,
 );
 
 export function registerBackgroundCheck(): Promise<void> {
-  return BackgroundTask.registerTaskAsync(TASK, { minimumInterval: MINIMUM_INTERVAL_MINUTES });
+  return BackgroundTask.registerTaskAsync(BACKGROUND_CHECK_TASK, { minimumInterval: MINIMUM_INTERVAL_MINUTES });
 }

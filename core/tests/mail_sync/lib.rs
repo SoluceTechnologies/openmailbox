@@ -106,6 +106,79 @@ impl Fixture {
     }
 }
 
+impl Fixture {
+    fn with_accounts(ids: &[&str]) -> Fixture {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("mail-sync-engine-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        {
+            let store = Store::open(&directory.join("mail.db")).unwrap();
+            for id in ids {
+                store.insert_account(&account(id)).unwrap();
+                store
+                    .replace_mailboxes(
+                        id,
+                        &[RemoteMailbox {
+                            remote_name: "INBOX".into(),
+                            name: "INBOX".into(),
+                            depth: 0,
+                            role: Some(MailboxRole::Inbox),
+                            selectable: true,
+                        }],
+                    )
+                    .unwrap();
+            }
+        }
+        let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+        Fixture {
+            engine,
+            _runtime: runtime,
+        }
+    }
+
+    fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        self.engine
+            .set_event_sink(Arc::new(move |event| sink.lock().unwrap().push(event)));
+        events
+    }
+
+    fn idle(&self, account_id: &str) -> Option<tokio::task::AbortHandle> {
+        self.engine
+            .accounts()
+            .get(account_id)
+            .and_then(|handle| handle.idle.as_ref().map(|idle| idle.abort_handle()))
+    }
+
+    fn announce_new_mail(&self, account_id: &str) {
+        announce_new_mail(
+            &self.engine.store,
+            &self.engine.events,
+            &self.engine.foreground,
+            &self.engine.background_watch,
+            account_id,
+        );
+    }
+
+    fn idle_running(&self, account_id: &str) -> bool {
+        self.idle(account_id)
+            .is_some_and(|idle| !idle.is_finished())
+    }
+}
+
+fn wait_for(condition: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !condition() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "condition not met in time"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn deliver_to(store: &Store, account_id: &str, uid: u32, received_at: i64, seen: bool) {
     let inbox = store
         .mailbox_by_role(account_id, MailboxRole::Inbox)
@@ -703,6 +776,206 @@ fn going_to_background_skips_mail_already_in_the_app() {
     fixture.deliver_at(1, 100, false);
     fixture.engine.on_background();
     assert!(fixture.check().is_empty());
+}
+
+#[test]
+fn a_future_dated_mail_does_not_hide_later_mail() {
+    let fixture = Fixture::new(STANDARD);
+    fixture.deliver_at(1, now_millis() + 3 * 3_600_000, false);
+    fixture.check();
+    fixture.deliver_at(2, now_millis(), false);
+    assert_eq!(subjects(&fixture.check()), vec!["Message 2"]);
+}
+
+#[test]
+fn only_unread_mail_still_in_an_inbox_counts_as_unread_in_the_inbox() {
+    let fixture = Fixture::new(STANDARD);
+    fixture.deliver_at(1, now_millis(), false);
+    fixture.deliver_at(2, now_millis(), true);
+    fixture.deliver_at(3, now_millis(), false);
+    let ids: Vec<i64> = fixture
+        .engine
+        .store
+        .take_new_mail("alice")
+        .unwrap()
+        .into_iter()
+        .map(|message| message.email.id)
+        .collect();
+    let inbox = fixture.id(MailboxRole::Inbox);
+    fixture.engine.store.remove_uids(inbox, &[3]).unwrap();
+    let mut asked = ids.clone();
+    asked.push(ids[0] + 1);
+    assert_eq!(
+        fixture.engine.store.unread_inbox_email_ids(&asked).unwrap(),
+        vec![ids[0]]
+    );
+}
+
+#[test]
+fn a_mail_is_taken_once() {
+    let fixture = Fixture::new(STANDARD);
+    fixture.deliver_at(1, now_millis(), false);
+    assert_eq!(
+        fixture.engine.store.take_new_mail("alice").unwrap().len(),
+        1
+    );
+    assert!(
+        fixture
+            .engine
+            .store
+            .take_new_mail("alice")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(fixture.check().is_empty());
+}
+
+#[test]
+fn has_new_mail_consumes_nothing() {
+    let fixture = Fixture::new(STANDARD);
+    fixture.deliver_at(1, now_millis(), false);
+    assert!(fixture.engine.store.has_new_mail("alice").unwrap());
+    assert_eq!(fixture.check().len(), 1);
+    assert!(!fixture.engine.store.has_new_mail("alice").unwrap());
+}
+
+#[test]
+fn new_mail_is_announced_in_the_background_without_being_taken() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let events = fixture.capture_events();
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    fixture.deliver_at(1, now_millis(), false);
+    fixture.announce_new_mail("alice");
+    wait_for(|| {
+        events.lock().unwrap().contains(&CoreEvent::NewMail {
+            account_id: "alice".into(),
+        })
+    });
+    assert_eq!(fixture.check().len(), 1);
+}
+
+#[test]
+fn nothing_is_announced_in_the_foreground_or_without_background_watch() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let events = fixture.capture_events();
+    fixture.deliver_at(1, now_millis(), false);
+    fixture.engine.on_foreground();
+    fixture.engine.set_background_watch(true);
+    fixture.announce_new_mail("alice");
+    fixture.engine.set_background_watch(false);
+    fixture.engine.on_background();
+    fixture.deliver_at(2, now_millis(), false);
+    fixture.announce_new_mail("alice");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        !events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::NewMail { .. }))
+    );
+}
+
+#[test]
+fn background_watch_keeps_idle_running_after_on_background() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    assert!(fixture.idle_running("alice"));
+    fixture.engine.set_background_watch(false);
+    wait_for(|| !fixture.idle_running("alice"));
+}
+
+#[test]
+fn a_locked_account_does_not_stop_the_others_from_being_watched() {
+    let fixture = Fixture::with_accounts(&["alice", "carol"]);
+    fixture.engine.unlock_account("alice", "secret".into());
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    assert!(fixture.idle_running("alice"));
+}
+
+#[test]
+fn a_background_check_keeps_a_running_idle_watch() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    let watch_before_check = fixture.idle("alice").unwrap();
+    fixture.check();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!watch_before_check.is_finished());
+}
+
+#[test]
+fn a_background_check_restarts_a_finished_idle_watch() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    let finished_watch = fixture.idle("alice").unwrap();
+    finished_watch.abort();
+    wait_for(|| finished_watch.is_finished());
+    fixture.check();
+    assert!(fixture.idle_running("alice"));
+}
+
+#[test]
+fn a_background_check_replaces_a_stalled_worker() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture.engine.set_background_watch(true);
+    fixture.engine.on_background();
+    fixture
+        .engine
+        .accounts()
+        .get("alice")
+        .unwrap()
+        .worker
+        .abort();
+    wait_for(|| {
+        fixture
+            .engine
+            .accounts()
+            .get("alice")
+            .unwrap()
+            .worker
+            .is_finished()
+    });
+    fixture.check();
+    assert!(
+        !fixture
+            .engine
+            .accounts()
+            .get("alice")
+            .unwrap()
+            .worker
+            .is_finished()
+    );
+}
+
+#[test]
+fn a_restarted_worker_gets_a_fresh_idle_watch() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture.engine.set_background_watch(true);
+    let before = fixture.idle("alice").unwrap();
+    fixture
+        .engine
+        .accounts()
+        .get("alice")
+        .unwrap()
+        .worker
+        .abort();
+    wait_for(|| {
+        fixture
+            .engine
+            .accounts()
+            .get("alice")
+            .unwrap()
+            .worker
+            .is_finished()
+    });
+    fixture.engine.restart_stalled_workers(0);
+    wait_for(|| before.is_finished());
+    assert!(fixture.idle_running("alice"));
 }
 
 #[test]

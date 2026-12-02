@@ -1,3 +1,5 @@
+import { Category } from '@openmailbox/mail-core';
+
 import { storage } from '@/storage';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -94,5 +96,22 @@ describe('settings store', () => {
       filterEnabled: true,
       filterCriteria: { unread: true, flagged: true, excludedAccountIds: ['account-2'] },
     });
+  });
+
+  it('saves the categories an account notifies and forgets removed accounts', () => {
+    const { setNotificationCategories, forgetAccount } = useSettingsStore.getState();
+    setNotificationCategories('account-1', [Category.Transactions, Category.Promotions]);
+    expect(JSON.parse(storage.getString('settings-store') ?? '{}').state.notificationCategories).toEqual({
+      'account-1': [Category.Transactions, Category.Promotions],
+    });
+    forgetAccount('account-1');
+    expect(useSettingsStore.getState().notificationCategories).toEqual({});
+  });
+
+  it('keeps the silenced accounts of a store saved before per-category notifications', async () => {
+    storage.set('settings-store', JSON.stringify({ state: { silencedAccountIds: ['account-2'] }, version: 1 }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-2']);
+    expect(useSettingsStore.getState().notificationCategories).toEqual({});
   });
 });

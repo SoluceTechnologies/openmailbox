@@ -253,7 +253,7 @@ fn moving_a_sender_moves_its_past_and_future_mail() {
 }
 
 #[test]
-fn only_primary_mail_is_notified() {
+fn new_mail_of_every_category_is_reported_with_its_category() {
     let (store, _directory, inbox) = setup();
     store
         .insert_messages(
@@ -272,12 +272,18 @@ fn only_primary_mail_is_notified() {
         )
         .unwrap();
     let notified: Vec<_> = store
-        .unread_inbox_emails_after("alice", (0, 0))
+        .take_new_mail("alice")
         .unwrap()
         .into_iter()
-        .map(|message| message.email.subject.unwrap())
+        .map(|message| (message.email.subject.unwrap(), message.category))
         .collect();
-    assert_eq!(notified, ["Lunch tomorrow?"]);
+    assert_eq!(
+        notified,
+        [
+            ("Lunch tomorrow?".to_string(), Category::Primary),
+            ("Black Friday: -40%".to_string(), Category::Promotions),
+        ]
+    );
 }
 
 #[test]
