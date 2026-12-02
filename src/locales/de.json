@@ -312,6 +312,13 @@
     "notifyNewMail": "Neue E-Mails",
     "openSystemSettings": "Einstellungen öffnen",
     "reading": "Lesen",
+    "swipe": "Wischoptionen",
+    "swipeHint": "Ganz durchwischen führt die äußerste Aktion aus. In Konten ohne Archiv-Postfach verschiebt Archivieren in den Papierkorb.",
+    "swipeLeft": "Nach links wischen",
+    "swipeMove": "Bewegen",
+    "swipeNone": "Keine",
+    "swipeRead": "Gelesen / Ungelesen",
+    "swipeRight": "Nach rechts wischen",
     "theme": "Design",
     "themes": {
       "dark": "Dunkel",

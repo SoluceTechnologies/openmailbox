@@ -2,6 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 import { withMainActivity, type ConfigPlugin } from 'expo/config-plugins';
 
 import { version } from './package.json';
+import withShareScheme from './plugins/withShareScheme';
 
 const [major, minor, patch] = version.split('.').map(Number);
 const versionCode = major * 10000 + minor * 100 + patch;
@@ -139,4 +140,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withMailtoSendTo(config);
+export default withShareScheme(withMailtoSendTo(config));

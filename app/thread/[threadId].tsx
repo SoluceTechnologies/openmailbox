@@ -74,6 +74,19 @@ export default function ThreadScreen() {
   );
   const unreadIds = emails.filter((email) => !email.isSeen).map((email) => email.id);
   const unreadKey = unreadIds.join(',');
+  const gone = !emailsQuery.isLoading && emails.length === 0;
+  const left = useRef(false);
+  const leave = useCallback(() => {
+    if (left.current) return;
+    left.current = true;
+    goBack();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (gone && !isPreview) leave();
+    }, [gone, isPreview, leave]),
+  );
 
   useEffect(() => {
     if (expanded === null && emails.length > 0) {
@@ -104,14 +117,14 @@ export default function ThreadScreen() {
     router.push({ pathname: '/compose', params: { mode, emailId: latest.id, threadId, mailboxId: mailboxId ?? '' } });
   };
 
-  const leave = async (work: Promise<unknown>) => {
-    if ((await work) !== false) goBack();
+  const leaveAfter = async (work: Promise<unknown>) => {
+    if ((await work) !== false) leave();
   };
   const onAction = (action: ThreadActionId, target: ThreadSummary) => {
     const work = threadActions.run(action, target);
     if (!LEAVING_ACTIONS.includes(action)) return;
-    if (threadActions.confirms(action, target)) leave(work).catch(() => undefined);
-    else goBack();
+    if (threadActions.confirms(action, target)) leaveAfter(work).catch(() => undefined);
+    else leave();
   };
 
   const actions = thread ? threadActions.actionsFor(thread) : [];
@@ -239,7 +252,7 @@ export default function ThreadScreen() {
         onSelect={(target) => {
           if (!moving) return;
           threadActions.moveTo(moving, target);
-          goBack();
+          leave();
         }}
         onClose={() => setMoving(null)}
       />

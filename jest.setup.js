@@ -191,7 +191,7 @@ afterAll(() => {
   require('@/core/queryClient').queryClient.clear();
 });
 
-jest.mock('expo-calendar', () => ({
+jest.mock('expo-calendar/legacy', () => ({
   EntityTypes: { EVENT: 'event' },
   Frequency: { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' },
   requestCalendarPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),

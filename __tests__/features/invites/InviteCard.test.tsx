@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import * as Calendar from 'expo-calendar';
+import * as Calendar from 'expo-calendar/legacy';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { MessageBody } from '@/features/reader/components/MessageBody';
@@ -26,6 +26,24 @@ const CHIPS = [
 function showInvite(ics: string) {
   core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, attachments: CHIPS, calendar: ics });
   return renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
+}
+
+function myReply(partstat: string, stamp: string) {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'METHOD:REPLY',
+    'BEGIN:VEVENT',
+    'UID:kickoff-2026@google.com',
+    `DTSTAMP:${stamp}`,
+    'DTSTART:20261203T090000Z',
+    'DTEND:20261203T100000Z',
+    'SUMMARY:Atlas kickoff',
+    'ORGANIZER;CN=Claire Dubois:mailto:claire@atlas.example',
+    `ATTENDEE;PARTSTAT=${partstat};CN=Bob Martin:mailto:bob@example.com`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
 }
 
 describe('invitation card', () => {
@@ -98,7 +116,9 @@ describe('invitation card', () => {
       }),
     );
     expect(calendar.createEventAsync).toHaveBeenCalled();
-    expect(useSettingsStore.getState().inviteAnswers).toEqual({ 'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED' } });
+    expect(useSettingsStore.getState().inviteAnswers).toEqual({
+      'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED', at: Date.now() },
+    });
     expect(screen.getByRole('button', { name: 'Accept' })).toBeSelected();
   });
 
@@ -144,8 +164,12 @@ describe('invitation card', () => {
   it('remembers the answer of this sequence and asks again for an update', async () => {
     useSettingsStore.setState({ inviteAnswers: { 'kickoff-2026@google.com': { sequence: 0, partstat: 'ACCEPTED' } } });
     const { unmount } = showInvite(GOOGLE_INVITE);
-    expect(await screen.findByRole('button', { name: 'Accept' })).toBeSelected();
-    expect(screen.getByText('You accepted')).toBeOnTheScreen();
+    expect(await screen.findByText('You accepted')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(screen.queryByText('Room 4')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeSelected();
+    expect(screen.getByText('Room 4')).toBeOnTheScreen();
     unmount();
     queryClient.removeQueries({ queryKey: queryKeys.body('email-1') });
     showInvite(GOOGLE_INVITE.replace('SEQUENCE:0', 'SEQUENCE:1'));
@@ -153,11 +177,48 @@ describe('invitation card', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).not.toBeSelected();
   });
 
-  it('hides the invitation files once the card shows', async () => {
+  it('folds an invitation answered from another device', async () => {
+    const { unmount } = showInvite(myReply('DECLINED', '20261127T090000Z'));
+    expect(await screen.findByText('Bob Martin declined.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers['kickoff-2026@google.com']).toEqual({
+      sequence: 0,
+      partstat: 'DECLINED',
+      at: Date.UTC(2026, 10, 27, 9),
+    });
+    unmount();
+    queryClient.removeQueries({ queryKey: queryKeys.body('email-1') });
+    showInvite(GOOGLE_INVITE);
+    expect(await screen.findByText('You declined')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it('keeps the latest answer when an older reply is read', async () => {
+    useSettingsStore.setState({
+      inviteAnswers: { 'kickoff-2026@google.com': { sequence: 0, partstat: 'DECLINED', at: Date.UTC(2026, 10, 27, 9) } },
+    });
+    showInvite(myReply('ACCEPTED', '20261127T080000Z'));
+    expect(await screen.findByText('Bob Martin accepted.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers['kickoff-2026@google.com'].partstat).toBe('DECLINED');
+  });
+
+  it("does not take someone else's answer as mine", async () => {
+    showInvite(REPLY_INVITE);
+    expect(await screen.findByText('Claire Dubois might attend.')).toBeOnTheScreen();
+    expect(useSettingsStore.getState().inviteAnswers).toEqual({});
+  });
+
+  it('keeps one invitation file next to the card', async () => {
     showInvite(GOOGLE_INVITE);
     await screen.findByText('Atlas kickoff');
-    expect(screen.queryByRole('button', { name: 'Open invite.ics' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open invite.ics' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Open attachment-1' })).toBeNull();
+  });
+
+  it('keeps an unnamed invitation part when it is the only file', async () => {
+    core.body.mockResolvedValue({ text: 'You are invited', bcc: [], hasRemoteContent: false, attachments: [CHIPS[0]], calendar: GOOGLE_INVITE });
+    renderWithProviders(<MessageBody emailId="email-1" accountId="account-1" />);
+    await screen.findByText('Atlas kickoff');
+    expect(screen.getByRole('button', { name: 'Open attachment-1' })).toBeOnTheScreen();
   });
 
   it('keeps the invitation files when the invitation cannot be read', async () => {

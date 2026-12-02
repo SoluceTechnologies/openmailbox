@@ -14,18 +14,28 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useTranslation } from 'react-i18next';
-import { Archive, Ellipsis, Flag, FlagOff, Mail, MailOpen, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Ellipsis, type LucideIcon } from 'lucide-react-native';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
+import { useSettingsStore } from '@/stores/settingsStore';
 import { Typography } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { haptic } from '@/utils/haptics';
 
-import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
+import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 
 import { ThreadRow } from './ThreadRow';
 
 const ACTION_WIDTH = 80;
+const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
+  markRead: '#109be6',
+  markUnread: '#109be6',
+  flag: '#ff9500',
+  unflag: '#ff9500',
+  move: '#5856d6',
+  archive: '#af52de',
+  delete: '#ff3b30',
+};
 const FULL_SWIPE = 0.55;
 const MENU_ORDER: ThreadActionId[] = [
   'reply', 'replyAll', 'forward', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
@@ -81,17 +91,18 @@ interface SwipeActionsProps {
   items: SwipeActionItem[];
   translation: SharedValue<number>;
   hidden: boolean;
+  fullSwipe: boolean;
   onArm: (side: Side | null) => void;
 }
 
-function SwipeActions({ side, items, translation, hidden, onArm }: SwipeActionsProps) {
+function SwipeActions({ side, items, translation, hidden, fullSwipe, onArm }: SwipeActionsProps) {
   const frame = useAnimatedRef<Animated.View>();
   const armed = useSharedValue(0);
   const width = items.length * ACTION_WIDTH;
   useAnimatedReaction(
     () => {
       const revealed = side === 'right' ? -translation.value : translation.value;
-      if (revealed <= width) return false;
+      if (!fullSwipe || revealed <= width) return false;
       const rowWidth = measure(frame)?.width;
       return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + ACTION_WIDTH / 2);
     },
@@ -140,31 +151,29 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
     if (selecting) swipeable.current?.close();
   }, [selecting]);
 
+  const swipeLeft = useSettingsStore((state) => state.swipeLeft);
+  const swipeRight = useSettingsStore((state) => state.swipeRight);
+
   const actions = useMemo(() => {
-    const unread = thread.unreadCount > 0;
     const close = (then: () => void) => () => {
       swipeable.current?.close();
       then();
     };
-    const act = (action: ThreadActionId) => close(() => onAction(action, thread));
+    const item = (action: ThreadActionId): SwipeActionItem => {
+      const { label, Icon } = THREAD_ACTION_PRESENTATION[action];
+      return { label: t(label), Icon, color: SWIPE_COLORS[action] ?? '#8e8e93', onPress: close(() => onAction(action, thread)) };
+    };
+    const leading = swipeAction(swipeRight, thread, canArchive);
+    const trailing = swipeAction(swipeLeft, thread, canArchive);
     const flag: ThreadActionId = thread.isFlagged ? 'unflag' : 'flag';
-    const left: SwipeActionItem[] = [
-      {
-        label: unread ? t('threads.markRead') : t('threads.markUnread'),
-        Icon: unread ? MailOpen : Mail,
-        color: '#109be6',
-        onPress: act(unread ? 'markRead' : 'markUnread'),
-      },
-    ];
+    const left: SwipeActionItem[] = leading ? [item(leading)] : [];
     const right: SwipeActionItem[] = [
       { label: t('threads.more'), Icon: Ellipsis, color: '#8e8e93', onPress: close(() => onMore(thread)) },
-      { label: t(`threads.${flag}`), Icon: thread.isFlagged ? FlagOff : Flag, color: '#ff9500', onPress: act(flag) },
-      canArchive
-        ? { label: t('threads.archive'), Icon: Archive, color: '#af52de', onPress: act('archive') }
-        : { label: t('threads.delete'), Icon: Trash2, color: '#ff3b30', onPress: act('delete') },
+      ...(trailing === flag ? [] : [item(flag)]),
+      ...(trailing ? [item(trailing)] : []),
     ];
-    return { left, right };
-  }, [t, thread, canArchive, onAction, onMore]);
+    return { left, right, fullRight: trailing !== null };
+  }, [t, thread, canArchive, swipeLeft, swipeRight, onAction, onMore]);
 
   const fullSwipe = useRef<Side | null>(null);
   const onArm = useCallback((side: Side | null) => {
@@ -184,11 +193,22 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
       leftThreshold={ACTION_WIDTH / 2}
       rightThreshold={ACTION_WIDTH / 2}
       onSwipeableWillOpen={onWillOpen}
-      renderLeftActions={(_, translation) => (
-        <SwipeActions side="left" items={actions.left} translation={translation} hidden={selecting} onArm={onArm} />
-      )}
+      renderLeftActions={
+        actions.left.length > 0
+          ? (_, translation) => (
+              <SwipeActions side="left" items={actions.left} translation={translation} hidden={selecting} fullSwipe onArm={onArm} />
+            )
+          : undefined
+      }
       renderRightActions={(_, translation) => (
-        <SwipeActions side="right" items={actions.right} translation={translation} hidden={selecting} onArm={onArm} />
+        <SwipeActions
+          side="right"
+          items={actions.right}
+          translation={translation}
+          hidden={selecting}
+          fullSwipe={actions.fullRight}
+          onArm={onArm}
+        />
       )}
     >
       {NATIVE_CHROME && menuActions ? (

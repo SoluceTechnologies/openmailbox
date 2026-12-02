@@ -86,6 +86,25 @@ export function threadActionContext(thread: ThreadSummary, index: MailboxIndex):
   };
 }
 
+export type SwipeChoice = 'none' | 'read' | 'flag' | 'move' | 'archive' | 'delete';
+
+export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'move', 'archive', 'delete'];
+
+export function swipeAction(choice: SwipeChoice, thread: ThreadSummary, canArchive: boolean): ThreadActionId | null {
+  switch (choice) {
+    case 'none':
+      return null;
+    case 'read':
+      return thread.unreadCount > 0 ? 'markRead' : 'markUnread';
+    case 'flag':
+      return thread.isFlagged ? 'unflag' : 'flag';
+    case 'archive':
+      return canArchive ? 'archive' : 'delete';
+    default:
+      return choice;
+  }
+}
+
 export function deletesForGood(context: ThreadActionContext): boolean {
   return context.role === MailboxRole.Trash || !context.accountRoles.has(MailboxRole.Trash);
 }
