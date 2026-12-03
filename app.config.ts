@@ -1,7 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
-import { withGradleProperties, withMainActivity, type ConfigPlugin } from 'expo/config-plugins';
 
 import { version } from './package.json';
+import withGradleHeap from './plugins/withGradleHeap';
+import withMailtoSendTo from './plugins/withMailtoSendTo';
 import withShareScheme from './plugins/withShareScheme';
 
 const [major, minor, patch] = version.split('.').map(Number);
@@ -11,36 +12,6 @@ const versionCode = major * 10000 + minor * 100 + patch;
 // entitlements: {
 //   'com.apple.developer.mail-client': true,
 // },
-
-
-const VIEW_SEND_TO = `
-  override fun onNewIntent(intent: Intent) {
-    viewSendTo(intent)
-    super.onNewIntent(intent)
-  }
-
-  private fun viewSendTo(intent: Intent?) {
-    if (intent?.action == Intent.ACTION_SENDTO) intent.action = Intent.ACTION_VIEW
-  }
-`;
-
-const withMailtoSendTo: ConfigPlugin = (config) =>
-  withMainActivity(config, (activity) => {
-    const contents = activity.modResults.contents;
-    if (contents.includes('viewSendTo')) return activity;
-    if (!contents.includes('    super.onCreate(null)\n  }\n')) throw new Error('MainActivity has no onCreate to hand mailto SENDTO intents over');
-    activity.modResults.contents = contents
-      .replace('import android.os.Bundle\n', 'import android.os.Bundle\nimport android.content.Intent\n')
-      .replace('    super.onCreate(null)\n  }\n', `    viewSendTo(intent)\n    super.onCreate(null)\n  }\n${VIEW_SEND_TO}`);
-    return activity;
-  });
-
-const withGradleHeap: ConfigPlugin = (config) =>
-  withGradleProperties(config, (gradle) => {
-    gradle.modResults = gradle.modResults.filter((item) => !(item.type === 'property' && item.key === 'org.gradle.jvmargs'));
-    gradle.modResults.push({ type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx6g -XX:MaxMetaspaceSize=1g' });
-    return gradle;
-  });
 
 const config: ExpoConfig = {
   name: 'Open Mailbox',
