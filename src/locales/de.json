@@ -279,12 +279,14 @@
     "remoteContentBlocked": "Externe Bilder sind blockiert.",
     "searchFor": "Nach „{{name}}“ suchen",
     "share": "Teilen",
+    "source": "Quelltext der E-Mail",
     "threadGone": "Diese Konversation ist nicht mehr verfügbar.",
     "toRecipients": "An: {{recipients}}",
     "unsubscribe": "Abmelden",
     "unsubscribeMessage": "Der Absender der Liste wird gebeten, diese Nachrichten nicht mehr zu senden.",
     "unsubscribeTitle": "Von dieser Liste abmelden?",
-    "unsubscribed": "Von dieser Liste abgemeldet."
+    "unsubscribed": "Von dieser Liste abgemeldet.",
+    "viewSource": "Quelltext anzeigen"
   },
   "search": {
     "allMailboxes": "Alle Postfächer",

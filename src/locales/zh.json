@@ -279,12 +279,14 @@
     "remoteContentBlocked": "远程图片已被拦截。",
     "searchFor": "搜索“{{name}}”",
     "share": "分享",
+    "source": "邮件源代码",
     "threadGone": "此会话已不存在。",
     "toRecipients": "收件人：{{recipients}}",
     "unsubscribe": "退订",
     "unsubscribeMessage": "将要求该列表的发件人停止发送此类邮件。",
     "unsubscribeTitle": "退订此列表？",
-    "unsubscribed": "已退订此列表。"
+    "unsubscribed": "已退订此列表。",
+    "viewSource": "查看源代码"
   },
   "search": {
     "allMailboxes": "全部邮箱",

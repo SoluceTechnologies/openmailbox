@@ -485,6 +485,51 @@ async fn sends_an_attachment_that_arrives_intact() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn saves_the_raw_source_of_a_message() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    engine
+        .send(draft(
+            &account.id,
+            format!("Source {token}"),
+            "Bonjour.",
+            None,
+        ))
+        .unwrap();
+
+    let thread = eventually(&engine, || thread_with(&engine, &token)).await;
+    let saved = engine
+        .save_source(thread.latest.id, directory.join("saved"))
+        .await
+        .unwrap();
+    assert!(saved.ends_with(&format!("/Source {token}.txt")));
+    let source = std::fs::read_to_string(saved).unwrap();
+    assert!(source.contains(&format!("Subject: Source {token}\r\n")));
+    assert!(source.contains("Bonjour."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
 async fn unsubscribes_from_a_list_by_mail() {
     ensure_mailboxes().await;
     let token = uuid::Uuid::new_v4().simple().to_string();

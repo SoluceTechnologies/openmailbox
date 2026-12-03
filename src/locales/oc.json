@@ -279,12 +279,14 @@
     "remoteContentBlocked": "Los imatges distants son blocats.",
     "searchFor": "Cercar « {{name}} »",
     "share": "Partejar",
+    "source": "Font del messatge",
     "threadGone": "Aquesta conversacion es pas mai disponibla.",
     "toRecipients": "A : {{recipients}}",
     "unsubscribe": "Se desabonar",
     "unsubscribeMessage": "Lo mandaire de la lista es pregat de pas pus mandar aqueles messatges.",
     "unsubscribeTitle": "Se desabonar d'aquesta lista ?",
-    "unsubscribed": "Desabonat d'aquesta lista."
+    "unsubscribed": "Desabonat d'aquesta lista.",
+    "viewSource": "Veire la font"
   },
   "search": {
     "allMailboxes": "Totas las bóstias",

@@ -60,6 +60,11 @@ export async function openAttachment(emailId: string, original: Attachment): Pro
   return openSaved(await mailCore().saveAttachment(emailId, original.index, attachmentsDirectory()), original);
 }
 
+export async function openSource(emailId: string, title: string): Promise<void> {
+  const path = await mailCore().saveSource(emailId, attachmentsDirectory());
+  router.push({ pathname: '/attachment', params: { uri: fileUri(path), name: title, mimeType: 'text/plain' } });
+}
+
 export async function openAttachmentOfFile(file: string, original: Attachment): Promise<void> {
   return openSaved(await mailCore().saveAttachmentFromFile(file, original.index, attachmentsDirectory()), original);
 }

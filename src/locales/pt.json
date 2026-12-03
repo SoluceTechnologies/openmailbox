@@ -279,12 +279,14 @@
     "remoteContentBlocked": "As imagens remotas estão bloqueadas.",
     "searchFor": "Pesquisar “{{name}}”",
     "share": "Partilhar",
+    "source": "Código-fonte da mensagem",
     "threadGone": "Esta conversa já não está disponível.",
     "toRecipients": "Para: {{recipients}}",
     "unsubscribe": "Cancelar subscrição",
     "unsubscribeMessage": "O remetente da lista é solicitado a deixar de enviar estas mensagens.",
     "unsubscribeTitle": "Cancelar a subscrição desta lista?",
-    "unsubscribed": "Subscrição desta lista cancelada."
+    "unsubscribed": "Subscrição desta lista cancelada.",
+    "viewSource": "Ver código-fonte"
   },
   "search": {
     "allMailboxes": "Todas as caixas",

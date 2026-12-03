@@ -291,12 +291,14 @@
     "remoteContentBlocked": "Внешние изображения заблокированы.",
     "searchFor": "Искать «{{name}}»",
     "share": "Поделиться",
+    "source": "Исходный код письма",
     "threadGone": "Эта переписка больше недоступна.",
     "toRecipients": "Кому: {{recipients}}",
     "unsubscribe": "Отписаться",
     "unsubscribeMessage": "Отправителю рассылки будет отправлен запрос прекратить отправку этих писем.",
     "unsubscribeTitle": "Отписаться от этой рассылки?",
-    "unsubscribed": "Вы отписались от этой рассылки."
+    "unsubscribed": "Вы отписались от этой рассылки.",
+    "viewSource": "Показать исходный код"
   },
   "search": {
     "allMailboxes": "Все ящики",

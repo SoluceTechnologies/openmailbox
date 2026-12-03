@@ -279,12 +279,14 @@
     "remoteContentBlocked": "Externe afbeeldingen zijn geblokkeerd.",
     "searchFor": "Zoek naar ‘{{name}}’",
     "share": "Delen",
+    "source": "Bron van het bericht",
     "threadGone": "Dit gesprek is niet meer beschikbaar.",
     "toRecipients": "Aan: {{recipients}}",
     "unsubscribe": "Afmelden",
     "unsubscribeMessage": "De afzender van de lijst wordt gevraagd deze berichten niet meer te sturen.",
     "unsubscribeTitle": "Afmelden voor deze lijst?",
-    "unsubscribed": "Afgemeld voor deze lijst."
+    "unsubscribed": "Afgemeld voor deze lijst.",
+    "viewSource": "Bron bekijken"
   },
   "search": {
     "allMailboxes": "Alle postbussen",

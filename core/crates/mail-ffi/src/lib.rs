@@ -1075,6 +1075,14 @@ impl MailCore {
         .await
     }
 
+    pub async fn save_source(&self, email_id: String, directory: String) -> CoreResult<String> {
+        let email_id = parse_id(&email_id)?;
+        self.asynchronous(async move |engine| {
+            engine.save_source(email_id, PathBuf::from(directory)).await
+        })
+        .await
+    }
+
     pub async fn suggest_addresses(&self, query: String, limit: u32) -> CoreResult<Vec<Address>> {
         self.blocking(move |engine| engine.suggest_addresses(&query, limit).map(convert_all))
             .await

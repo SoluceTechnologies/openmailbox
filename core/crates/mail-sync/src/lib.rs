@@ -730,6 +730,16 @@ impl Engine {
         .await
     }
 
+    pub async fn save_source(&self, email_id: i64, directory: PathBuf) -> Result<String> {
+        let account_id = self.store.account_of_email(email_id)?;
+        self.request(&account_id, |reply| Command::SaveSource {
+            email_id,
+            directory,
+            reply,
+        })
+        .await
+    }
+
     pub fn set_keywords(
         &self,
         email_ids: &[i64],
