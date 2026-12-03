@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from 'react';
+import { Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Destination, type Mailbox, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { setThreadFlagged, setThreadRead } from '@/core/actions';
+import { openSource } from '@/features/attachments/openAttachment';
 import { useMailboxes } from '@/core/hooks';
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { ComposeMode } from '@/features/composer/prefill';
@@ -45,6 +47,8 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
             return compose(action);
           case 'print':
             return printThread(thread);
+          case 'viewSource':
+            return openSource(thread.latest.id, t('reader.source')).catch(() => Alert.alert(t('reader.loadFailed')));
           case 'flag':
           case 'unflag':
             return setThreadFlagged(thread, action === 'flag');

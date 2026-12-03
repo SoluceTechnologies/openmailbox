@@ -1,5 +1,6 @@
 import {
   Archive,
+  FileCode,
   Flag,
   FlagOff,
   Forward,
@@ -37,7 +38,8 @@ export type ThreadActionId =
   | 'moveToInbox'
   | 'junk'
   | 'notJunk'
-  | 'categorize';
+  | 'categorize'
+  | 'viewSource';
 
 export interface ThreadActionContext {
   role?: MailboxRole;
@@ -128,4 +130,5 @@ export const THREAD_ACTION_PRESENTATION: Record<
   junk: { label: 'threads.junk', Icon: ShieldAlert, symbol: 'xmark.bin' },
   notJunk: { label: 'threads.notJunk', Icon: ShieldCheck, symbol: 'checkmark.shield' },
   categorize: { label: 'threads.categorize', Icon: Tag, symbol: 'tag' },
+  viewSource: { label: 'reader.viewSource', Icon: FileCode, symbol: 'chevron.left.forwardslash.chevron.right' },
 };

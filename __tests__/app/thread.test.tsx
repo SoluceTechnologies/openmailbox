@@ -14,7 +14,12 @@ let mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useRouter: () => mockRouter,
-  router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true },
+  router: {
+    back: () => mockRouter.back(),
+    push: (href: unknown) => mockRouter.push(href),
+    replace: (href: string) => mockRouter.replace(href),
+    canGoBack: () => true,
+  },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
 }));
@@ -176,5 +181,29 @@ describe('reader', () => {
       pathname: '/compose',
       params: { mode: 'replyAll', emailId: 'email-2', threadId: 'thread-1', mailboxId: 'mailbox-inbox' },
     });
+  });
+
+  it('shows the source of the latest message as plain text from the More menu', async () => {
+    core.saveSource.mockResolvedValue('/cache/attachments/2-source/Re: Atlas.txt');
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    await act(async () => fireEvent.press(await screen.findByText('View Source')));
+    expect(core.saveSource).toHaveBeenCalledWith('email-2', '/cache/attachments');
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/attachment',
+      params: { uri: 'file:///cache/attachments/2-source/Re%3A%20Atlas.txt', name: 'Message Source', mimeType: 'text/plain' },
+    });
+  });
+
+  it('says so when the source cannot be downloaded', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    core.saveSource.mockRejectedValue(new Error('offline'));
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    await act(async () => fireEvent.press(await screen.findByText('View Source')));
+    expect(alert).toHaveBeenCalledWith("The message couldn't be downloaded.");
+    expect(mockRouter.push).not.toHaveBeenCalled();
   });
 });

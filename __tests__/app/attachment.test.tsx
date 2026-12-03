@@ -32,6 +32,9 @@ jest.mock('expo-file-system', () => ({
     constructor(uri: string) {
       this.uri = uri;
     }
+    textSync() {
+      return 'Subject: <Café> & co\r\n';
+    }
   },
 }));
 
@@ -63,11 +66,12 @@ describe('attachment viewer', () => {
     ['export.csv', 'text/csv'],
     ['notes.txt', 'text/plain'],
     ['data.json', 'application/json'],
-  ])('shows %s at a readable size', (name, mimeType) => {
+  ])('shows %s as escaped UTF-8 text at a readable size', (name, mimeType) => {
     mockParams = { uri: `file:///cache/attachments/email-1-4/${name}`, name, mimeType };
     renderWithProviders(<AttachmentScreen />);
     expect(screen.getByTestId('web-view').props.source).toEqual({ uri: `${mockParams.uri}.view.html` });
-    expect(mockWrite).toHaveBeenCalledWith(expect.stringContaining(`<iframe src="${mockParams.uri}"></iframe>`));
+    expect(mockWrite).toHaveBeenCalledWith(expect.stringContaining('<meta charset="utf-8">'));
+    expect(mockWrite).toHaveBeenCalledWith(expect.stringContaining('<pre>Subject: &lt;Café&gt; &amp; co\r\n</pre>'));
   });
 
   it('leaves web pages at their own layout', () => {

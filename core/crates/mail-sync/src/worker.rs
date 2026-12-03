@@ -44,6 +44,11 @@ pub enum Command {
         directory: PathBuf,
         reply: oneshot::Sender<Result<String>>,
     },
+    SaveSource {
+        email_id: i64,
+        directory: PathBuf,
+        reply: oneshot::Sender<Result<String>>,
+    },
     DrainOperations,
     Disconnect,
     SyncInboxes {
@@ -223,6 +228,21 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::SaveSource {
+                email_id,
+                directory,
+                reply,
+            } => {
+                let mut result = self.save_source(email_id, directory.clone()).await;
+                if retry_on_new_connection(&result) {
+                    self.connection = None;
+                    result = self.save_source(email_id, directory).await;
+                }
+                if let Err(error) = &result {
+                    self.forget_connection_on(error);
+                }
+                let _ = reply.send(result);
+            }
             other => self.deferred.push_back(other),
         }
     }
@@ -240,9 +260,9 @@ impl Worker {
                         });
                     }
                 }
-                command @ (Command::FetchBody { .. } | Command::SaveAttachment { .. }) => {
-                    self.handle_urgent(command).await
-                }
+                command @ (Command::FetchBody { .. }
+                | Command::SaveAttachment { .. }
+                | Command::SaveSource { .. }) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -656,6 +676,28 @@ impl Worker {
         let parent = target.parent().ok_or(Error::NotFound)?;
         std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;
         std::fs::write(&target, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+        Ok(target.to_string_lossy().into_owned())
+    }
+
+    async fn save_source(&mut self, email_id: i64, directory: PathBuf) -> Result<String> {
+        let raw = self.fetch_raw(email_id).await?;
+        let subject = self
+            .store
+            .reply_context(email_id)?
+            .subject
+            .unwrap_or_default();
+        let name: String = subject.trim().chars().take(60).collect();
+        let filename = if name.is_empty() {
+            "message".to_owned()
+        } else {
+            name
+        };
+        let target = directory
+            .join(format!("{email_id}-source"))
+            .join(crate::safe_file_name(&format!("{filename}.txt")));
+        let parent = target.parent().ok_or(Error::NotFound)?;
+        std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;
+        std::fs::write(&target, raw).map_err(|error| Error::Storage(error.to_string()))?;
         Ok(target.to_string_lossy().into_owned())
     }
 

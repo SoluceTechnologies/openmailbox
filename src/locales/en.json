@@ -279,12 +279,14 @@
     "remoteContentBlocked": "Remote images are blocked.",
     "searchFor": "Search for “{{name}}”",
     "share": "Share",
+    "source": "Message Source",
     "threadGone": "This conversation is no longer available.",
     "toRecipients": "To: {{recipients}}",
     "unsubscribe": "Unsubscribe",
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
     "unsubscribeTitle": "Unsubscribe from this list?",
-    "unsubscribed": "Unsubscribed from this list."
+    "unsubscribed": "Unsubscribed from this list.",
+    "viewSource": "View Source"
   },
   "search": {
     "allMailboxes": "All Mailboxes",

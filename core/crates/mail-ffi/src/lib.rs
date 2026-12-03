@@ -153,6 +153,7 @@ pub struct EmailSummary {
     pub from: Vec<Address>,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    pub reply_to: Vec<Address>,
     pub preview: Option<String>,
     pub received_at: f64,
     pub is_seen: bool,
@@ -601,6 +602,7 @@ impl From<mail_model::EmailSummary> for EmailSummary {
             from: convert_all(email.from),
             to: convert_all(email.to),
             cc: convert_all(email.cc),
+            reply_to: convert_all(email.reply_to),
             preview: email.preview,
             received_at: email.received_at as f64,
             is_seen: email.is_seen,
@@ -1069,6 +1071,14 @@ impl MailCore {
             engine
                 .save_attachment(email_id, index, PathBuf::from(directory))
                 .await
+        })
+        .await
+    }
+
+    pub async fn save_source(&self, email_id: String, directory: String) -> CoreResult<String> {
+        let email_id = parse_id(&email_id)?;
+        self.asynchronous(async move |engine| {
+            engine.save_source(email_id, PathBuf::from(directory)).await
         })
         .await
     }

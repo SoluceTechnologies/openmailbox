@@ -279,12 +279,14 @@
     "remoteContentBlocked": "Las imágenes remotas están bloqueadas.",
     "searchFor": "Buscar «{{name}}»",
     "share": "Compartir",
+    "source": "Código fuente del mensaje",
     "threadGone": "Esta conversación ya no está disponible.",
     "toRecipients": "Para: {{recipients}}",
     "unsubscribe": "Darse de baja",
     "unsubscribeMessage": "Se pide al remitente de la lista que deje de enviar estos mensajes.",
     "unsubscribeTitle": "¿Darse de baja de esta lista?",
-    "unsubscribed": "Te has dado de baja de esta lista."
+    "unsubscribed": "Te has dado de baja de esta lista.",
+    "viewSource": "Ver código fuente"
   },
   "search": {
     "allMailboxes": "Todos los buzones",

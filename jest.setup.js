@@ -32,6 +32,7 @@ jest.mock('@/core/mailCore', () => {
     readableImage: jest.fn(async () => undefined),
     readMessageFile: jest.fn(),
     saveAttachmentFromFile: jest.fn(),
+    saveSource: jest.fn(),
     search: jest.fn(async () => []),
     suggestAddresses: jest.fn(async () => []),
     send: jest.fn(async () => undefined),

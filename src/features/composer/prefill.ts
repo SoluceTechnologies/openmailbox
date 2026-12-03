@@ -158,11 +158,12 @@ export function prefill(
   }
   const sender = email.from.map(({ name, email: address }) => ({ name, email: address }));
   const sentByUser = sender.length > 0 && withoutAddresses(sender, ownAddresses).length === 0;
-  const recipients = sentByUser ? withoutAddresses(email.to, ownAddresses) : sender;
+  const replyTo = email.replyTo.length > 0 ? email.replyTo : sender;
+  const recipients = sentByUser ? withoutAddresses(email.to, ownAddresses) : replyTo;
   const to = mode === 'replyAll' ? withoutAddresses([...recipients, ...email.to], ownAddresses) : recipients;
   const cc = mode === 'replyAll' ? withoutAddresses(email.cc, [...ownAddresses, ...to.map((address) => address.email)]) : [];
   return {
-    to: to.length > 0 ? to : sender,
+    to: to.length > 0 ? to : replyTo,
     cc,
     subject: prefixed(subject, 'Re'),
     body: `\n\n${labels.wrote(formattedDate, author)}\n${quote(originalText)}`,
