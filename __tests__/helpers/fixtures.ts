@@ -7,6 +7,7 @@ import {
   type EmailSummary,
   type Mailbox,
   type MailCoreLike,
+  type NewMessage,
   type ThreadSummary,
 } from '@openmailbox/mail-core';
 
@@ -54,6 +55,7 @@ export function makeEmail(overrides: Partial<EmailSummary> = {}): EmailSummary {
     from: [{ name: 'Claire Dubois', email: 'claire@atlas.example' }],
     to: [{ name: 'Alice Martin', email: 'alice@example.com' }],
     cc: [],
+    replyTo: [],
     preview: "Voici l'ordre du jour de jeudi.",
     receivedAt: NOW - DAY / 4,
     isSeen: false,
@@ -62,6 +64,10 @@ export function makeEmail(overrides: Partial<EmailSummary> = {}): EmailSummary {
     hasAttachment: false,
     ...overrides,
   };
+}
+
+export function makeNewMessage(email: EmailSummary = makeEmail(), category: Category = Category.Primary): NewMessage {
+  return { mailboxId: 'mailbox-inbox', email, category };
 }
 
 export function makeThread(overrides: Partial<ThreadSummary> = {}): ThreadSummary {

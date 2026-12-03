@@ -61,4 +61,25 @@ describe('boot', () => {
     expect(fresh.core.unlockSmtp).toHaveBeenCalledWith('account-2', 'smtp-secret');
     expect(fresh.core.unlockAccount).toHaveBeenCalledWith('account-2', 'imap-secret');
   });
+
+  it('unlocks the other accounts when the secret of one cannot be read', async () => {
+    jest.resetModules();
+    const fresh = {
+      ...(require('@/core/boot') as typeof import('@/core/boot')),
+      ...(require('../helpers/fixtures') as typeof import('../helpers/fixtures')),
+    };
+    const secrets = require('@/core/secrets') as typeof import('@/core/secrets');
+    fresh.core.listAccounts.mockResolvedValue([fresh.makeAccount(), fresh.makeAccount({ id: 'account-2' })]);
+    jest
+      .spyOn(secrets, 'readSecret')
+      .mockImplementation(async (accountId) => {
+        if (accountId === 'account-1') throw new Error('keystore unavailable');
+        return 'imap-secret';
+      });
+
+    await fresh.boot();
+
+    expect(fresh.core.unlockAccount).toHaveBeenCalledWith('account-2', 'imap-secret');
+    expect(fresh.core.unlockAccount).not.toHaveBeenCalledWith('account-1', expect.anything());
+  });
 });

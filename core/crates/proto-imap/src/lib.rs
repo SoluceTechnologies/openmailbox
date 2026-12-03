@@ -459,6 +459,9 @@ impl ImapConnection {
                 .await
         })
         .await?;
+        if names.is_empty() {
+            return Err(Error::Network("connection lost".into()));
+        }
         let listed: Vec<_> = names
             .iter()
             .filter(|name| {
@@ -765,6 +768,7 @@ impl ImapConnection {
         mut self,
         remote_name: &str,
         timeout: Duration,
+        refresh: impl Future<Output = ()>,
     ) -> Result<(ImapConnection, bool)> {
         self.ensure_selected(remote_name).await?;
         let ImapConnection {
@@ -775,8 +779,19 @@ impl ImapConnection {
         } = self;
         let mut idle = session.idle();
         timed(idle.init()).await?;
-        let (wait, _stop) = idle.wait_with_timeout(timeout);
-        let changed = matches!(wait.await.map_err(map_error)?, IdleResponse::NewData(_));
+        let response = {
+            let (wait, stop) = idle.wait_with_timeout(timeout);
+            let mut stop = Some(stop);
+            tokio::pin!(wait);
+            tokio::pin!(refresh);
+            loop {
+                tokio::select! {
+                    response = &mut wait => break response,
+                    () = &mut refresh, if stop.is_some() => stop = None,
+                }
+            }
+        };
+        let changed = matches!(response.map_err(map_error)?, IdleResponse::NewData(_));
         let session = timed(idle.done()).await?;
         Ok((
             ImapConnection {

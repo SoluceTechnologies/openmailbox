@@ -104,5 +104,4 @@ Maintainers release by merging a pull request whose **title contains `[release]`
 - Ask early when unsure: a question beats a large rewrite.
 
 By contributing, you agree that your contributions are licensed under the
-[Mozilla Public License 2.0](../LICENSE), or the [Apache License 2.0](../core/LICENSE) for code in
-`core/`.
+[GNU Affero General Public License v3.0](../LICENSE).

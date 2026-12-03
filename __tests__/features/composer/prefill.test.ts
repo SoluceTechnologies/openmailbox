@@ -19,6 +19,7 @@ const email = {
   from: [{ name: 'Bob', email: 'bob@example.com' }],
   to: [{ name: undefined, email: 'me@example.com' }, { name: 'Carol', email: 'carol@example.com' }],
   cc: [{ name: undefined, email: 'dave@example.com' }],
+  replyTo: [],
   preview: undefined,
   receivedAt: 0,
   isSeen: true,
@@ -42,6 +43,23 @@ describe('prefill', () => {
     expect(prefill('replyAll', sent, 'Hi', ['me@example.com'], 'today', labels).to.map((address) => address.email)).toEqual(['bob@example.com']);
     const noteToSelf = { ...sent, to: [{ name: undefined, email: 'me@example.com' }] };
     expect(prefill('reply', noteToSelf, 'Hi', ['me@example.com'], 'today', labels).to.map((address) => address.email)).toEqual(['ME@example.com']);
+  });
+
+  it('replies to the Reply-To addresses instead of the sender', () => {
+    const form = {
+      ...email,
+      from: [{ name: 'Website', email: 'me@example.com' }],
+      to: [{ name: 'Website', email: 'me@example.com' }],
+      cc: [],
+      replyTo: [{ name: 'Visitor', email: 'visitor@example.org' }],
+    };
+    expect(prefill('reply', form, 'Hi', ['me@example.com'], 'today', labels).to).toEqual([{ name: 'Visitor', email: 'visitor@example.org' }]);
+    const list = { ...email, replyTo: [{ name: 'List', email: 'list@example.org' }] };
+    expect(prefill('reply', list, 'Hi', ['me@example.com'], 'today', labels).to.map((address) => address.email)).toEqual(['list@example.org']);
+    expect(prefill('replyAll', list, 'Hi', ['me@example.com'], 'today', labels).to.map((address) => address.email)).toEqual([
+      'list@example.org',
+      'carol@example.com',
+    ]);
   });
 
   it('quotes the HTML original under the attribution, escaped', () => {

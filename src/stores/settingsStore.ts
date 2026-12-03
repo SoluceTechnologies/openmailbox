@@ -1,3 +1,4 @@
+import type { Category } from '@openmailbox/mail-core';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -55,7 +56,9 @@ interface SettingsState {
   accountNames: Record<string, string>;
   identities: Record<string, Identity[]>;
   notificationsEnabled: boolean;
+  pushEnabled: boolean;
   silencedAccountIds: string[];
+  notificationCategories: Record<string, Category[]>;
   inboxFilter: InboxFilter;
   categoriesEnabled: boolean;
   collapsedIds: string[];
@@ -81,7 +84,9 @@ interface SettingsState {
   removeIdentity: (accountId: string, identityId: string) => void;
   forgetAccount: (accountId: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
+  setPushEnabled: (enabled: boolean) => void;
   setAccountNotified: (accountId: string, notified: boolean) => void;
+  setNotificationCategories: (accountId: string, categories: Category[]) => void;
   setInboxFilter: (filter: InboxFilter) => void;
   setCategoriesEnabled: (enabled: boolean) => void;
   toggleCollapsed: (id: string) => void;
@@ -111,7 +116,9 @@ export const useSettingsStore = create<SettingsState>()(
       accountNames: {},
       identities: {},
       notificationsEnabled: true,
+      pushEnabled: true,
       silencedAccountIds: [],
+      notificationCategories: {},
       inboxFilter: 'primary',
       categoriesEnabled: true,
       collapsedIds: [],
@@ -132,6 +139,7 @@ export const useSettingsStore = create<SettingsState>()(
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
+      setPushEnabled: (pushEnabled) => set({ pushEnabled }),
       setInboxFilter: (inboxFilter) => set({ inboxFilter }),
       setCategoriesEnabled: (categoriesEnabled) => set({ categoriesEnabled }),
       setFilterEnabled: (filterEnabled) => set({ filterEnabled }),
@@ -155,6 +163,8 @@ export const useSettingsStore = create<SettingsState>()(
             ? silencedAccountIds.filter((silenced) => silenced !== accountId)
             : [...new Set([...silencedAccountIds, accountId])],
         })),
+      setNotificationCategories: (accountId, categories) =>
+        set(({ notificationCategories }) => ({ notificationCategories: { ...notificationCategories, [accountId]: categories } })),
       setSignature: (accountId, signature) => set(({ signatures }) => ({ signatures: withSignature(signatures, accountId, signature) })),
       setAccountOrder: (accountOrder) => set({ accountOrder }),
       markCategorySeen: (filter, receivedAt) =>
@@ -175,11 +185,12 @@ export const useSettingsStore = create<SettingsState>()(
           identities: withIdentities(identities, accountId, (identities[accountId] ?? []).filter((identity) => identity.id !== identityId)),
         })),
       forgetAccount: (accountId) =>
-        set(({ signatures, accountNames, identities, silencedAccountIds, collapsedIds, accountOrder, filterCriteria }) => ({
+        set(({ signatures, accountNames, identities, silencedAccountIds, notificationCategories, collapsedIds, accountOrder, filterCriteria }) => ({
           signatures: withSignature(signatures, accountId, null),
           accountNames: withText(accountNames, accountId, ''),
           identities: withIdentities(identities, accountId, []),
           silencedAccountIds: silencedAccountIds.filter((silenced) => silenced !== accountId),
+          notificationCategories: Object.fromEntries(Object.entries(notificationCategories).filter(([id]) => id !== accountId)),
           collapsedIds: collapsedIds.filter((collapsed) => collapsed !== accountId),
           accountOrder: accountOrder.filter((ordered) => ordered !== accountId),
           filterCriteria: {
@@ -216,7 +227,9 @@ export const useSettingsStore = create<SettingsState>()(
         accountNames,
         identities,
         notificationsEnabled,
+        pushEnabled,
         silencedAccountIds,
+        notificationCategories,
         inboxFilter,
         categoriesEnabled,
         collapsedIds,
@@ -242,7 +255,9 @@ export const useSettingsStore = create<SettingsState>()(
         accountNames,
         identities,
         notificationsEnabled,
+        pushEnabled,
         silencedAccountIds,
+        notificationCategories,
         inboxFilter,
         categoriesEnabled,
         collapsedIds,

@@ -251,8 +251,13 @@
     "title": "Mailboxes"
   },
   "notifications": {
+    "channelNewMail": "New mail",
+    "channelPush": "Background delivery",
     "newMessages_one": "{{count}} new message",
-    "newMessages_other": "{{count}} new messages"
+    "newMessages_other": "{{count}} new messages",
+    "pushStopped": "Instant delivery stopped. Tap to turn it back on.",
+    "pushText": "Waiting for new mail",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "You're offline. Changes will be sent when the connection is back.",
@@ -274,12 +279,14 @@
     "remoteContentBlocked": "Remote images are blocked.",
     "searchFor": "Search for “{{name}}”",
     "share": "Share",
+    "source": "Message Source",
     "threadGone": "This conversation is no longer available.",
     "toRecipients": "To: {{recipients}}",
     "unsubscribe": "Unsubscribe",
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
     "unsubscribeTitle": "Unsubscribe from this list?",
-    "unsubscribed": "Unsubscribed from this list."
+    "unsubscribed": "Unsubscribed from this list.",
+    "viewSource": "View Source"
   },
   "search": {
     "allMailboxes": "All Mailboxes",
@@ -295,6 +302,8 @@
     "accessibility": "Accessibility",
     "accounts": "Accounts",
     "appearance": "Appearance and Language",
+    "backgroundRefreshOff": "Background App Refresh Is Off",
+    "batteryOptimisation": "Allow Running in the Background",
     "contactPictures": "Contact Pictures",
     "contactPicturesHint": "Pictures come from Gravatar, or from the logo or the website of the sender’s company, which can tell that you are in touch.",
     "general": "General",
@@ -302,14 +311,18 @@
     "hapticsHint": "Vibrate on taps and interactions.",
     "inboxCategories": "Inbox Categories",
     "inboxCategoriesHint": "Sort the inbox into Primary, Transactions, Updates and Promotions.",
+    "instantDelivery": "Instant Delivery",
+    "instantDeliveryHint": "Keeps a connection to your mail server so new mail shows up at once. Android shows a silent notification while it runs.",
     "language": "Language",
     "languageHint": "Dates and texts follow this language.",
     "loadRemoteImages": "Load Remote Images",
     "loadRemoteImagesHint": "Remote images can tell senders when you open their messages.",
     "notifications": "Notifications",
     "notificationsDenied": "Notifications are turned off for Open Mailbox in the system settings.",
-    "notificationsHint": "The phone decides how often new mail is checked while Open Mailbox is closed: every 15 minutes at best, less often on iPhone.",
+    "notificationsOff": "Off",
+    "notifiedCategories": "Notify For",
     "notifyNewMail": "New Mail",
+    "notifyThisAccount": "Notifications for This Account",
     "openSystemSettings": "Open Settings",
     "reading": "Reading",
     "swipe": "Swipe Options",

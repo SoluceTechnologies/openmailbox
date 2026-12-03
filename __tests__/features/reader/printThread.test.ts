@@ -11,6 +11,7 @@ function email(overrides: Partial<EmailSummary>): EmailSummary {
     from: [{ name: 'Ada', email: 'ada@example.com' }],
     to: [{ email: 'bob@example.com' }],
     cc: [],
+    replyTo: [],
     receivedAt: 0,
     isSeen: true,
     isFlagged: false,

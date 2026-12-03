@@ -485,6 +485,51 @@ async fn sends_an_attachment_that_arrives_intact() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn saves_the_raw_source_of_a_message() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    engine
+        .send(draft(
+            &account.id,
+            format!("Source {token}"),
+            "Bonjour.",
+            None,
+        ))
+        .unwrap();
+
+    let thread = eventually(&engine, || thread_with(&engine, &token)).await;
+    let saved = engine
+        .save_source(thread.latest.id, directory.join("saved"))
+        .await
+        .unwrap();
+    assert!(saved.ends_with(&format!("/Source {token}.txt")));
+    let source = std::fs::read_to_string(saved).unwrap();
+    assert!(source.contains(&format!("Subject: Source {token}\r\n")));
+    assert!(source.contains("Bonjour."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
 async fn unsubscribes_from_a_list_by_mail() {
     ensure_mailboxes().await;
     let token = uuid::Uuid::new_v4().simple().to_string();
@@ -538,6 +583,379 @@ async fn unsubscribes_from_a_list_by_mail() {
         mail_model::UnsubscribeOutcome::Done
     );
     wait_on_server("INBOX", &format!("Leave {token}"), true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn background_idle_announces_new_mail() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    engine.set_event_sink(Arc::new(move |event| {
+        let _ = sender.send(event);
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    engine.set_background_watch(true);
+    engine.on_background();
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Pushed {token}\r\n\
+         Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+    );
+    proto_smtp::send(
+        &endpoint(3465),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+        "alice@example.com",
+        &["bob@example.com".into()],
+        raw.as_bytes(),
+    )
+    .await
+    .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = receiver.recv().await {
+            if event
+                == (mail_model::CoreEvent::NewMail {
+                    account_id: account.id.clone(),
+                })
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("no NewMail announced");
+
+    let pushed = |found: Vec<mail_model::NewMessage>| {
+        found
+            .into_iter()
+            .filter(|message| {
+                message
+                    .email
+                    .subject
+                    .as_deref()
+                    .is_some_and(|subject| subject.contains(&token))
+            })
+            .count()
+    };
+    assert_eq!(
+        pushed(
+            engine
+                .check_new_mail(Duration::from_secs(20))
+                .await
+                .unwrap()
+        ),
+        1
+    );
+    assert_eq!(
+        pushed(
+            engine
+                .check_new_mail(Duration::from_secs(20))
+                .await
+                .unwrap()
+        ),
+        0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_refreshed_idle_watch_still_announces_new_mail() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    engine.set_event_sink(Arc::new(move |event| {
+        let _ = sender.send(event);
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    engine.set_background_watch(true);
+    engine.on_background();
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Refreshed {token}\r\n\
+         Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+    );
+    proto_smtp::send(
+        &endpoint(3465),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+        "alice@example.com",
+        &["bob@example.com".into()],
+        raw.as_bytes(),
+    )
+    .await
+    .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = receiver.recv().await {
+            if event
+                == (mail_model::CoreEvent::NewMail {
+                    account_id: account.id.clone(),
+                })
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("no NewMail announced");
+
+    let pushed = |found: Vec<mail_model::NewMessage>| {
+        found
+            .into_iter()
+            .filter(|message| {
+                message
+                    .email
+                    .subject
+                    .as_deref()
+                    .is_some_and(|subject| subject.contains(&token))
+            })
+            .count()
+    };
+    assert_eq!(
+        pushed(
+            engine
+                .check_new_mail(Duration::from_secs(20))
+                .await
+                .unwrap()
+        ),
+        1
+    );
+    assert_eq!(
+        pushed(
+            engine
+                .check_new_mail(Duration::from_secs(20))
+                .await
+                .unwrap()
+        ),
+        0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn background_idle_announces_mail_once_the_sync_connection_went_stale() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    engine.set_event_sink(Arc::new(move |event| {
+        let _ = sender.send(event);
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    engine.set_background_watch(true);
+    engine.on_background();
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    while receiver.try_recv().is_ok() {}
+
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Stale {token}\r\n\
+         Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+    );
+    proto_smtp::send(
+        &endpoint(3465),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+        "alice@example.com",
+        &["bob@example.com".into()],
+        raw.as_bytes(),
+    )
+    .await
+    .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while let Some(event) = receiver.recv().await {
+            if event
+                == (mail_model::CoreEvent::NewMail {
+                    account_id: account.id.clone(),
+                })
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("no NewMail once the sync connection went stale");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn connecting_the_watch_in_the_foreground_adds_no_sync() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let forced_syncs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = forced_syncs.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if event == mail_model::CoreEvent::AccountsChanged {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }));
+    engine.on_foreground();
+    engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    engine.on_background();
+    forced_syncs.store(0, std::sync::atomic::Ordering::SeqCst);
+    engine.on_foreground();
+    tokio::time::sleep(Duration::from_secs(6)).await;
+
+    assert_eq!(forced_syncs.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn mail_that_arrived_before_the_watch_connected_is_announced() {
+    ensure_mailboxes().await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    engine.set_event_sink(Arc::new(move |event| {
+        let _ = sender.send(event);
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    engine.on_background();
+
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Waiting {token}\r\n\
+         Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+    );
+    proto_smtp::send(
+        &endpoint(3465),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+        "alice@example.com",
+        &["bob@example.com".into()],
+        raw.as_bytes(),
+    )
+    .await
+    .unwrap();
+    wait_on_server("INBOX", &token, true).await;
+    while receiver.try_recv().is_ok() {}
+
+    engine.set_background_watch(true);
+
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = receiver.recv().await {
+            if event
+                == (mail_model::CoreEvent::NewMail {
+                    account_id: account.id.clone(),
+                })
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("mail waiting on the server was not announced");
 }
 
 #[tokio::test(flavor = "multi_thread")]

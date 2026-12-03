@@ -30,6 +30,7 @@ const COMPOSE_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward'];
 const REPLY_MENU: ThreadActionId[] = [
   ...COMPOSE_ACTIONS, 'flag', 'unflag', 'markRead', 'markUnread', 'archive', 'moveToInbox', 'junk', 'notJunk',
 ];
+const MORE_MENU: ThreadActionId[] = ['print', 'viewSource'];
 
 export default function ThreadScreen() {
   const { threadId, mailboxId } = useLocalSearchParams<{ threadId: string; mailboxId?: string }>();
@@ -127,7 +128,7 @@ export default function ThreadScreen() {
     else leave();
   };
 
-  const actions = thread ? threadActions.actionsFor(thread) : [];
+  const actions: ThreadActionId[] = thread ? [...threadActions.actionsFor(thread), 'viewSource'] : [];
   const removeAction: ThreadActionId = actions.includes('archive') ? 'archive' : 'delete';
   const runMenuAction = (action: ThreadActionId) => {
     if (COMPOSE_ACTIONS.includes(action)) compose(action as ComposeMode);
@@ -241,7 +242,7 @@ export default function ThreadScreen() {
       </Sheet>
       <ThreadActionSheet
         thread={sheetVisible ? thread : null}
-        actions={thread ? threadActions.actionsFor(thread) : []}
+        actions={actions}
         onAction={onAction}
         onClose={() => setSheetVisible(false)}
       />
@@ -260,6 +261,15 @@ export default function ThreadScreen() {
       {NATIVE_CHROME && !isPreview ? (
         <>
           <Stack.Screen options={{ headerShown: true, title: '', ...translucentHeader(colors.groupedBackground), headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('threads.more')} disabled={!thread}>
+              {MORE_MENU.filter((action) => actions.includes(action)).map((action) => (
+                <Stack.Toolbar.MenuAction key={action} icon={THREAD_ACTION_PRESENTATION[action].symbol} onPress={() => runMenuAction(action)}>
+                  {t(THREAD_ACTION_PRESENTATION[action].label)}
+                </Stack.Toolbar.MenuAction>
+              ))}
+            </Stack.Toolbar.Menu>
+          </Stack.Toolbar>
           <Stack.Toolbar placement="bottom">
             <Stack.Toolbar.Button icon="trash" accessibilityLabel={t('threads.delete')} disabled={!thread} onPress={() => thread && onAction('delete', thread)} />
             <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('threads.move')} disabled={!thread} onPress={() => thread && setMoving(thread)} />

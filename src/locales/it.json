@@ -251,8 +251,13 @@
     "title": "Caselle"
   },
   "notifications": {
+    "channelNewMail": "Nuova posta",
+    "channelPush": "Consegna in background",
     "newMessages_one": "{{count}} nuovo messaggio",
-    "newMessages_other": "{{count}} nuovi messaggi"
+    "newMessages_other": "{{count}} nuovi messaggi",
+    "pushStopped": "La consegna immediata si è interrotta. Tocca per riattivarla.",
+    "pushText": "In attesa di nuova posta",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "Sei offline. Le modifiche verranno inviate al ritorno della connessione.",
@@ -274,12 +279,14 @@
     "remoteContentBlocked": "Le immagini remote sono bloccate.",
     "searchFor": "Cerca “{{name}}”",
     "share": "Condividi",
+    "source": "Sorgente del messaggio",
     "threadGone": "Questa conversazione non è più disponibile.",
     "toRecipients": "A: {{recipients}}",
     "unsubscribe": "Annulla iscrizione",
     "unsubscribeMessage": "Il mittente della lista viene invitato a non inviare più questi messaggi.",
     "unsubscribeTitle": "Annullare l'iscrizione a questa lista?",
-    "unsubscribed": "Iscrizione a questa lista annullata."
+    "unsubscribed": "Iscrizione a questa lista annullata.",
+    "viewSource": "Mostra sorgente"
   },
   "search": {
     "allMailboxes": "Tutte le caselle",
@@ -295,6 +302,8 @@
     "accessibility": "Accessibilità",
     "accounts": "Account",
     "appearance": "Aspetto e lingua",
+    "backgroundRefreshOff": "L'aggiornamento in background è disattivato",
+    "batteryOptimisation": "Consenti l'esecuzione in background",
     "contactPictures": "Foto dei contatti",
     "contactPicturesHint": "Le foto provengono da Gravatar, o dal logo o dal sito dell’azienda del mittente, che possono sapere che siete in contatto.",
     "general": "Generali",
@@ -302,14 +311,18 @@
     "hapticsHint": "Vibra ai tocchi e alle interazioni.",
     "inboxCategories": "Categorie della posta in arrivo",
     "inboxCategoriesHint": "Ordina la posta in arrivo in Principale, Transazioni, Aggiornamenti e Promozioni.",
+    "instantDelivery": "Consegna immediata",
+    "instantDeliveryHint": "Mantiene una connessione al server di posta così la nuova posta arriva subito. Android mostra una notifica silenziosa mentre è attiva.",
     "language": "Lingua",
     "languageHint": "Date e testi seguono questa lingua.",
     "loadRemoteImages": "Carica immagini remote",
     "loadRemoteImagesHint": "Le immagini remote possono indicare ai mittenti quando apri i loro messaggi.",
     "notifications": "Notifiche",
     "notificationsDenied": "Le notifiche di Open Mailbox sono disattivate nelle impostazioni di sistema.",
-    "notificationsHint": "È il telefono a decidere ogni quanto controllare la posta quando Open Mailbox è chiuso: al massimo ogni 15 minuti, meno spesso su iPhone.",
+    "notificationsOff": "Disattivate",
+    "notifiedCategories": "Notifica per",
     "notifyNewMail": "Nuova posta",
+    "notifyThisAccount": "Notifiche per questo account",
     "openSystemSettings": "Apri Impostazioni",
     "reading": "Lettura",
     "swipe": "Opzioni di scorrimento",

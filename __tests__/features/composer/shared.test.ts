@@ -66,6 +66,22 @@ describe('shared content', () => {
     ).toBe('Look at this\n\nhttps://example.com');
   });
 
+  it('takes the subject of the share apart from its text and files', async () => {
+    resolved.mockResolvedValue([
+      { shareType: 'url', value: 'https://openmailbox.eu', contentType: 'website', contentUri: 'https://openmailbox.eu', contentMimeType: 'text/html', originalName: null, contentSize: null },
+      { shareType: 'text', value: ' Open Mailbox ', mimeType: 'text/x-subject', contentType: 'text', contentUri: null, contentMimeType: null, originalName: null, contentSize: null },
+    ]);
+    expect(await readSharedContent()).toEqual({ subject: 'Open Mailbox', text: 'https://openmailbox.eu', attachments: [], failed: false });
+  });
+
+  it('leaves the subject empty when it only repeats the shared text', async () => {
+    resolved.mockResolvedValue([
+      { shareType: 'text', value: 'Buy milk', mimeType: 'text/plain', contentType: 'text', contentUri: null, contentMimeType: null, originalName: null, contentSize: null },
+      { shareType: 'text', value: 'Buy milk ', mimeType: 'text/x-subject', contentType: 'text', contentUri: null, contentMimeType: null, originalName: null, contentSize: null },
+    ]);
+    expect(await readSharedContent()).toEqual({ subject: '', text: 'Buy milk', attachments: [], failed: false });
+  });
+
   it('copies shared files into the cache under their original name, then forgets the share', async () => {
     mockFiles.set('content://media/42', 1_200);
     resolved.mockResolvedValue([
@@ -73,6 +89,7 @@ describe('shared content', () => {
       { shareType: 'image', value: 'content://media/42', contentType: 'image', contentUri: 'content://media/42', contentMimeType: 'image/jpeg', originalName: 'IMG_0042.jpg', contentSize: 1_200 },
     ]);
     expect(await readSharedContent()).toEqual({
+      subject: '',
       text: 'https://example.com',
       attachments: [{ path: '/cache/shared/1/0/IMG_0042.jpg', filename: 'IMG_0042.jpg', mimeType: 'image/jpeg', size: 1_200 }],
       failed: false,
@@ -88,6 +105,7 @@ describe('shared content', () => {
       { shareType: 'file', value: 'file:///group/gone.pdf', mimeType: 'application/pdf' },
     ]);
     expect(await readSharedContent()).toEqual({
+      subject: '',
       text: '',
       attachments: [
         { path: '/cache/shared/1/0/Devis signé.pdf', filename: 'Devis signé.pdf', mimeType: 'application/pdf', size: 52_000 },

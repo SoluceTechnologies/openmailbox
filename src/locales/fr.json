@@ -251,8 +251,13 @@
     "title": "Boîtes aux lettres"
   },
   "notifications": {
+    "channelNewMail": "Nouveaux e-mails",
+    "channelPush": "Réception en arrière-plan",
     "newMessages_one": "{{count}} nouveau message",
-    "newMessages_other": "{{count}} nouveaux messages"
+    "newMessages_other": "{{count}} nouveaux messages",
+    "pushStopped": "La réception instantanée s'est arrêtée. Touchez pour la relancer.",
+    "pushText": "En attente de nouveaux e-mails",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "Vous êtes hors ligne. Les modifications seront envoyées au retour de la connexion.",
@@ -274,12 +279,14 @@
     "remoteContentBlocked": "Les images distantes sont bloquées.",
     "searchFor": "Rechercher « {{name}} »",
     "share": "Partager",
+    "source": "Source du message",
     "threadGone": "Cette conversation n'est plus disponible.",
     "toRecipients": "À : {{recipients}}",
     "unsubscribe": "Se désabonner",
     "unsubscribeMessage": "L'expéditeur de la liste est prié de ne plus envoyer ces messages.",
     "unsubscribeTitle": "Se désabonner de cette liste ?",
-    "unsubscribed": "Désabonné de cette liste."
+    "unsubscribed": "Désabonné de cette liste.",
+    "viewSource": "Afficher la source"
   },
   "search": {
     "allMailboxes": "Toutes les boîtes",
@@ -295,6 +302,8 @@
     "accessibility": "Accessibilité",
     "accounts": "Comptes",
     "appearance": "Apparence et langue",
+    "backgroundRefreshOff": "L'actualisation en arrière-plan est désactivée",
+    "batteryOptimisation": "Autoriser l'exécution en arrière-plan",
     "contactPictures": "Photos des contacts",
     "contactPicturesHint": "Les photos viennent de Gravatar, ou du logo ou du site de l’entreprise de l’expéditeur, qui peuvent savoir que vous êtes en contact.",
     "general": "Général",
@@ -302,14 +311,18 @@
     "hapticsHint": "Vibrer lors des appuis et interactions.",
     "inboxCategories": "Catégories de la boîte de réception",
     "inboxCategoriesHint": "Classe la boîte de réception en Principal, Transactions, Mises à jour et Promotions.",
+    "instantDelivery": "Réception instantanée",
+    "instantDeliveryHint": "Garde une connexion à votre serveur de messagerie pour afficher les nouveaux e-mails aussitôt. Android affiche une notification silencieuse pendant ce temps.",
     "language": "Langue",
     "languageHint": "Les dates et les textes suivent cette langue.",
     "loadRemoteImages": "Charger les images distantes",
     "loadRemoteImagesHint": "Les images distantes peuvent indiquer aux expéditeurs que vous avez ouvert leur message.",
     "notifications": "Notifications",
     "notificationsDenied": "Les notifications d'Open Mailbox sont désactivées dans les réglages du système.",
-    "notificationsHint": "Le téléphone décide de la fréquence de vérification quand Open Mailbox est fermé : au mieux toutes les 15 minutes, moins souvent sur iPhone.",
+    "notificationsOff": "Désactivées",
+    "notifiedCategories": "Notifier pour",
     "notifyNewMail": "Nouveaux messages",
+    "notifyThisAccount": "Notifications pour ce compte",
     "openSystemSettings": "Ouvrir les réglages",
     "reading": "Lecture",
     "swipe": "Options de balayage",

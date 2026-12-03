@@ -7,6 +7,7 @@ import nl from '@/locales/nl.json';
 import oc from '@/locales/oc.json';
 import pt from '@/locales/pt.json';
 import ru from '@/locales/ru.json';
+import zh from '@/locales/zh.json';
 
 type Messages = Record<string, unknown>;
 
@@ -20,6 +21,7 @@ const LOCALES: [string, Messages][] = [
   ['nl', nl],
   ['ru', ru],
   ['oc', oc],
+  ['zh', zh],
 ];
 
 function entries(messages: Messages, prefix = ''): [string, string][] {

@@ -32,6 +32,7 @@ jest.mock('@/core/mailCore', () => {
     readableImage: jest.fn(async () => undefined),
     readMessageFile: jest.fn(),
     saveAttachmentFromFile: jest.fn(),
+    saveSource: jest.fn(),
     search: jest.fn(async () => []),
     suggestAddresses: jest.fn(async () => []),
     send: jest.fn(async () => undefined),
@@ -43,6 +44,9 @@ jest.mock('@/core/mailCore', () => {
     subscribe: jest.fn(),
     syncNow: jest.fn(),
     checkNewMail: jest.fn(async () => []),
+    takeNewMail: jest.fn(async () => []),
+    unreadInboxEmailIds: jest.fn(async () => []),
+    setBackgroundWatch: jest.fn(),
     unsubscribe: jest.fn(async () => ({ tag: "Done" })),
     threadEmails: jest.fn(async () => []),
     unlockAccount: jest.fn(),
@@ -74,6 +78,13 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   scheduleNotificationAsync: jest.fn(async () => 'notification'),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  setNotificationCategoryAsync: jest.fn(async () => null),
+  dismissNotificationAsync: jest.fn(async () => undefined),
+  getPresentedNotificationsAsync: jest.fn(async () => []),
+  registerTaskAsync: jest.fn(async () => undefined),
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { MIN: 1, HIGH: 4 },
   setBadgeCountAsync: jest.fn(async () => true),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   getLastNotificationResponseAsync: jest.fn(async () => null),
@@ -83,6 +94,17 @@ jest.mock('expo-background-task', () => ({
   registerTaskAsync: jest.fn(async () => undefined),
   unregisterTaskAsync: jest.fn(async () => undefined),
   BackgroundTaskResult: { Success: 1, Failed: 2 },
+  BackgroundTaskStatus: { Restricted: 1, Available: 2 },
+  getStatusAsync: jest.fn(async () => 2),
+}));
+
+jest.mock('./modules/mail-push', () => ({
+  MailPush: {
+    start: jest.fn(),
+    stop: jest.fn(),
+    kick: jest.fn(),
+    isIgnoringBatteryOptimizations: jest.fn(() => true),
+  },
 }));
 
 jest.mock('expo-task-manager', () => ({

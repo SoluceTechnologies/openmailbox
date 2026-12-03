@@ -9,6 +9,7 @@ import { Share, X } from 'lucide-react-native';
 import WebView from 'react-native-webview';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
+import { escapeHtml } from '@/features/composer/prefill';
 import { IconButton, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { goBack } from '@/utils/navigation';
@@ -25,14 +26,16 @@ function needsPage(mimeType: string): boolean {
   return mimeType === SVG || mimeType === 'application/json' || (mimeType.startsWith('text/') && mimeType !== 'text/html');
 }
 
-function viewerPage(uri: string, mimeType: string): string {
-  const content = mimeType === SVG ? `<img src="${uri}">` : `<iframe src="${uri}"></iframe>`;
+function viewerPage(uri: string, mimeType: string, colors: { background: string; text: string }): string {
   const page = new File(`${uri}.view.html`);
   try {
+    const content = mimeType === SVG ? `<img src="${uri}">` : `<pre>${escapeHtml(new File(uri).textSync())}</pre>`;
     page.write(
-      `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>` +
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>` +
+        (mimeType === SVG ? '' : `html{background:${colors.background};color:${colors.text}}`) +
         'html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}' +
-        'img{width:100%;max-height:100%;object-fit:contain}iframe{border:0;width:100%;height:100%}' +
+        'img{width:100%;max-height:100%;object-fit:contain}' +
+        'pre{align-self:flex-start;box-sizing:border-box;width:100%;margin:0;padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.4 ui-monospace,monospace}' +
         `</style></head><body>${content}</body></html>`,
     );
     return page.uri;
@@ -47,7 +50,8 @@ export default function AttachmentScreen() {
   const { colors } = useTheme();
   const directory = uri.slice(0, uri.lastIndexOf('/') + 1);
   const share = () => Sharing.shareAsync(uri, { mimeType, dialogTitle: name }).catch(() => undefined);
-  const [source] = useState(() => ({ uri: needsPage(mimeType) ? viewerPage(uri, mimeType) : uri }));
+  const [source] = useState(() => ({ uri: needsPage(mimeType) ? viewerPage(uri, mimeType, colors) : uri }));
+  const textPage = needsPage(mimeType) && mimeType !== SVG;
 
   const viewer = MEDIA.test(mimeType) ? (
     <MediaPlayer uri={uri} />
@@ -63,7 +67,7 @@ export default function AttachmentScreen() {
       allowFileAccess
       javaScriptEnabled={false}
       contentInsetAdjustmentBehavior="automatic"
-      style={styles.flex}
+      style={[styles.flex, textPage && { backgroundColor: colors.background }]}
     />
   );
 

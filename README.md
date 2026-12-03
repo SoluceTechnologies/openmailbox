@@ -2,7 +2,7 @@
 <div align="center">
 
 <a href="https://openmailbox.eu">
-  <img src=".github/assets/logo.png" alt="Open Mailbox" width="128" height="128" />
+  <img src=".github/assets/banner.png" alt="Open Mailbox on iPhone and Android" />
 </a>
 
 # Open Mailbox
@@ -11,21 +11,13 @@
 
 [openmailbox.eu](https://openmailbox.eu)
 
-[![License: MPL 2.0](https://img.shields.io/badge/License-MPL%202.0-brightgreen)](https://www.mozilla.org/MPL/2.0/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue)](https://www.gnu.org/licenses/agpl-3.0)
 [![React Native](https://img.shields.io/badge/React%20Native-0.86-61DAFB?logo=react&logoColor=white)](https://reactnative.dev)
 [![Expo](https://img.shields.io/badge/Expo-57-000020?logo=expo&logoColor=white)](https://expo.dev)
 [![Rust](https://img.shields.io/badge/Core-Rust-B7410E?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Protocols](https://img.shields.io/badge/Protocols-IMAP%20%7C%20SMTP-4A90D9)](https://www.rfc-editor.org/rfc/rfc9051)
 [![Platform](https://img.shields.io/badge/Platform-iOS%20%7C%20Android-lightgrey)](#build)
-
-</div>
-
-<div align="center">
-
-| Unified inbox | Conversation | Search |
-| :---: | :---: | :---: |
-| <img src=".github/assets/inbox.png" alt="Unified inbox" width="230" /> | <img src=".github/assets/thread.png" alt="A conversation" width="230" /> | <img src=".github/assets/search.png" alt="Search with highlighted matches" width="230" /> |
 
 </div>
 
@@ -123,6 +115,10 @@ Want early access? Beta builds are available, reach out at
 ## 📱 Screenshots
 
 <div align="center">
+
+| Unified inbox | Conversation | Search |
+| :---: | :---: | :---: |
+| <img src=".github/assets/inbox.png" alt="Unified inbox" width="230" /> | <img src=".github/assets/thread.png" alt="A conversation" width="230" /> | <img src=".github/assets/search.png" alt="Search with highlighted matches" width="230" /> |
 
 | Add an account | Mailboxes | Long-press preview |
 | :---: | :---: | :---: |
@@ -249,7 +245,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/SoluceTechnologi
 
 ## 📄 License
 
-The app is under the [Mozilla Public License 2.0](LICENSE). The Rust core in `core/` is under the
-[Apache License 2.0](core/LICENSE), so its crates can be reused in other projects.
+Open Mailbox, including the Rust core in `core/`, is under the
+[GNU Affero General Public License v3.0](LICENSE).
 
 

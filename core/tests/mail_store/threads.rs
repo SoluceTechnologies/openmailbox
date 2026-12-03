@@ -127,6 +127,43 @@ fn replies_are_grouped_in_one_thread_and_pages_follow_the_cursor() {
 }
 
 #[test]
+fn thread_emails_carry_the_reply_to_addresses() {
+    let (store, _directory, inbox, _) = setup();
+    let mut form = message(1, "form@x", &[], 1_000, false);
+    form.headers.reply_to = vec![Address {
+        name: Some("Visitor".into()),
+        email: "visitor@example.org".into(),
+    }];
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[form, message(2, "plain@x", &[], 2_000, false)],
+        )
+        .unwrap();
+
+    let threads = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads;
+    assert!(threads[0].latest.reply_to.is_empty());
+    let emails = store.thread_emails(threads[1].thread_id, None).unwrap();
+    assert_eq!(
+        emails[0].reply_to,
+        vec![Address {
+            name: Some("Visitor".into()),
+            email: "visitor@example.org".into(),
+        }]
+    );
+}
+
+#[test]
 fn keywords_and_moves_update_thread_aggregates_and_counts() {
     let (store, _directory, inbox, trash) = setup();
     store

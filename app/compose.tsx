@@ -215,6 +215,7 @@ export default function ComposeScreen() {
     if (!params.shared) return;
     readSharedContent()
       .then(async (shared) => {
+        if (shared.subject) setSubject((typed) => typed || shared.subject);
         if (shared.text) {
           const current = bodyText.current.trim() ? editorHtml((await body.current?.getHTML()) ?? '') : '';
           body.current?.setValue(linkedParagraphs(shared.text) + current);

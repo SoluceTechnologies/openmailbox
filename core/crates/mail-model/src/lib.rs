@@ -265,6 +265,7 @@ pub struct EmailSummary {
     pub from: Vec<Address>,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    pub reply_to: Vec<Address>,
     pub preview: Option<String>,
     pub received_at: i64,
     pub is_seen: bool,
@@ -310,6 +311,7 @@ pub struct ThreadFilter {
 pub struct NewMessage {
     pub mailbox_id: i64,
     pub email: EmailSummary,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone)]
@@ -461,6 +463,9 @@ pub enum CoreEvent {
     SecretChanged {
         account_id: String,
         secret: String,
+    },
+    NewMail {
+        account_id: String,
     },
 }
 

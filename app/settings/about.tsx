@@ -17,7 +17,7 @@ export default function AboutScreen() {
     <SettingsPage title={t('settings.about')}>
       <FormSection footer={t('about.description')}>
         <ListRow title={t('about.version')} detail={Constants.expoConfig?.version ?? '—'} />
-        <ListRow title={t('about.license')} detail="MPL-2.0" />
+        <ListRow title={t('about.license')} detail="AGPL-3.0" />
       </FormSection>
       <FormSection>
         <ListRow

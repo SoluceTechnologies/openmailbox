@@ -29,8 +29,8 @@ async function start(): Promise<void> {
   await Promise.all(
     accounts.map(async (account) => {
       const [secret, smtpSecret] = await Promise.all([
-        readSecret(account.id),
-        account.smtpUsername ? readSecret(smtpSecretId(account.id)) : null,
+        readSecret(account.id).catch(() => null),
+        account.smtpUsername ? readSecret(smtpSecretId(account.id)).catch(() => null) : null,
       ]);
       if (smtpSecret) core.unlockSmtp(account.id, smtpSecret);
       if (secret) core.unlockAccount(account.id, secret);
