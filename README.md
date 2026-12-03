@@ -11,7 +11,7 @@
 
 [openmailbox.eu](https://openmailbox.eu)
 
-[![License: MPL 2.0](https://img.shields.io/badge/License-MPL%202.0-brightgreen)](https://www.mozilla.org/MPL/2.0/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue)](https://www.gnu.org/licenses/agpl-3.0)
 [![React Native](https://img.shields.io/badge/React%20Native-0.86-61DAFB?logo=react&logoColor=white)](https://reactnative.dev)
 [![Expo](https://img.shields.io/badge/Expo-57-000020?logo=expo&logoColor=white)](https://expo.dev)
 [![Rust](https://img.shields.io/badge/Core-Rust-B7410E?logo=rust&logoColor=white)](https://www.rust-lang.org)
@@ -245,7 +245,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/SoluceTechnologi
 
 ## 📄 License
 
-The app is under the [Mozilla Public License 2.0](LICENSE). The Rust core in `core/` is under the
-[Apache License 2.0](core/LICENSE), so its crates can be reused in other projects.
+Open Mailbox, including the Rust core in `core/`, is under the
+[GNU Affero General Public License v3.0](LICENSE).
 
 

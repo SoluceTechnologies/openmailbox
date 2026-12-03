@@ -3,7 +3,7 @@
   "version": "1.7.0",
   "main": "index.ts",
   "private": true,
-  "license": "MPL-2.0",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",

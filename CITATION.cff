@@ -8,7 +8,7 @@ authors:
     family-names: Gauthereau
   - name: Soluce Technologies
 version: 1.7.0
-license: MPL-2.0
+license: AGPL-3.0-only
 url: https://openmailbox.eu
 repository-code: https://github.com/SoluceTechnologies/openmailbox
 keywords:
