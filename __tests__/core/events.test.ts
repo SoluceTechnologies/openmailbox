@@ -1,11 +1,16 @@
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import { waitFor } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
 import { CoreEvent, SyncErrorKind, SyncStatus } from '@openmailbox/mail-core';
 
 import { CoreEventListener } from '@/core/events';
 import { readSecret } from '@/core/secrets';
 import { EMPTY_THREAD_FILTER } from '@/core/hooks';
 import { queryClient, queryKeys } from '@/core/queryClient';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
+
+import { core, makeNewMessage } from '../helpers/fixtures';
 
 const listener = new CoreEventListener();
 
@@ -24,9 +29,26 @@ const invalidated = (queryKey: readonly unknown[]) => queryClient.getQueryState(
 
 describe('core events', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     queryClient.clear();
     useSyncStore.setState({ statuses: {}, authRequired: {} });
     seedQueries();
+  });
+
+  it('notifies the mail the core announces while the app is in the background', async () => {
+    Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true, writable: true });
+    useSettingsStore.setState({ notificationsEnabled: true, silencedAccountIds: [] });
+    core.takeNewMail.mockResolvedValueOnce([makeNewMessage()]);
+    listener.onEvent(new CoreEvent.NewMail({ accountId: 'account-1' }));
+    await waitFor(() => expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1));
+    expect(core.takeNewMail).toHaveBeenCalledWith('account-1');
+  });
+
+  it('takes no mail while the app is open', async () => {
+    Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true, writable: true });
+    listener.onEvent(new CoreEvent.NewMail({ accountId: 'account-1' }));
+    await Promise.resolve();
+    expect(core.takeNewMail).not.toHaveBeenCalled();
   });
 
   it('refreshes only the lists of the mailboxes that changed', () => {

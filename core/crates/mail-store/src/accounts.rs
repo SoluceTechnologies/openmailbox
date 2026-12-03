@@ -1,5 +1,7 @@
-use mail_model::{Account, Authentication, Error, Result, Security, ServerConfig, ServerEndpoint};
-use rusqlite::{OptionalExtension, Row, params};
+use mail_model::{
+    Account, Authentication, Error, Result, Security, ServerConfig, ServerEndpoint, now_millis,
+};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{StorageResult, Store};
 
@@ -7,6 +9,27 @@ const ACCOUNT_COLOR_COUNT: u32 = 12;
 
 const ACCOUNT_COLUMNS: &str = "id, email, display_name, username, imap_host, imap_port, imap_security, \
      smtp_host, smtp_port, smtp_security, color, created_at, authentication, oauth_server, smtp_username";
+
+pub(crate) fn advance_notified(connection: &Connection, account_id: &str) -> Result<()> {
+    connection
+        .execute(
+            "UPDATE account SET
+               notified_until = max(notified_until, coalesce((
+                 SELECT max(e.received_at) FROM email e
+                 JOIN email_mailbox em ON em.email_id = e.id
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.received_at <= ?2), 0)),
+               notified_email_id = max(notified_email_id, coalesce((
+                 SELECT max(e.id) FROM email e
+                 JOIN email_mailbox em ON em.email_id = e.id
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE m.account_id = ?1 AND m.role = 'inbox'), 0))
+             WHERE id = ?1",
+            params![account_id, now_millis()],
+        )
+        .storage()?;
+    Ok(())
+}
 
 fn account_from_row(row: &Row) -> rusqlite::Result<Account> {
     Ok(Account {
@@ -62,26 +85,7 @@ impl Store {
     }
 
     pub fn advance_notified_until(&self, account_id: &str) -> Result<()> {
-        self.write(|transaction| {
-            transaction
-                .execute(
-                    "UPDATE account SET
-                       notified_until = max(notified_until, coalesce((
-                         SELECT max(e.received_at) FROM email e
-                         JOIN email_mailbox em ON em.email_id = e.id
-                         JOIN mailbox m ON m.id = em.mailbox_id
-                         WHERE m.account_id = ?1 AND m.role = 'inbox'), 0)),
-                       notified_email_id = max(notified_email_id, coalesce((
-                         SELECT max(e.id) FROM email e
-                         JOIN email_mailbox em ON em.email_id = e.id
-                         JOIN mailbox m ON m.id = em.mailbox_id
-                         WHERE m.account_id = ?1 AND m.role = 'inbox'), 0))
-                     WHERE id = ?1",
-                    [account_id],
-                )
-                .storage()?;
-            Ok(())
-        })
+        self.write(|transaction| advance_notified(transaction, account_id))
     }
 
     pub fn insert_account(&self, account: &Account) -> Result<()> {

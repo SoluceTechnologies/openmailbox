@@ -310,6 +310,7 @@ pub struct ThreadFilter {
 pub struct NewMessage {
     pub mailbox_id: i64,
     pub email: EmailSummary,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone)]
@@ -461,6 +462,9 @@ pub enum CoreEvent {
     SecretChanged {
         account_id: String,
         secret: String,
+    },
+    NewMail {
+        account_id: String,
     },
 }
 

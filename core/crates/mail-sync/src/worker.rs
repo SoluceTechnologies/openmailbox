@@ -340,6 +340,7 @@ impl Worker {
         self.set_status(SyncStatus::Syncing);
         let mut result = self.sync_once(mailbox_ids.clone(), force).await;
         if matches!(result, Err(Error::Network(_))) {
+            self.connection = None;
             result = self.sync_once(mailbox_ids, force).await;
         }
         match result {

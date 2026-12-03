@@ -217,6 +217,7 @@ pub struct ThreadSummary {
 pub struct NewMessage {
     pub mailbox_id: String,
     pub email: EmailSummary,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -423,6 +424,9 @@ pub enum CoreEvent {
     SecretChanged {
         account_id: String,
         secret: String,
+    },
+    NewMail {
+        account_id: String,
     },
 }
 
@@ -707,6 +711,7 @@ impl From<mail_model::CoreEvent> for CoreEvent {
             Event::SecretChanged { account_id, secret } => {
                 CoreEvent::SecretChanged { account_id, secret }
             }
+            Event::NewMail { account_id } => CoreEvent::NewMail { account_id },
         }
     }
 }
@@ -992,13 +997,22 @@ impl MailCore {
         let found = self
             .asynchronous(async move |engine| engine.check_new_mail(budget).await)
             .await?;
-        Ok(found
-            .into_iter()
-            .map(|message| NewMessage {
-                mailbox_id: message.mailbox_id.to_string(),
-                email: message.email.into(),
-            })
-            .collect())
+        Ok(found.into_iter().map(NewMessage::from).collect())
+    }
+
+    pub async fn unread_inbox_email_ids(&self, email_ids: Vec<String>) -> CoreResult<Vec<String>> {
+        let ids = parse_ids(&email_ids)?;
+        let unread = self
+            .blocking(move |engine| engine.unread_inbox_email_ids(&ids))
+            .await?;
+        Ok(unread.into_iter().map(|id| id.to_string()).collect())
+    }
+
+    pub async fn take_new_mail(&self, account_id: String) -> CoreResult<Vec<NewMessage>> {
+        let found = self
+            .blocking(move |engine| engine.take_new_mail(&account_id))
+            .await?;
+        Ok(found.into_iter().map(NewMessage::from).collect())
     }
 
     pub async fn body(&self, email_id: String) -> CoreResult<RenderedBody> {
@@ -1183,5 +1197,19 @@ impl MailCore {
 
     pub fn on_background(&self) {
         self.engine.on_background();
+    }
+
+    pub fn set_background_watch(&self, enabled: bool) {
+        self.engine.set_background_watch(enabled);
+    }
+}
+
+impl From<mail_model::NewMessage> for NewMessage {
+    fn from(message: mail_model::NewMessage) -> NewMessage {
+        NewMessage {
+            mailbox_id: message.mailbox_id.to_string(),
+            email: message.email.into(),
+            category: message.category.into(),
+        }
     }
 }

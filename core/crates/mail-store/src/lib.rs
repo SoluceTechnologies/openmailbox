@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0015_smtp_username.sql"),
     include_str!("migrations/0016_body_calendar.sql"),
     include_str!("migrations/0017_body_bcc.sql"),
+    include_str!("migrations/0018_future_notified_until.sql"),
 ];
 
 pub struct Store {

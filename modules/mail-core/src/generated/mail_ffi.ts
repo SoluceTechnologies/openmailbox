@@ -742,9 +742,44 @@ const FfiConverterTypeMailbox = (() => {
     return new FFIConverter();
 })();
 
+export enum Category {
+    Primary,
+    Transactions,
+    Updates,
+    Promotions
+}
+
+const FfiConverterTypeCategory = (() => {
+    type TypeName = Category;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            switch (c.readI32()) {
+                case 1: return Category.Primary;
+                case 2: return Category.Transactions;
+                case 3: return Category.Updates;
+                case 4: return Category.Promotions;
+                default: throw new UniffiInternalError.UnexpectedEnumCase();
+            }
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            switch (value) {
+                case Category.Primary: return c.writeI32(1);
+                case Category.Transactions: return c.writeI32(2);
+                case Category.Updates: return c.writeI32(3);
+                case Category.Promotions: return c.writeI32(4);
+            }
+        }
+        allocationSize(value: TypeName): number {
+            return 4;
+        }
+    }
+    return new FFIConverter();
+})();
+
 export type NewMessage = {
     mailboxId: string,
-    email: EmailSummary
+    email: EmailSummary,
+    category: Category
 }
 
 /**
@@ -769,16 +804,19 @@ const FfiConverterTypeNewMessage = (() => {
         readFromCursor(c: Cursor): TypeName {
             return {
                 mailboxId: FfiConverterString.readFromCursor(c), 
-                email: FfiConverterTypeEmailSummary.readFromCursor(c)
+                email: FfiConverterTypeEmailSummary.readFromCursor(c), 
+                category: FfiConverterTypeCategory.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
             FfiConverterString.writeIntoCursor(value.mailboxId, c);
             FfiConverterTypeEmailSummary.writeIntoCursor(value.email, c);
+            FfiConverterTypeCategory.writeIntoCursor(value.category, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.mailboxId) +
-             FfiConverterTypeEmailSummary.allocationSize(value.email);
+             FfiConverterTypeEmailSummary.allocationSize(value.email) +
+             FfiConverterTypeCategory.allocationSize(value.category);
             
         }
     };
@@ -1198,40 +1236,6 @@ const FfiConverterTypeThreadFilter = (() => {
             
         }
     };
-    return new FFIConverter();
-})();
-
-export enum Category {
-    Primary,
-    Transactions,
-    Updates,
-    Promotions
-}
-
-const FfiConverterTypeCategory = (() => {
-    type TypeName = Category;
-    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
-        readFromCursor(c: Cursor): TypeName {
-            switch (c.readI32()) {
-                case 1: return Category.Primary;
-                case 2: return Category.Transactions;
-                case 3: return Category.Updates;
-                case 4: return Category.Promotions;
-                default: throw new UniffiInternalError.UnexpectedEnumCase();
-            }
-        }
-        writeIntoCursor(value: TypeName, c: Cursor): void {
-            switch (value) {
-                case Category.Primary: return c.writeI32(1);
-                case Category.Transactions: return c.writeI32(2);
-                case Category.Updates: return c.writeI32(3);
-                case Category.Promotions: return c.writeI32(4);
-            }
-        }
-        allocationSize(value: TypeName): number {
-            return 4;
-        }
-    }
     return new FFIConverter();
 })();
 
@@ -2010,7 +2014,8 @@ export enum CoreEvent_Tags {
     SyncState = "SyncState",
     AuthRequired = "AuthRequired",
     OpFailed = "OpFailed",
-    SecretChanged = "SecretChanged"
+    SecretChanged = "SecretChanged",
+    NewMail = "NewMail"
 }
 export const CoreEvent = (() => {
 
@@ -2193,6 +2198,37 @@ inner: {accountId: string; secret: string }): SecretChanged_ {
 
     }
 
+    type NewMail__interface = {
+        tag: CoreEvent_Tags.NewMail;
+        inner: 
+Readonly<{accountId: string}>
+    };
+    class NewMail_ extends UniffiEnum implements NewMail__interface {
+        /**
+         * @private
+         * This field is private and should not be used, use `tag` instead.
+         */
+        readonly [uniffiTypeNameSymbol] = "CoreEvent";
+        readonly tag = CoreEvent_Tags.NewMail;
+        readonly inner: 
+Readonly<{accountId: string}>;
+        constructor(
+inner: {accountId: string }) {
+            super("CoreEvent", "NewMail");
+
+            this.inner = Object.freeze(inner);
+        }
+        static new(
+inner: {accountId: string }): NewMail_ {
+            return new NewMail_(inner);
+        }
+
+        static instanceOf(obj: any): obj is NewMail_ {
+            return obj.tag === CoreEvent_Tags.NewMail;
+        }
+
+    }
+
     function instanceOf(obj: any): obj is CoreEvent {
         return obj[uniffiTypeNameSymbol] === "CoreEvent";
     }
@@ -2204,12 +2240,13 @@ inner: {accountId: string; secret: string }): SecretChanged_ {
   SyncState: SyncState_, 
   AuthRequired: AuthRequired_, 
   OpFailed: OpFailed_, 
-  SecretChanged: SecretChanged_
+  SecretChanged: SecretChanged_, 
+  NewMail: NewMail_
     });
 
 })();
 export type CoreEvent = InstanceType<
-    typeof CoreEvent['MailboxesChanged' | 'AccountsChanged' | 'SyncState' | 'AuthRequired' | 'OpFailed' | 'SecretChanged']
+    typeof CoreEvent['MailboxesChanged' | 'AccountsChanged' | 'SyncState' | 'AuthRequired' | 'OpFailed' | 'SecretChanged' | 'NewMail']
 >;
 
 // FfiConverter for enum CoreEvent
@@ -2224,6 +2261,7 @@ const FfiConverterTypeCoreEvent = (() => {
                 case 4: return new CoreEvent.AuthRequired({accountId: FfiConverterString.readFromCursor(c) });
                 case 5: return new CoreEvent.OpFailed({accountId: FfiConverterString.readFromCursor(c), message: FfiConverterString.readFromCursor(c) });
                 case 6: return new CoreEvent.SecretChanged({accountId: FfiConverterString.readFromCursor(c), secret: FfiConverterString.readFromCursor(c) });
+                case 7: return new CoreEvent.NewMail({accountId: FfiConverterString.readFromCursor(c) });
                 default: throw new UniffiInternalError.UnexpectedEnumCase();
             }
         }
@@ -2264,6 +2302,12 @@ const FfiConverterTypeCoreEvent = (() => {
                     const inner = value.inner;
                     FfiConverterString.writeIntoCursor(inner.accountId, c);
                     FfiConverterString.writeIntoCursor(inner.secret, c);
+                    return;
+                }
+                case CoreEvent_Tags.NewMail: {
+                    c.writeI32(7);
+                    const inner = value.inner;
+                    FfiConverterString.writeIntoCursor(inner.accountId, c);
                     return;
                 }
                 default:
@@ -2307,6 +2351,12 @@ const FfiConverterTypeCoreEvent = (() => {
                     let size = 4;
                     size += FfiConverterString.allocationSize(inner.accountId);
                     size += FfiConverterString.allocationSize(inner.secret);
+                    return size;
+                }
+                case CoreEvent_Tags.NewMail: {
+                    const inner = value.inner;
+                    let size = 4;
+                    size += FfiConverterString.allocationSize(inner.accountId);
                     return size;
                 }
                 default: throw new UniffiInternalError.UnexpectedEnumCase();
@@ -2999,15 +3049,18 @@ export interface MailCoreLike {
     search(query: string, limit: number, mailboxIds: Array<string>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<SearchHit>>;
     send(draft: Draft, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setAccountColor(accountId: string, color: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+    setBackgroundWatch(enabled: boolean): void;
     setKeywords(emailIds: Array<string>, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setSenderCategory(sender: string, category: Category, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     subscribe(listener: EventListener): void;
     suggestAddresses(query: string, limit: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<Address>>;
     syncNow(accountId: string | undefined): void;
+    takeNewMail(accountId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<NewMessage>>;
     threadEmails(threadId: string, contextMailboxId: string | undefined, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<EmailSummary>>;
     unlockAccount(accountId: string, secret: string): void;
     unlockSmtp(accountId: string, secret: string): void;
+    unreadInboxEmailIds(emailIds: Array<string>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<string>>;
     unsubscribe(emailId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<UnsubscribeOutcome>;
     updateServers(accountId: string, servers: ServerConfig, secret: string | undefined, smtpSecret: string | undefined, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
 }
@@ -4012,6 +4065,16 @@ private constructor(pointer: UniffiHandle) {
     }
     }
     
+    setBackgroundWatch(enabled: boolean): void {uniffiCaller.rustCall(
+            /*caller:*/ (callStatus) => { nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_set_background_watch(
+                uniffiTypeMailCoreObjectFactory.clonePointer(this),
+        FfiConverterBool.lower(enabled, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    }
+    
     async setKeywords(emailIds: Array<string>, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
     const __stack = uniffiIsDebug ? new Error().stack : undefined;
     try {
@@ -4154,6 +4217,47 @@ private constructor(pointer: UniffiHandle) {
     );
     }
     
+    async takeNewMail(accountId: string, asyncOpts_?: { signal: AbortSignal }): Promise<Array<NewMessage>> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_take_new_mail(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(accountId, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterSequenceTypeNewMessage.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
     async threadEmails(threadId: string, contextMailboxId: string | undefined, asyncOpts_?: { signal: AbortSignal }): Promise<Array<EmailSummary>> /*throws*/ {
     const __stack = uniffiIsDebug ? new Error().stack : undefined;
     try {
@@ -4215,6 +4319,47 @@ private constructor(pointer: UniffiHandle) {
             },
             /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
     );
+    }
+    
+    async unreadInboxEmailIds(emailIds: Array<string>, asyncOpts_?: { signal: AbortSignal }): Promise<Array<string>> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_unread_inbox_email_ids(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterSequenceString.lower(emailIds, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterSequenceString.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
     }
     
     async unsubscribe(emailId: string, asyncOpts_?: { signal: AbortSignal }): Promise<UnsubscribeOutcome> /*throws*/ {
@@ -4521,6 +4666,9 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_account_color() !== 42939) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_account_color");
     }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_background_watch() !== 25317) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_background_watch");
+    }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_keywords() !== 6845) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_keywords");
     }
@@ -4539,6 +4687,9 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_sync_now() !== 1581) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_sync_now");
     }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_take_new_mail() !== 5795) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_take_new_mail");
+    }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_emails() !== 45565) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_thread_emails");
     }
@@ -4547,6 +4698,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_unlock_smtp() !== 34255) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_unlock_smtp");
+    }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_unread_inbox_email_ids() !== 51799) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_unread_inbox_email_ids");
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_unsubscribe() !== 41042) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_unsubscribe");

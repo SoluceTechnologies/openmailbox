@@ -7,6 +7,7 @@ import {
   type EmailSummary,
   type Mailbox,
   type MailCoreLike,
+  type NewMessage,
   type ThreadSummary,
 } from '@openmailbox/mail-core';
 
@@ -62,6 +63,10 @@ export function makeEmail(overrides: Partial<EmailSummary> = {}): EmailSummary {
     hasAttachment: false,
     ...overrides,
   };
+}
+
+export function makeNewMessage(email: EmailSummary = makeEmail(), category: Category = Category.Primary): NewMessage {
+  return { mailboxId: 'mailbox-inbox', email, category };
 }
 
 export function makeThread(overrides: Partial<ThreadSummary> = {}): ThreadSummary {

@@ -90,7 +90,7 @@ export type SwipeChoice = 'none' | 'read' | 'flag' | 'move' | 'archive' | 'delet
 
 export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'move', 'archive', 'delete'];
 
-export function swipeAction(choice: SwipeChoice, thread: ThreadSummary, canArchive: boolean): ThreadActionId | null {
+export function swipeAction(choice: SwipeChoice, thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged'>, canArchive: boolean): ThreadActionId | null {
   switch (choice) {
     case 'none':
       return null;

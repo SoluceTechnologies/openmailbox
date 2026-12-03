@@ -7,6 +7,7 @@ use mail_model::{
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
+use crate::accounts::advance_notified;
 use crate::categories::category_of;
 use crate::correspondents::record_received;
 use crate::threads::refresh_threads;
@@ -16,6 +17,32 @@ use crate::{
 };
 
 const INDEXED_BODY_LIMIT: usize = 20_000;
+
+const NEW_MAIL: &str = "FROM email e
+     JOIN email_mailbox em ON em.email_id = e.id
+     JOIN mailbox m ON m.id = em.mailbox_id
+     JOIN account a ON a.id = m.account_id
+     WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.is_seen = 0
+       AND e.received_at >= a.notified_until AND e.id > a.notified_email_id";
+
+fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
+    let mut statement = connection
+        .prepare_cached(&format!(
+            "SELECT {EMAIL_COLUMNS}, m.id, COALESCE(e.category, 0) {NEW_MAIL} ORDER BY e.received_at, e.id"
+        ))
+        .storage()?;
+    statement
+        .query_map([account_id], |row| {
+            Ok(NewMessage {
+                email: email_from_row(row, 0)?,
+                mailbox_id: row.get(14)?,
+                category: Category::from_code(row.get(15)?),
+            })
+        })
+        .storage()?
+        .collect::<rusqlite::Result<_>>()
+        .storage()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageLocation {
@@ -312,32 +339,43 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    pub fn unread_inbox_emails_after(
-        &self,
-        account_id: &str,
-        (received_since, after_email_id): (i64, i64),
-    ) -> Result<Vec<NewMessage>> {
+    pub fn take_new_mail(&self, account_id: &str) -> Result<Vec<NewMessage>> {
+        self.write(|transaction| {
+            let found = new_mail(transaction, account_id)?;
+            advance_notified(transaction, account_id)?;
+            Ok(found)
+        })
+    }
+
+    pub fn unread_inbox_email_ids(&self, email_ids: &[i64]) -> Result<Vec<i64>> {
+        if email_ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let connection = self.read();
         let mut statement = connection
-            .prepare_cached(&format!(
-                "SELECT {EMAIL_COLUMNS}, m.id FROM email e
+            .prepare(&format!(
+                "SELECT DISTINCT e.id FROM email e
                  JOIN email_mailbox em ON em.email_id = e.id
                  JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.is_seen = 0
-                   AND e.received_at >= ?2 AND e.id > ?3
-                   AND COALESCE(e.category, 0) = 0
-                 ORDER BY e.received_at, e.id"
+                 WHERE m.role = 'inbox' AND e.is_seen = 0 AND e.id IN ({})
+                 ORDER BY e.id",
+                placeholders(email_ids.len())
             ))
             .storage()?;
         statement
-            .query_map(params![account_id, received_since, after_email_id], |row| {
-                Ok(NewMessage {
-                    email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(14)?,
-                })
-            })
+            .query_map(params_from_iter(email_ids), |row| row.get(0))
             .storage()?
             .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
+    pub fn has_new_mail(&self, account_id: &str) -> Result<bool> {
+        self.read()
+            .query_row(
+                &format!("SELECT EXISTS(SELECT 1 {NEW_MAIL})"),
+                [account_id],
+                |row| row.get(0),
+            )
             .storage()
     }
 

@@ -251,8 +251,13 @@
     "title": "邮箱"
   },
   "notifications": {
+    "channelNewMail": "新邮件",
+    "channelPush": "后台接收",
     "newMessages_one": "{{count}} 封新邮件",
-    "newMessages_other": "{{count}} 封新邮件"
+    "newMessages_other": "{{count}} 封新邮件",
+    "pushStopped": "即时接收已停止。轻点以重新开启。",
+    "pushText": "正在等待新邮件",
+    "pushTitle": "Open Mailbox"
   },
   "offline": {
     "banner": "你已离线。更改将在网络恢复后发送。",
@@ -295,6 +300,8 @@
     "accessibility": "辅助功能",
     "accounts": "账号",
     "appearance": "外观与语言",
+    "backgroundRefreshOff": "后台应用刷新已关闭",
+    "batteryOptimisation": "允许在后台运行",
     "contactPictures": "联系人头像",
     "contactPicturesHint": "头像来自 Gravatar，或发件人公司的标志或网站，这可能会让对方知道你们有联系。",
     "general": "通用",
@@ -302,14 +309,18 @@
     "hapticsHint": "点击和交互时震动。",
     "inboxCategories": "收件箱分类",
     "inboxCategoriesHint": "将收件箱分为主要、交易、动态和推广。",
+    "instantDelivery": "即时接收",
+    "instantDeliveryHint": "保持与邮件服务器的连接，让新邮件立即显示。运行期间 Android 会显示一条静默通知。",
     "language": "语言",
     "languageHint": "日期和文字将使用此语言。",
     "loadRemoteImages": "加载远程图片",
     "loadRemoteImagesHint": "远程图片可能会让发件人知道你打开了邮件。",
     "notifications": "通知",
     "notificationsDenied": "Open Mailbox 的通知已在系统设置中关闭。",
-    "notificationsHint": "Open Mailbox 关闭后，手机决定检查新邮件的频率：最快每 15 分钟一次，iPhone 上更久。",
+    "notificationsOff": "已关闭",
+    "notifiedCategories": "通知类别",
     "notifyNewMail": "新邮件",
+    "notifyThisAccount": "此账户的通知",
     "openSystemSettings": "打开设置",
     "reading": "阅读",
     "swipe": "滑动选项",
