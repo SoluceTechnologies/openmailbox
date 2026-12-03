@@ -5,6 +5,7 @@ import ComposeScreen from '../../app/compose';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { lightTheme } from '@/theme';
 import { forwardedAttachments, pickAttachments } from '@/features/composer/attachments';
+import { readSharedContent } from '@/features/composer/shared';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
@@ -25,6 +26,7 @@ jest.mock('@/features/composer/attachments', () => ({
   pickAttachments: jest.fn(),
   forwardedAttachments: jest.fn(async () => []),
 }));
+jest.mock('@/features/composer/shared', () => ({ readSharedContent: jest.fn() }));
 
 const { enriched } = jest.requireMock('react-native-enriched-html') as { enriched: Record<string, jest.Mock> };
 const type = (text: string) => fireEvent(screen.getByTestId('rich-body'), 'changeText', { nativeEvent: { value: text } });
@@ -240,6 +242,17 @@ describe('composer', () => {
       await waitFor(() => expect(core.send).toHaveBeenCalled());
       const draft = core.send.mock.calls[0][0];
       expect([draft.to, draft.cc, draft.subject]).toEqual([[{ email: 'bob@example.com' }], [{ email: 'carol@example.com' }], 'Hello']);
+    });
+  });
+
+  describe('shared content', () => {
+    it('takes the subject and the link another app shares', async () => {
+      mockParams = { shared: '1' };
+      (readSharedContent as jest.Mock).mockResolvedValue({ subject: 'Open Mailbox', text: 'https://openmailbox.eu', attachments: [], failed: false });
+      renderWithProviders(<ComposeScreen />);
+
+      expect(await screen.findByDisplayValue('Open Mailbox')).toBeOnTheScreen();
+      expect(enriched.setValue).toHaveBeenCalledWith('<p><a href="https://openmailbox.eu">https://openmailbox.eu</a></p>');
     });
   });
 

@@ -116,5 +116,14 @@
       "/node_modules/@react-native/babel-preset/"
     ]
   },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-sharing"
+        ]
+      }
+    }
+  },
   "packageManager": "yarn@4.5.3"
 }
