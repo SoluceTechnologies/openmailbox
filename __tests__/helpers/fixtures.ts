@@ -55,6 +55,7 @@ export function makeEmail(overrides: Partial<EmailSummary> = {}): EmailSummary {
     from: [{ name: 'Claire Dubois', email: 'claire@atlas.example' }],
     to: [{ name: 'Alice Martin', email: 'alice@example.com' }],
     cc: [],
+    replyTo: [],
     preview: "Voici l'ordre du jour de jeudi.",
     receivedAt: NOW - DAY / 4,
     isSeen: false,

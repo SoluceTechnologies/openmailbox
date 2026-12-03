@@ -542,6 +542,7 @@ export type EmailSummary = {
     from: Array<Address>,
     to: Array<Address>,
     cc: Array<Address>,
+    replyTo: Array<Address>,
     preview?: string,
     receivedAt: number,
     isSeen: boolean,
@@ -579,6 +580,7 @@ const FfiConverterTypeEmailSummary = (() => {
                 from: FfiConverterSequenceTypeAddress.readFromCursor(c), 
                 to: FfiConverterSequenceTypeAddress.readFromCursor(c), 
                 cc: FfiConverterSequenceTypeAddress.readFromCursor(c), 
+                replyTo: FfiConverterSequenceTypeAddress.readFromCursor(c), 
                 preview: FfiConverterOptionalString.readFromCursor(c), 
                 receivedAt: FfiConverterFloat64.readFromCursor(c), 
                 isSeen: FfiConverterBool.readFromCursor(c), 
@@ -596,6 +598,7 @@ const FfiConverterTypeEmailSummary = (() => {
             FfiConverterSequenceTypeAddress.writeIntoCursor(value.from, c);
             FfiConverterSequenceTypeAddress.writeIntoCursor(value.to, c);
             FfiConverterSequenceTypeAddress.writeIntoCursor(value.cc, c);
+            FfiConverterSequenceTypeAddress.writeIntoCursor(value.replyTo, c);
             FfiConverterOptionalString.writeIntoCursor(value.preview, c);
             FfiConverterFloat64.writeIntoCursor(value.receivedAt, c);
             FfiConverterBool.writeIntoCursor(value.isSeen, c);
@@ -612,6 +615,7 @@ const FfiConverterTypeEmailSummary = (() => {
              FfiConverterSequenceTypeAddress.allocationSize(value.from) +
              FfiConverterSequenceTypeAddress.allocationSize(value.to) +
              FfiConverterSequenceTypeAddress.allocationSize(value.cc) +
+             FfiConverterSequenceTypeAddress.allocationSize(value.replyTo) +
              FfiConverterOptionalString.allocationSize(value.preview) +
              FfiConverterFloat64.allocationSize(value.receivedAt) +
              FfiConverterBool.allocationSize(value.isSeen) +

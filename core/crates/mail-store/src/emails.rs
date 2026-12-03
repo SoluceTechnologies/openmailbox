@@ -35,8 +35,8 @@ fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>
         .query_map([account_id], |row| {
             Ok(NewMessage {
                 email: email_from_row(row, 0)?,
-                mailbox_id: row.get(14)?,
-                category: Category::from_code(row.get(15)?),
+                mailbox_id: row.get(15)?,
+                category: Category::from_code(row.get(16)?),
             })
         })
         .storage()?
@@ -518,7 +518,7 @@ impl Store {
             .query_map(params![match_expression, limit, scope, candidates], |row| {
                 Ok(SearchHit {
                     email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(15)?,
+                    mailbox_id: row.get(16)?,
                 })
             })
             .storage()?

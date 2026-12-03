@@ -137,7 +137,7 @@ impl<T> StorageResult<T> for rusqlite::Result<T> {
 
 pub(crate) const EMAIL_COLUMNS: &str = "e.id, e.account_id, e.thread_id, e.subject, e.from_json, e.to_json, \
      e.cc_json, e.preview, e.received_at, e.is_seen, e.is_flagged, e.is_answered, e.has_attachment, \
-     e.original_sender";
+     e.original_sender, e.reply_to_json";
 
 pub(crate) fn email_from_row(row: &Row, offset: usize) -> rusqlite::Result<EmailSummary> {
     Ok(EmailSummary {
@@ -148,6 +148,7 @@ pub(crate) fn email_from_row(row: &Row, offset: usize) -> rusqlite::Result<Email
         from: addresses_from_json(&row.get::<_, String>(offset + 4)?),
         to: addresses_from_json(&row.get::<_, String>(offset + 5)?),
         cc: addresses_from_json(&row.get::<_, String>(offset + 6)?),
+        reply_to: addresses_from_json(&row.get::<_, String>(offset + 14)?),
         preview: row.get(offset + 7)?,
         received_at: row.get(offset + 8)?,
         is_seen: row.get(offset + 9)?,
