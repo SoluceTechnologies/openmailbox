@@ -139,6 +139,14 @@ describe('SwipeableThreadRow', () => {
     expect(screen.getByText('Lancement du projet Atlas')).toBe(subject);
   });
 
+  it('lets scrolls and the back swipe from the left edge through before swiping the row', () => {
+    setup();
+    const { dragOffsetFromLeftEdge, dragOffsetFromRightEdge, hitSlop } = screen.UNSAFE_getByType(ReanimatedSwipeable).props;
+    expect(dragOffsetFromLeftEdge).toBe(24);
+    expect(dragOffsetFromRightEdge).toBe(24);
+    expect(hitSlop).toEqual({ left: -20 });
+  });
+
   it('says when the latest message was answered', () => {
     const thread = makeThread({ latest: makeEmail({ isAnswered: true }) });
     renderWithProviders(<SwipeableThreadRow thread={thread} canArchive onOpen={jest.fn()} onAction={jest.fn()} onMore={jest.fn()} />);

@@ -19,7 +19,7 @@ import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { useSettingsStore } from '@/stores/settingsStore';
 import { Typography } from '@/ui/components';
-import { NATIVE_CHROME } from '@/ui/nativeChrome';
+import { LIQUID_GLASS, NATIVE_CHROME } from '@/ui/nativeChrome';
 import { haptic } from '@/utils/haptics';
 
 import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
@@ -37,6 +37,9 @@ const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
   delete: '#ff3b30',
 };
 const FULL_SWIPE = 0.55;
+const SWIPE_ACTIVATION = 24;
+const CONTENT_BACK_SWIPE_ACTIVATION = 10;
+const BACK_SWIPE_EDGE = 20;
 const MENU_ORDER: ThreadActionId[] = [
   'reply', 'replyAll', 'forward', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
   'move', 'categorize', 'archive', 'moveToInbox', 'junk', 'notJunk', 'delete',
@@ -190,6 +193,9 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
     <ReanimatedSwipeable
       ref={swipeable}
       enabled={!selecting}
+      hitSlop={{ left: -BACK_SWIPE_EDGE }}
+      dragOffsetFromLeftEdge={LIQUID_GLASS ? CONTENT_BACK_SWIPE_ACTIVATION : SWIPE_ACTIVATION}
+      dragOffsetFromRightEdge={SWIPE_ACTIVATION}
       leftThreshold={ACTION_WIDTH / 2}
       rightThreshold={ACTION_WIDTH / 2}
       onSwipeableWillOpen={onWillOpen}
