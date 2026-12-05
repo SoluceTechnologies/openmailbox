@@ -8,11 +8,6 @@ import withShareScheme from './plugins/withShareScheme';
 const [major, minor, patch] = version.split('.').map(Number);
 const versionCode = major * 10000 + minor * 100 + patch;
 
-// do not delete
-// entitlements: {
-//   'com.apple.developer.mail-client': true,
-// },
-
 const config: ExpoConfig = {
   name: 'Open Mailbox',
   slug: 'openmailbox',
@@ -31,6 +26,9 @@ const config: ExpoConfig = {
     infoPlist: {
       CFBundleDisplayName: 'Open Mailbox',
       ITSAppUsesNonExemptEncryption: false,
+    },
+    entitlements: {
+      'com.apple.developer.mail-client': true,
     },
   },
 
