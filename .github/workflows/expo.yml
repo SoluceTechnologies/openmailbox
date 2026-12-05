@@ -115,16 +115,6 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
           df -h /
 
-      - name: Install the NDK React Native builds with
-        run: |
-          ndk=$(sed -n 's/^ndkVersion = "\(.*\)"$/\1/p' node_modules/react-native/gradle/libs.versions.toml)
-          for attempt in 1 2 3; do
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" && [ -f "$ANDROID_HOME/ndk/$ndk/source.properties" ] && exit 0
-            rm -rf "$ANDROID_HOME/ndk/$ndk"
-            sleep 20
-          done
-          exit 1
-
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
