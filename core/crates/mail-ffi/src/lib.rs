@@ -212,6 +212,8 @@ pub struct ThreadSummary {
     pub has_attachment: bool,
     pub last_received_at: f64,
     pub category: Category,
+    pub remind_at: Option<f64>,
+    pub reminded: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -628,6 +630,8 @@ impl From<mail_model::ThreadSummary> for ThreadSummary {
             has_attachment: thread.has_attachment,
             last_received_at: thread.last_received_at as f64,
             category: thread.category.into(),
+            remind_at: thread.remind_at.map(|at| at as f64),
+            reminded: thread.reminded,
         }
     }
 }
@@ -1123,6 +1127,32 @@ impl MailCore {
             engine.set_keywords(&email_ids, &keywords(add), &keywords(remove))
         })
         .await
+    }
+
+    pub async fn set_reminder(&self, email_id: String, remind_at: f64) -> CoreResult<()> {
+        let email_id = parse_id(&email_id)?;
+        self.blocking(move |engine| engine.set_reminder(email_id, remind_at as i64))
+            .await
+    }
+
+    pub async fn clear_thread_reminders(&self, thread_id: String) -> CoreResult<Vec<String>> {
+        let thread_id = parse_id(&thread_id)?;
+        let email_ids = self
+            .blocking(move |engine| engine.clear_thread_reminders(thread_id))
+            .await?;
+        Ok(email_ids.iter().map(i64::to_string).collect())
+    }
+
+    pub async fn surface_due_reminders(&self) -> CoreResult<Vec<String>> {
+        let email_ids = self
+            .blocking(|engine| engine.surface_due_reminders())
+            .await?;
+        Ok(email_ids.iter().map(i64::to_string).collect())
+    }
+
+    pub async fn pending_reminders(&self) -> CoreResult<Vec<String>> {
+        let email_ids = self.blocking(|engine| engine.pending_reminders()).await?;
+        Ok(email_ids.iter().map(i64::to_string).collect())
     }
 
     pub async fn set_thread_keywords(

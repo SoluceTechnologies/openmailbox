@@ -181,7 +181,8 @@
     "attachmentsLoading": "Os anexos ainda estão a ser transferidos."
   },
   "dates": {
-    "yesterday": "Ontem"
+    "yesterday": "Ontem",
+    "tomorrow": "Amanhã"
   },
   "errors": {
     "accountExists": "Esta conta já foi adicionada.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Cancelar a subscrição desta lista?",
     "unsubscribed": "Subscrição desta lista cancelada.",
     "viewSource": "Ver código-fonte"
+  },
+  "reminders": {
+    "action": "Lembrar-me…",
+    "title": "Lembrar-me",
+    "inAnHour": "Daqui a 1 hora",
+    "tonight": "Esta noite",
+    "tomorrow": "Amanhã",
+    "nextWeek": "Na próxima semana",
+    "custom": "Escolher data e hora…",
+    "set": "Definir lembrete",
+    "remove": "Remover lembrete",
+    "badge": "Lembrete",
+    "pending": "Lembrete: {{when}}",
+    "notification": "Lembrete · {{sender}}"
   },
   "search": {
     "allMailboxes": "Todas as caixas",

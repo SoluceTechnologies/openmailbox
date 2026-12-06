@@ -10,7 +10,7 @@ import { displayName } from '@/utils/addresses';
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 
 const TOP_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'delete'];
-const STATE_ACTIONS: ThreadActionId[] = ['flag', 'unflag', 'markRead', 'markUnread'];
+const STATE_ACTIONS: ThreadActionId[] = ['remind', 'flag', 'unflag', 'markRead', 'markUnread'];
 
 interface ThreadActionSheetProps {
   thread: ThreadSummary | null;

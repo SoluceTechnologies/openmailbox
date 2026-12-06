@@ -2,13 +2,13 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
+import { AlarmClock, ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { Checkbox, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
-import { formatListDate } from '@/utils/dates';
+import { formatListDate, formatReminderTime } from '@/utils/dates';
 import { haptic, ImpactFeedbackStyle } from '@/utils/haptics';
 
 interface ThreadRowProps {
@@ -29,11 +29,12 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
     ? recipients.map(displayName).filter(Boolean).join(', ') || t('threads.noRecipients')
     : displayName(sender) || t('threads.unknownSender');
   const unread = thread.unreadCount > 0;
+  const pendingReminder = thread.remindAt == null ? null : formatReminderTime(thread.remindAt);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, senderName, thread.latest.subject, formatListDate(thread.lastReceivedAt)].filter(Boolean).join(', ')}
+      accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, thread.reminded ? t('reminders.badge') : null, senderName, thread.latest.subject, formatListDate(thread.lastReceivedAt), pendingReminder ? t('reminders.pending', { when: pendingReminder }) : null].filter(Boolean).join(', ')}
       onPress={() => onOpen(thread)}
       onLongPress={
         onLongPress
@@ -70,7 +71,14 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
               <Typography style={[styles.count, { color: colors.textSecondary }]}>{thread.messageCount}</Typography>
             ) : null}
           </View>
-          <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(thread.lastReceivedAt)}</Typography>
+          {thread.reminded ? (
+            <View style={styles.tag}>
+              <AlarmClock size={13} color={colors.primary} />
+              <Typography style={[styles.date, { color: colors.primary, fontWeight: '600' }]}>{t('reminders.badge')}</Typography>
+            </View>
+          ) : (
+            <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(thread.lastReceivedAt)}</Typography>
+          )}
           <ChevronRight size={14} color={colors.textTertiary} />
         </View>
         <View style={styles.line}>
@@ -83,6 +91,12 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
         <Typography numberOfLines={2} style={[styles.preview, { color: colors.textSecondary }]}>
           {thread.latest.preview ?? ''}
         </Typography>
+        {pendingReminder ? (
+          <View style={styles.tag}>
+            <AlarmClock size={12} color={colors.textSecondary} />
+            <Typography style={[styles.pending, { color: colors.textSecondary }]}>{pendingReminder}</Typography>
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -104,4 +118,6 @@ const styles = StyleSheet.create({
   date: { fontSize: 14, fontWeight: '400' },
   subject: { flex: 1, fontSize: 15, lineHeight: 20 },
   preview: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pending: { fontSize: 12, lineHeight: 17, fontWeight: '500' },
 });

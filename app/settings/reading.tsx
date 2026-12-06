@@ -12,6 +12,7 @@ const SWIPE_LABELS: Record<SwipeChoice, string> = {
   none: 'settings.swipeNone',
   read: 'settings.swipeRead',
   flag: 'threads.flag',
+  remind: 'reminders.title',
   move: 'settings.swipeMove',
   archive: 'threads.archive',
   delete: 'threads.delete',

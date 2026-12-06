@@ -39,6 +39,10 @@ jest.mock('@/core/mailCore', () => {
     saveDraft: jest.fn(async () => undefined),
     setAccountColor: jest.fn(async () => undefined),
     setKeywords: jest.fn(async () => undefined),
+    setReminder: jest.fn(async () => undefined),
+    clearThreadReminders: jest.fn(async () => []),
+    surfaceDueReminders: jest.fn(async () => []),
+    pendingReminders: jest.fn(async () => []),
     setSenderCategory: jest.fn(async () => undefined),
     setThreadKeywords: jest.fn(async () => undefined),
     subscribe: jest.fn(),
@@ -78,6 +82,9 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   scheduleNotificationAsync: jest.fn(async () => 'notification'),
+  cancelScheduledNotificationAsync: jest.fn(async () => undefined),
+  getAllScheduledNotificationsAsync: jest.fn(async () => []),
+  SchedulableTriggerInputTypes: { DATE: 'date' },
   setNotificationChannelAsync: jest.fn(async () => null),
   setNotificationCategoryAsync: jest.fn(async () => null),
   dismissNotificationAsync: jest.fn(async () => undefined),
@@ -87,6 +94,7 @@ jest.mock('expo-notifications', () => ({
   AndroidImportance: { MIN: 1, HIGH: 4 },
   setBadgeCountAsync: jest.fn(async () => true),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   getLastNotificationResponseAsync: jest.fn(async () => null),
 }));
 

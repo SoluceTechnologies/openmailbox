@@ -9,6 +9,9 @@ use crate::categories::THREAD_CATEGORY;
 use crate::{EMAIL_COLUMNS, StorageResult, Store, email_from_row};
 
 const NO_MAILBOX: i64 = -1;
+const REMINDERS: &str = "reminder r JOIN email x ON x.id = r.email_id
+     JOIN email_mailbox rm ON rm.email_id = r.email_id
+     WHERE x.thread_id = ?1 AND rm.mailbox_id = em.mailbox_id";
 
 pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i64>) -> Result<()> {
     let mut remove_stale = transaction
@@ -20,10 +23,14 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
     let mut upsert = transaction
         .prepare_cached(&format!(
             "INSERT INTO mailbox_thread (mailbox_id, thread_id, account_id, unified, latest_email_id,
-               last_received_at, message_count, unread_count, is_flagged, has_attachment, category)
+               last_received_at, message_count, unread_count, is_flagged, has_attachment, category,
+               remind_at, reminded)
              SELECT em.mailbox_id, e.thread_id, e.account_id, COALESCE(m.role = 'inbox', 0), e.id,
-               MAX(e.received_at), COUNT(*), SUM(1 - e.is_seen), SUM(e.is_flagged) > 0, SUM(e.has_attachment) > 0,
-               {THREAD_CATEGORY}
+               max(MAX(e.received_at), COALESCE((SELECT MAX(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NOT NULL), 0)),
+               COUNT(*), SUM(1 - e.is_seen), SUM(e.is_flagged) > 0, SUM(e.has_attachment) > 0,
+               {THREAD_CATEGORY},
+               (SELECT MIN(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NULL),
+               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NOT NULL AND x.is_seen = 0)
              FROM email e
              JOIN email_mailbox em ON em.email_id = e.id
              JOIN mailbox m ON m.id = em.mailbox_id
@@ -37,7 +44,9 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
                unread_count = excluded.unread_count,
                is_flagged = excluded.is_flagged,
                has_attachment = excluded.has_attachment,
-               category = excluded.category"
+               category = excluded.category,
+               remind_at = excluded.remind_at,
+               reminded = excluded.reminded"
         ))
         .storage()?;
     let mut remove_empty = transaction
@@ -158,7 +167,7 @@ impl Store {
         let mut statement = connection
             .prepare_cached(&format!(
                 "SELECT mt.rowid, mt.thread_id, mt.mailbox_id, mt.message_count, mt.unread_count, mt.is_flagged,
-                   mt.has_attachment, mt.last_received_at, mt.category, {EMAIL_COLUMNS}
+                   mt.has_attachment, mt.last_received_at, mt.category, mt.remind_at, mt.reminded, {EMAIL_COLUMNS}
                  FROM mailbox_thread mt JOIN email e ON e.id = mt.latest_email_id
                  WHERE {scope_filter}
                    AND {filter_sql}
@@ -174,7 +183,7 @@ impl Store {
                 let row_id: i64 = row.get(0)?;
                 let last_received_at: i64 = row.get(7)?;
                 last_position = Some((last_received_at, row_id));
-                let latest = email_from_row(row, 9)?;
+                let latest = email_from_row(row, 11)?;
                 Ok(ThreadSummary {
                     thread_id: row.get(1)?,
                     mailbox_id: row.get(2)?,
@@ -185,6 +194,8 @@ impl Store {
                     has_attachment: row.get(6)?,
                     last_received_at,
                     category: Category::from_code(row.get(8)?),
+                    remind_at: row.get(9)?,
+                    reminded: row.get(10)?,
                     latest,
                 })
             })

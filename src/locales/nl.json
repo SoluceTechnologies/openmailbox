@@ -181,7 +181,8 @@
     "attachmentsLoading": "De bijlagen worden nog gedownload."
   },
   "dates": {
-    "yesterday": "Gisteren"
+    "yesterday": "Gisteren",
+    "tomorrow": "Morgen"
   },
   "errors": {
     "accountExists": "Dit account is al toegevoegd.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Afmelden voor deze lijst?",
     "unsubscribed": "Afgemeld voor deze lijst.",
     "viewSource": "Bron bekijken"
+  },
+  "reminders": {
+    "action": "Herinner mij…",
+    "title": "Herinner mij",
+    "inAnHour": "Over 1 uur",
+    "tonight": "Vanavond",
+    "tomorrow": "Morgen",
+    "nextWeek": "Volgende week",
+    "custom": "Kies datum en tijd…",
+    "set": "Herinnering instellen",
+    "remove": "Herinnering verwijderen",
+    "badge": "Herinnering",
+    "pending": "Herinnering: {{when}}",
+    "notification": "Herinnering · {{sender}}"
   },
   "search": {
     "allMailboxes": "Alle postbussen",

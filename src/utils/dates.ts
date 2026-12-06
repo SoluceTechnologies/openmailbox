@@ -37,6 +37,19 @@ export function formatListDate(timestamp: number): string {
   return date.format('L');
 }
 
+export function uses24HourClock(): boolean {
+  return !/h/.test(localized('LT'));
+}
+
+export function formatReminderTime(timestamp: number): string {
+  const date = dayjs(timestamp);
+  const today = dayjs();
+  const time = date.format(localized('LT'));
+  if (date.isSame(today, 'day')) return time;
+  if (date.isSame(today.add(1, 'day'), 'day')) return `${i18n.t('dates.tomorrow')} ${time}`;
+  return `${capitalize(date.format('ddd D MMM'))} ${time}`;
+}
+
 export function formatFullDate(timestamp: number): string {
   return dayjs(timestamp).format(localized('LLL'));
 }

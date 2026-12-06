@@ -84,6 +84,7 @@ export function makeThread(overrides: Partial<ThreadSummary> = {}): ThreadSummar
     hasAttachment: latest.hasAttachment,
     lastReceivedAt: latest.receivedAt,
     category: Category.Primary,
+    reminded: false,
     ...overrides,
   };
 }

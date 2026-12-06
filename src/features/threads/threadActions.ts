@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Archive,
   FileCode,
   Flag,
@@ -28,6 +29,7 @@ export type ThreadActionId =
   | 'replyAll'
   | 'forward'
   | 'print'
+  | 'remind'
   | 'delete'
   | 'flag'
   | 'unflag'
@@ -52,7 +54,7 @@ const BACK_TO_INBOX: (MailboxRole | undefined)[] = [MailboxRole.Trash, MailboxRo
 const NEVER_JUNK: (MailboxRole | undefined)[] = [MailboxRole.Junk, MailboxRole.Trash, MailboxRole.Sent, MailboxRole.Drafts];
 
 export function availableThreadActions({ role, accountRoles, flagged, unread }: ThreadActionContext): ThreadActionId[] {
-  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
+  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', 'remind', 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
   if (BACK_TO_INBOX.includes(role)) actions.push('moveToInbox');
   else if (role !== MailboxRole.Junk && (accountRoles.has(MailboxRole.Archive) || accountRoles.has(MailboxRole.All))) {
     actions.push('archive');
@@ -88,9 +90,9 @@ export function threadActionContext(thread: ThreadSummary, index: MailboxIndex):
   };
 }
 
-export type SwipeChoice = 'none' | 'read' | 'flag' | 'move' | 'archive' | 'delete';
+export type SwipeChoice = 'none' | 'read' | 'flag' | 'remind' | 'move' | 'archive' | 'delete';
 
-export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'move', 'archive', 'delete'];
+export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'remind', 'move', 'archive', 'delete'];
 
 export function swipeAction(choice: SwipeChoice, thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged'>, canArchive: boolean): ThreadActionId | null {
   switch (choice) {
@@ -119,6 +121,7 @@ export const THREAD_ACTION_PRESENTATION: Record<
   replyAll: { label: 'compose.replyAll', Icon: ReplyAll, symbol: 'arrowshape.turn.up.left.2' },
   forward: { label: 'compose.forward', Icon: Forward, symbol: 'arrowshape.turn.up.right' },
   print: { label: 'threads.print', Icon: Printer, symbol: 'printer' },
+  remind: { label: 'reminders.action', Icon: AlarmClock, symbol: 'alarm' },
   delete: { label: 'threads.delete', Icon: Trash2, symbol: 'trash', destructive: true },
   flag: { label: 'threads.flag', Icon: Flag, symbol: 'flag' },
   unflag: { label: 'threads.unflag', Icon: FlagOff, symbol: 'flag.slash' },

@@ -705,7 +705,7 @@ fn participants_of_email(transaction: &Transaction, email_id: i64) -> Result<Str
         .join(" "))
 }
 
-fn thread_ids_of(transaction: &Transaction, email_ids: &[i64]) -> Result<HashSet<i64>> {
+pub(crate) fn thread_ids_of(transaction: &Transaction, email_ids: &[i64]) -> Result<HashSet<i64>> {
     if email_ids.is_empty() {
         return Ok(HashSet::new());
     }
@@ -721,7 +721,7 @@ fn thread_ids_of(transaction: &Transaction, email_ids: &[i64]) -> Result<HashSet
         .storage()
 }
 
-fn mailboxes_of(transaction: &Transaction, email_ids: &[i64]) -> Result<Vec<i64>> {
+pub(crate) fn mailboxes_of(transaction: &Transaction, email_ids: &[i64]) -> Result<Vec<i64>> {
     if email_ids.is_empty() {
         return Ok(Vec::new());
     }

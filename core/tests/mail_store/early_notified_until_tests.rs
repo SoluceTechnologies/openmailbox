@@ -46,9 +46,13 @@ fn a_notified_until_left_in_the_future_is_brought_back_to_now() {
             .unwrap();
         store.set_notified_until("a", future).unwrap();
     }
+    let future_notified_until = MIGRATIONS
+        .iter()
+        .find(|migration| migration.contains("notified_until = min("))
+        .unwrap();
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", MIGRATIONS.len() as i64 - 1)
+        .execute_batch(future_notified_until)
         .unwrap();
 
     let store = Store::open(&path).unwrap();

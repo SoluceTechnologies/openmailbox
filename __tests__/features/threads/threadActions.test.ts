@@ -10,7 +10,7 @@ function actions(overrides: Partial<ThreadActionContext>) {
 
 describe('thread actions', () => {
   it('offers the full set in the inbox', () => {
-    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
+    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'remind', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
   });
 
   it('prints from every folder', () => {

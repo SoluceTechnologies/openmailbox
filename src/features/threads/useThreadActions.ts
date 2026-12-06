@@ -11,6 +11,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import type { ComposeMode } from '@/features/composer/prefill';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { printThread } from '@/features/reader/printThread';
+import { useReminderTarget } from '@/features/reminders/reminderTarget';
 
 import { deleteThreadsForever, moveWithUndo } from './moves';
 import { availableThreadActions, deletesForGood, indexMailboxes, threadActionContext, type ThreadActionId } from './threadActions';
@@ -47,6 +48,9 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
             return compose(action);
           case 'print':
             return printThread(thread);
+          case 'remind':
+            useReminderTarget.setState({ thread });
+            return router.push('/remind');
           case 'viewSource':
             return openSource(thread.latest.id, t('reader.source')).catch(() => Alert.alert(t('reader.loadFailed')));
           case 'flag':

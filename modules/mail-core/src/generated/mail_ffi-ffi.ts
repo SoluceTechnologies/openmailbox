@@ -81,6 +81,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_begin_sign_in(uniffiSelf: bigint, provider: Uint8Array, loginHint: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_body(uniffiSelf: bigint, emailId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_check_new_mail(uniffiSelf: bigint, budgetMs: number): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_clear_thread_reminders(uniffiSelf: bigint, threadId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_discover(uniffiSelf: bigint, email: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_list_accounts(uniffiSelf: bigint): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_list_mailboxes(uniffiSelf: bigint, accountId: Uint8Array): bigint;
@@ -91,6 +92,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_background(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_foreground(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_open_mailbox(uniffiSelf: bigint, mailboxId: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_pending_reminders(uniffiSelf: bigint): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_probe_oauth(uniffiSelf: bigint, email: Uint8Array, imap: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_read_message_file(uniffiSelf: bigint, path: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_readable_image(uniffiSelf: bigint, path: Uint8Array): bigint;
@@ -106,10 +108,12 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_account_color(uniffiSelf: bigint, accountId: Uint8Array, color: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_background_watch(uniffiSelf: bigint, enabled: number, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_keywords(uniffiSelf: bigint, emailIds: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_set_reminder(uniffiSelf: bigint, emailId: Uint8Array, remindAt: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_sender_category(uniffiSelf: bigint, sender: Uint8Array, category: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_thread_keywords(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_subscribe(uniffiSelf: bigint, listener: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_suggest_addresses(uniffiSelf: bigint, query: Uint8Array, limit: number): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_surface_due_reminders(uniffiSelf: bigint): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_sync_now(uniffiSelf: bigint, accountId: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_take_new_mail(uniffiSelf: bigint, accountId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_thread_emails(uniffiSelf: bigint, threadId: Uint8Array, contextMailboxId: Uint8Array): bigint;
@@ -128,6 +132,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_begin_sign_in(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_body(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_check_new_mail(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_clear_thread_reminders(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_discover(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_list_accounts(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_list_mailboxes(): number;
@@ -138,6 +143,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_background(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_foreground(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_open_mailbox(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_pending_reminders(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_probe_oauth(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_read_message_file(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_readable_image(): number;
@@ -153,10 +159,12 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_account_color(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_background_watch(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_keywords(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_reminder(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_sender_category(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_thread_keywords(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_subscribe(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_suggest_addresses(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_surface_due_reminders(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_sync_now(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_take_new_mail(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_emails(): number;

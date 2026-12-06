@@ -30,7 +30,7 @@ const COMPOSE_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward'];
 const REPLY_MENU: ThreadActionId[] = [
   ...COMPOSE_ACTIONS, 'flag', 'unflag', 'markRead', 'markUnread', 'archive', 'moveToInbox', 'junk', 'notJunk',
 ];
-const MORE_MENU: ThreadActionId[] = ['print', 'viewSource'];
+const MORE_MENU: ThreadActionId[] = ['remind', 'print', 'viewSource'];
 
 export default function ThreadScreen() {
   const { threadId, mailboxId } = useLocalSearchParams<{ threadId: string; mailboxId?: string }>();
@@ -69,6 +69,7 @@ export default function ThreadScreen() {
             hasAttachment: emails.some((email) => email.hasAttachment),
             lastReceivedAt: latest.receivedAt,
             category: Category.Primary,
+            reminded: false,
           }
         : null,
     [latest, mailboxId, threadId, emails, flagged],

@@ -32,6 +32,7 @@ const threadOfHit = ({ email, mailboxId }: SearchHit): ThreadSummary => ({
   hasAttachment: email.hasAttachment,
   lastReceivedAt: email.receivedAt,
   category: Category.Primary,
+  reminded: false,
 });
 
 function Highlighted({ text, query, ...rest }: { text: string; query: string } & ComponentProps<typeof Typography>) {

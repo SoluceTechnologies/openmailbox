@@ -181,7 +181,8 @@
     "attachmentsLoading": "附件仍在下载中。"
   },
   "dates": {
-    "yesterday": "昨天"
+    "yesterday": "昨天",
+    "tomorrow": "明天"
   },
   "errors": {
     "accountExists": "此账号已添加。",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "退订此列表？",
     "unsubscribed": "已退订此列表。",
     "viewSource": "查看源代码"
+  },
+  "reminders": {
+    "action": "提醒我…",
+    "title": "提醒我",
+    "inAnHour": "1 小时后",
+    "tonight": "今晚",
+    "tomorrow": "明天",
+    "nextWeek": "下周",
+    "custom": "选择日期和时间…",
+    "set": "设置提醒",
+    "remove": "移除提醒",
+    "badge": "提醒",
+    "pending": "提醒时间：{{when}}",
+    "notification": "提醒 · {{sender}}"
   },
   "search": {
     "allMailboxes": "全部邮箱",

@@ -181,7 +181,8 @@
     "attachmentsLoading": "Les pièces jointes sont encore en cours de téléchargement."
   },
   "dates": {
-    "yesterday": "Hier"
+    "yesterday": "Hier",
+    "tomorrow": "Demain"
   },
   "errors": {
     "accountExists": "Ce compte est déjà ajouté.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Se désabonner de cette liste ?",
     "unsubscribed": "Désabonné de cette liste.",
     "viewSource": "Afficher la source"
+  },
+  "reminders": {
+    "action": "Me rappeler…",
+    "title": "Me rappeler",
+    "inAnHour": "Dans 1 heure",
+    "tonight": "Ce soir",
+    "tomorrow": "Demain",
+    "nextWeek": "La semaine prochaine",
+    "custom": "Choisir la date et l’heure…",
+    "set": "Programmer le rappel",
+    "remove": "Retirer le rappel",
+    "badge": "Rappel",
+    "pending": "Rappel prévu : {{when}}",
+    "notification": "Rappel · {{sender}}"
   },
   "search": {
     "allMailboxes": "Toutes les boîtes",
