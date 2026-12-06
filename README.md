@@ -38,13 +38,6 @@ search, menus and long-press previews, in light and dark mode.
 
 ---
 
-## ⚠️ Active development
-
-> Open Mailbox is **under active development**. Behaviour and data formats may change between
-> versions until a stable release is published.
-
----
-
 ## 📥 Download
 
 <p>
