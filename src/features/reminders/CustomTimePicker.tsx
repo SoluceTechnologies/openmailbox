@@ -29,7 +29,7 @@ export function CustomTimePicker({ minimum, initial, onPick }: CustomTimePickerP
         onPress={() => setOpen(!open)}
       />
       {open ? (
-        <Host matchContents={{ vertical: true }} style={{ width: '100%' }}>
+        <Host key={selection.toDateString()} matchContents={{ vertical: true }} style={{ width: '100%' }}>
           <DatePicker
             selection={selection}
             range={{ start: minimum }}
