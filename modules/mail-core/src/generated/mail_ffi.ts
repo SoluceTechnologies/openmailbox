@@ -1373,6 +1373,49 @@ const FfiConverterTypeThreadPage = (() => {
     return new FFIConverter();
 })();
 
+export type ThreadReminder = {
+    remindAt?: number,
+    reminded: boolean
+}
+
+/**
+ * Generated factory for {@link ThreadReminder} record objects.
+ */
+export const ThreadReminder = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<ThreadReminder, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<ThreadReminder>,
+    });
+})();
+
+const FfiConverterTypeThreadReminder = (() => {
+    type TypeName = ThreadReminder;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                remindAt: FfiConverterOptionalFloat64.readFromCursor(c), 
+                reminded: FfiConverterBool.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterOptionalFloat64.writeIntoCursor(value.remindAt, c);
+            FfiConverterBool.writeIntoCursor(value.reminded, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterOptionalFloat64.allocationSize(value.remindAt) +
+             FfiConverterBool.allocationSize(value.reminded);
+            
+        }
+    };
+    return new FFIConverter();
+})();
+
 
 // Error type: CoreError
 export enum CoreError_Tags {
@@ -3075,6 +3118,7 @@ export interface MailCoreLike {
     syncNow(accountId: string | undefined): void;
     takeNewMail(accountId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<NewMessage>>;
     threadEmails(threadId: string, contextMailboxId: string | undefined, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<EmailSummary>>;
+    threadReminder(mailboxId: string, threadId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<ThreadReminder>;
     unlockAccount(accountId: string, secret: string): void;
     unlockSmtp(accountId: string, secret: string): void;
     unreadInboxEmailIds(emailIds: Array<string>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<string>>;
@@ -4507,6 +4551,47 @@ private constructor(pointer: UniffiHandle) {
     }
     }
     
+    async threadReminder(mailboxId: string, threadId: string, asyncOpts_?: { signal: AbortSignal }): Promise<ThreadReminder> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_thread_reminder(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(mailboxId, nativeModule().rustbuffer_alloc),FfiConverterString.lower(threadId, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterTypeThreadReminder.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
     unlockAccount(accountId: string, secret: string): void {uniffiCaller.rustCall(
             /*caller:*/ (callStatus) => { nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_unlock_account(
                 uniffiTypeMailCoreObjectFactory.clonePointer(this),
@@ -4916,6 +5001,9 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_emails() !== 45565) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_thread_emails");
     }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_reminder() !== 19256) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_thread_reminder");
+    }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_unlock_account() !== 18429) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_unlock_account");
     }
@@ -4968,6 +5056,7 @@ export default Object.freeze({
     FfiConverterTypeSyncStatus,
     FfiConverterTypeThreadFilter,
     FfiConverterTypeThreadPage,
+    FfiConverterTypeThreadReminder,
     FfiConverterTypeThreadScope,
     FfiConverterTypeThreadSummary,
     FfiConverterTypeUnsubscribe,

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use mail_model::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::emails::{mailboxes_of, thread_ids_of};
 use crate::threads::refresh_threads;
@@ -87,6 +87,19 @@ impl Store {
             let mailboxes = mailboxes_of(transaction, &thread_email_ids(transaction, &threads)?)?;
             Ok((email_ids, mailboxes))
         })
+    }
+
+    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<(Option<i64>, bool)> {
+        let connection = self.read();
+        Ok(connection
+            .query_row(
+                "SELECT remind_at, reminded FROM mailbox_thread WHERE mailbox_id = ?1 AND thread_id = ?2",
+                params![mailbox_id, thread_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .storage()?
+            .unwrap_or((None, false)))
     }
 
     pub fn pending_reminders(&self) -> Result<Vec<i64>> {

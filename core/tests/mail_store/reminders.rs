@@ -216,3 +216,29 @@ fn deleting_the_message_drops_its_reminder() {
         (vec![], vec![])
     );
 }
+
+#[test]
+fn the_reader_gets_the_reminder_of_its_thread() {
+    let (store, _directory, inbox) = setup();
+    let old = thread_with(&store, "Subject 2");
+    assert_eq!(
+        store.thread_reminder(inbox, old.thread_id).unwrap(),
+        (None, false)
+    );
+
+    store.set_reminder(old.latest.id, 7_000).unwrap();
+    assert_eq!(
+        store.thread_reminder(inbox, old.thread_id).unwrap(),
+        (Some(7_000), false)
+    );
+
+    store.surface_due_reminders(8_000).unwrap();
+    store
+        .set_keywords(&[old.latest.id], &[], &[Keyword::Seen])
+        .unwrap();
+    assert_eq!(
+        store.thread_reminder(inbox, old.thread_id).unwrap(),
+        (None, true)
+    );
+    assert_eq!(store.thread_reminder(inbox, 999).unwrap(), (None, false));
+}

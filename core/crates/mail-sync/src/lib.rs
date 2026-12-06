@@ -790,6 +790,10 @@ impl Engine {
         Ok(email_ids)
     }
 
+    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<(Option<i64>, bool)> {
+        self.store.thread_reminder(mailbox_id, thread_id)
+    }
+
     pub fn pending_reminders(&self) -> Result<Vec<i64>> {
         self.store.pending_reminders()
     }

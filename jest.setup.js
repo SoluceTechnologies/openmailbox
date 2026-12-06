@@ -43,6 +43,7 @@ jest.mock('@/core/mailCore', () => {
     clearThreadReminders: jest.fn(async () => []),
     surfaceDueReminders: jest.fn(async () => []),
     pendingReminders: jest.fn(async () => []),
+    threadReminder: jest.fn(async () => ({ remindAt: undefined, reminded: false })),
     setSenderCategory: jest.fn(async () => undefined),
     setThreadKeywords: jest.fn(async () => undefined),
     subscribe: jest.fn(),

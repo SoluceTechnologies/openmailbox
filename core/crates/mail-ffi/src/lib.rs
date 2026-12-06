@@ -217,6 +217,12 @@ pub struct ThreadSummary {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct ThreadReminder {
+    pub remind_at: Option<f64>,
+    pub reminded: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct NewMessage {
     pub mailbox_id: String,
     pub email: EmailSummary,
@@ -1148,6 +1154,21 @@ impl MailCore {
             .blocking(|engine| engine.surface_due_reminders())
             .await?;
         Ok(email_ids.iter().map(i64::to_string).collect())
+    }
+
+    pub async fn thread_reminder(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+    ) -> CoreResult<ThreadReminder> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        let (remind_at, reminded) = self
+            .blocking(move |engine| engine.thread_reminder(mailbox_id, thread_id))
+            .await?;
+        Ok(ThreadReminder {
+            remind_at: remind_at.map(|at| at as f64),
+            reminded,
+        })
     }
 
     pub async fn pending_reminders(&self) -> CoreResult<Vec<String>> {

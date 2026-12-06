@@ -33,6 +33,7 @@ const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
   flag: '#ff9500',
   unflag: '#ff9500',
   remind: '#5e5ce6',
+  removeReminder: '#5e5ce6',
   move: '#5856d6',
   archive: '#af52de',
   delete: '#ff3b30',
@@ -40,9 +41,9 @@ const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
 const FULL_SWIPE = 0.55;
 const SWIPE_ACTIVATION = 24;
 const CONTENT_BACK_SWIPE_ACTIVATION = 10;
-const BACK_SWIPE_EDGE = 20;
+export const BACK_SWIPE_EDGE = 20;
 const MENU_ORDER: ThreadActionId[] = [
-  'reply', 'replyAll', 'forward', 'remind', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
+  'reply', 'replyAll', 'forward', 'remind', 'removeReminder', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
   'move', 'categorize', 'archive', 'moveToInbox', 'junk', 'notJunk', 'delete',
 ];
 

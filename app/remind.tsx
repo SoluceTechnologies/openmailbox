@@ -3,12 +3,12 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BellOff, CalendarDays, Clock, Moon, Sunrise, X, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, Clock, Moon, Sunrise, X, type LucideIcon } from 'lucide-react-native';
 
 import { CustomTimePicker } from '@/features/reminders/CustomTimePicker';
 import { reminderPresets, type ReminderPresetId } from '@/features/reminders/presets';
 import { useReminderTarget } from '@/features/reminders/reminderTarget';
-import { clearReminder, setReminder } from '@/features/reminders/reminders';
+import { setReminder } from '@/features/reminders/reminders';
 import { FormSection, IconButton, ListRow, ScreenHeader, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { displayName } from '@/utils/addresses';
@@ -35,10 +35,6 @@ export default function RemindScreen() {
     setReminder(thread, at).catch(() => undefined);
     close();
   };
-  const remove = () => {
-    clearReminder(thread).catch(() => undefined);
-    close();
-  };
   const presets = reminderPresets(now);
   const sender = displayName(thread.latest.from[0]) || t('threads.unknownSender');
 
@@ -47,9 +43,7 @@ export default function RemindScreen() {
       <Typography variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.who}>
         {`${sender} · ${thread.latest.subject || t('reader.noSubject')}`}
       </Typography>
-      <FormSection
-        footer={thread.remindAt == null ? undefined : t('reminders.pending', { when: formatReminderTime(thread.remindAt) })}
-      >
+      <FormSection>
         {presets.map(({ id, at }) => {
           const Icon = PRESET_ICONS[id];
           return (
@@ -65,17 +59,6 @@ export default function RemindScreen() {
         })}
       </FormSection>
       <CustomTimePicker minimum={now} initial={presets[presets.length - 1].at} onPick={choose} />
-      {thread.remindAt != null || thread.reminded ? (
-        <FormSection>
-          <ListRow
-            title={t('reminders.remove')}
-            leading={<BellOff size={22} color={colors.danger} />}
-            destructive
-            chevron={false}
-            onPress={remove}
-          />
-        </FormSection>
-      ) : null}
     </ScrollView>
   );
 

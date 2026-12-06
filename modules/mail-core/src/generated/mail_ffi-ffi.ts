@@ -117,6 +117,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_sync_now(uniffiSelf: bigint, accountId: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_take_new_mail(uniffiSelf: bigint, accountId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_thread_emails(uniffiSelf: bigint, threadId: Uint8Array, contextMailboxId: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_thread_reminder(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_unlock_account(uniffiSelf: bigint, accountId: Uint8Array, secret: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_unlock_smtp(uniffiSelf: bigint, accountId: Uint8Array, secret: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_unread_inbox_email_ids(uniffiSelf: bigint, emailIds: Uint8Array): bigint;
@@ -168,6 +169,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_sync_now(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_take_new_mail(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_emails(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_reminder(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_unlock_account(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_unlock_smtp(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_unread_inbox_email_ids(): number;

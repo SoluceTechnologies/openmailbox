@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 
 import RemindScreen from '../../app/remind';
 import { useReminderTarget } from '@/features/reminders/reminderTarget';
-import { clearReminder, setReminder } from '@/features/reminders/reminders';
+import { setReminder } from '@/features/reminders/reminders';
 import i18n from '@/utils/i18n';
 
 import { makeThread, NOW } from '../helpers/fixtures';
@@ -39,18 +39,6 @@ describe('remind sheet', () => {
     tomorrowMorning.setDate(tomorrowMorning.getDate() + 1);
     tomorrowMorning.setHours(8, 0, 0, 0);
     expect(setReminder).toHaveBeenCalledWith(thread, tomorrowMorning);
-    expect(mockRouter.back).toHaveBeenCalled();
-    expect(screen.queryByText('Remove Reminder')).toBeNull();
-  });
-
-  it('removes an existing reminder', () => {
-    const thread = makeThread({ remindAt: NOW + 3_600_000 });
-    useReminderTarget.setState({ thread });
-    renderWithProviders(<RemindScreen />);
-
-    fireEvent.press(screen.getByRole('button', { name: 'Remove Reminder' }));
-
-    expect(clearReminder).toHaveBeenCalledWith(thread);
     expect(mockRouter.back).toHaveBeenCalled();
   });
 });
