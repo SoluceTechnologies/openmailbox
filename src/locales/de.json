@@ -181,7 +181,8 @@
     "attachmentsLoading": "Die Anhänge werden noch geladen."
   },
   "dates": {
-    "yesterday": "Gestern"
+    "yesterday": "Gestern",
+    "tomorrow": "Morgen"
   },
   "errors": {
     "accountExists": "Dieses Konto wurde bereits hinzugefügt.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Von dieser Liste abmelden?",
     "unsubscribed": "Von dieser Liste abgemeldet.",
     "viewSource": "Quelltext anzeigen"
+  },
+  "reminders": {
+    "action": "Erinnern…",
+    "title": "Erinnern",
+    "inAnHour": "In 1 Stunde",
+    "tonight": "Heute Abend",
+    "tomorrow": "Morgen",
+    "nextWeek": "Nächste Woche",
+    "custom": "Datum und Uhrzeit wählen…",
+    "set": "Erinnerung festlegen",
+    "remove": "Erinnerung entfernen",
+    "badge": "Erinnerung",
+    "pending": "Erinnerung für {{when}}",
+    "notification": "Erinnerung · {{sender}}"
   },
   "search": {
     "allMailboxes": "Alle Postfächer",

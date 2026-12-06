@@ -4,6 +4,7 @@ mod correspondents;
 mod emails;
 mod mailboxes;
 mod operations;
+mod reminders;
 mod threads;
 
 use std::path::Path;
@@ -35,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0016_body_calendar.sql"),
     include_str!("migrations/0017_body_bcc.sql"),
     include_str!("migrations/0018_future_notified_until.sql"),
+    include_str!("migrations/0019_reminders.sql"),
 ];
 
 pub struct Store {

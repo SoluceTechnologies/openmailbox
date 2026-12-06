@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Linking } from 'react-native';
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
 import ThreadScreen from '../../app/thread/[threadId]';
@@ -82,6 +83,22 @@ describe('reader', () => {
     expect(Destination.Archive.instanceOf(destination)).toBe(true);
     expect(hold).toBe(5000);
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('offers to remove the reminder of a reminded thread instead of setting another one', async () => {
+    core.threadReminder.mockResolvedValue({ remindAt: NOW + 3_600_000, reminded: false });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Remove Reminder' })));
+    expect(screen.queryByRole('button', { name: 'Remind Me…' })).toBeNull();
+    expect(core.clearThreadReminders).toHaveBeenCalledWith('thread-1');
+  });
+
+  it('leaves the left edge to the back swipe', async () => {
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    expect(screen.UNSAFE_getByType(ReanimatedSwipeable).props.hitSlop).toEqual({ left: -20 });
   });
 
   it('deletes from the toolbar and goes back', async () => {

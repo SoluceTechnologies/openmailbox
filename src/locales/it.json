@@ -181,7 +181,8 @@
     "attachmentsLoading": "Gli allegati sono ancora in download."
   },
   "dates": {
-    "yesterday": "Ieri"
+    "yesterday": "Ieri",
+    "tomorrow": "Domani"
   },
   "errors": {
     "accountExists": "Questo account è già stato aggiunto.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Annullare l'iscrizione a questa lista?",
     "unsubscribed": "Iscrizione a questa lista annullata.",
     "viewSource": "Mostra sorgente"
+  },
+  "reminders": {
+    "action": "Ricordamelo…",
+    "title": "Ricordamelo",
+    "inAnHour": "Tra 1 ora",
+    "tonight": "Stasera",
+    "tomorrow": "Domani",
+    "nextWeek": "La prossima settimana",
+    "custom": "Scegli data e ora…",
+    "set": "Imposta promemoria",
+    "remove": "Rimuovi promemoria",
+    "badge": "Promemoria",
+    "pending": "Promemoria: {{when}}",
+    "notification": "Promemoria · {{sender}}"
   },
   "search": {
     "allMailboxes": "Tutte le caselle",

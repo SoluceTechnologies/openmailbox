@@ -287,6 +287,8 @@ pub struct ThreadSummary {
     pub has_attachment: bool,
     pub last_received_at: i64,
     pub category: Category,
+    pub remind_at: Option<i64>,
+    pub reminded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

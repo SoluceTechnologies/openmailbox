@@ -181,7 +181,8 @@
     "attachmentsLoading": "Las pèças juntas son encara en telecargament."
   },
   "dates": {
-    "yesterday": "Ièr"
+    "yesterday": "Ièr",
+    "tomorrow": "Deman"
   },
   "errors": {
     "accountExists": "Aqueste compte es ja apondut.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Se desabonar d'aquesta lista ?",
     "unsubscribed": "Desabonat d'aquesta lista.",
     "viewSource": "Veire la font"
+  },
+  "reminders": {
+    "action": "Me rapelar…",
+    "title": "Me rapelar",
+    "inAnHour": "D’aquí 1 ora",
+    "tonight": "Aqueste ser",
+    "tomorrow": "Deman",
+    "nextWeek": "La setmana que ven",
+    "custom": "Causir la data e l’ora…",
+    "set": "Programar lo rapèl",
+    "remove": "Levar lo rapèl",
+    "badge": "Rapèl",
+    "pending": "Rapèl previst : {{when}}",
+    "notification": "Rapèl · {{sender}}"
   },
   "search": {
     "allMailboxes": "Totas las bóstias",

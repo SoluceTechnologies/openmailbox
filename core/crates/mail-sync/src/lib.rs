@@ -768,6 +768,36 @@ impl Engine {
         Ok(())
     }
 
+    pub fn set_reminder(&self, email_id: i64, remind_at: i64) -> Result<()> {
+        let changed = self.store.set_reminder(email_id, remind_at)?;
+        self.events.mailboxes_changed(changed);
+        Ok(())
+    }
+
+    pub fn clear_thread_reminders(&self, thread_id: i64) -> Result<Vec<i64>> {
+        let (email_ids, changed) = self.store.clear_thread_reminders(thread_id)?;
+        self.events.mailboxes_changed(changed);
+        Ok(email_ids)
+    }
+
+    pub fn surface_due_reminders(&self) -> Result<Vec<i64>> {
+        let (email_ids, changed) = self.store.surface_due_reminders(now_millis())?;
+        if email_ids.is_empty() {
+            return Ok(email_ids);
+        }
+        self.events.mailboxes_changed(changed);
+        self.set_keywords(&email_ids, &[], &[Keyword::Seen])?;
+        Ok(email_ids)
+    }
+
+    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<(Option<i64>, bool)> {
+        self.store.thread_reminder(mailbox_id, thread_id)
+    }
+
+    pub fn pending_reminders(&self) -> Result<Vec<i64>> {
+        self.store.pending_reminders()
+    }
+
     pub fn set_thread_keywords(
         &self,
         mailbox_id: i64,

@@ -181,7 +181,8 @@
     "attachmentsLoading": "Los adjuntos aún se están descargando."
   },
   "dates": {
-    "yesterday": "Ayer"
+    "yesterday": "Ayer",
+    "tomorrow": "Mañana"
   },
   "errors": {
     "accountExists": "Esta cuenta ya está añadida.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "¿Darse de baja de esta lista?",
     "unsubscribed": "Te has dado de baja de esta lista.",
     "viewSource": "Ver código fuente"
+  },
+  "reminders": {
+    "action": "Recordármelo…",
+    "title": "Recordármelo",
+    "inAnHour": "En 1 hora",
+    "tonight": "Esta noche",
+    "tomorrow": "Mañana",
+    "nextWeek": "La próxima semana",
+    "custom": "Elegir fecha y hora…",
+    "set": "Programar recordatorio",
+    "remove": "Quitar recordatorio",
+    "badge": "Recordatorio",
+    "pending": "Recordatorio: {{when}}",
+    "notification": "Recordatorio · {{sender}}"
   },
   "search": {
     "allMailboxes": "Todos los buzones",

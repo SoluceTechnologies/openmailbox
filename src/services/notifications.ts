@@ -60,7 +60,7 @@ export type NotificationAction = 'markRead' | 'flag' | 'archive' | 'delete' | 'r
 
 const SWIPE_ACTIONS_SHOWN_AS_BUTTONS: NotificationAction[] = ['markRead', 'flag', 'archive', 'delete'];
 
-const UNREAD_UNFLAGGED_MAIL = { unreadCount: 1, isFlagged: false };
+const UNREAD_UNFLAGGED_MAIL = { unreadCount: 1, isFlagged: false, reminded: false };
 
 export function notificationActions(swipeLeft: SwipeChoice, swipeRight: SwipeChoice, accountRoles: Set<MailboxRole>): NotificationAction[] {
   const canArchive = accountRoles.has(MailboxRole.Archive) || accountRoles.has(MailboxRole.All);

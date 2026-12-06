@@ -25,6 +25,21 @@ describe('ThreadRow', () => {
     expect(screen.getByText("Voici l'ordre du jour de jeudi.")).toBeOnTheScreen();
   });
 
+  it('shows a due reminder in place of the date and reads it out', () => {
+    renderWithProviders(<ThreadRow thread={makeThread({ reminded: true })} onOpen={jest.fn()} />);
+    expect(screen.getByText('Reminder')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Unread, Reminder, Claire Dubois/ })).toBeOnTheScreen();
+  });
+
+  it('shows when a pending reminder is due under the preview', () => {
+    const tomorrowMorning = new Date(NOW);
+    tomorrowMorning.setDate(tomorrowMorning.getDate() + 1);
+    tomorrowMorning.setHours(8, 0, 0, 0);
+    renderWithProviders(<ThreadRow thread={makeThread({ remindAt: tomorrowMorning.getTime() })} onOpen={jest.fn()} />);
+    expect(screen.getByText('Tomorrow 8:00 AM')).toBeOnTheScreen();
+    expect(screen.queryByText('Reminder')).toBeNull();
+  });
+
   it('names the recipients instead of the sender for sent mail and drafts', () => {
     const latest = makeEmail({ to: [{ name: 'Bob Martin', email: 'bob@example.org' }], cc: [{ email: 'carol@example.org' }] });
     renderWithProviders(<ThreadRow thread={makeThread({ latest })} onOpen={jest.fn()} showRecipients />);

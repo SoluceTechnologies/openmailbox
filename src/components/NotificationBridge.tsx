@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { useAccounts, useMailboxes } from '@/core/hooks';
+import { surfaceReminders } from '@/features/reminders/reminders';
 import {
   handleNotificationResponse,
   NOTIFICATION_ACTION_TASK,
@@ -87,6 +88,13 @@ export function NotificationBridge() {
   useEffect(() => {
     ensureNewMailChannel().catch(() => undefined);
   }, [i18n.language]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationReceivedListener(({ request }) => {
+      if (request.identifier.startsWith('reminder-')) surfaceReminders().catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     Notifications.registerTaskAsync(NOTIFICATION_ACTION_TASK).catch(() => undefined);

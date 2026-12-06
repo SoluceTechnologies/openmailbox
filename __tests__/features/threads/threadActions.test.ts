@@ -1,6 +1,6 @@
 import { MailboxRole } from '@openmailbox/mail-core';
 
-import { availableThreadActions, type ThreadActionContext } from '@/features/threads/threadActions';
+import { availableThreadActions, swipeAction, type ThreadActionContext } from '@/features/threads/threadActions';
 
 const EVERY_FOLDER = new Set([MailboxRole.Inbox, MailboxRole.Archive, MailboxRole.Junk, MailboxRole.Trash, MailboxRole.Sent]);
 
@@ -10,7 +10,19 @@ function actions(overrides: Partial<ThreadActionContext>) {
 
 describe('thread actions', () => {
   it('offers the full set in the inbox', () => {
-    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
+    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'remind', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
+  });
+
+  it('offers to remove a reminder instead of setting another one', () => {
+    expect(actions({ reminder: true })).toContain('removeReminder');
+    expect(actions({ reminder: true })).not.toContain('remind');
+  });
+
+  it('turns the remind swipe into removing the reminder of a reminded thread', () => {
+    const thread = { unreadCount: 0, isFlagged: false, reminded: false };
+    expect(swipeAction('remind', thread, true)).toBe('remind');
+    expect(swipeAction('remind', { ...thread, remindAt: 1_000 }, true)).toBe('removeReminder');
+    expect(swipeAction('remind', { ...thread, reminded: true }, true)).toBe('removeReminder');
   });
 
   it('prints from every folder', () => {

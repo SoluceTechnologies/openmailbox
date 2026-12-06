@@ -51,6 +51,18 @@ function Navigator() {
       <Stack.Screen name="attachment" options={({ route }) => modalHeader((route.params as { name?: string } | undefined)?.name ?? '')} />
       <Stack.Screen name="message" options={modalHeader('')} />
       <Stack.Screen
+        name="remind"
+        options={{
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.6, 1],
+          sheetGrabberVisible: true,
+          headerShown: NATIVE_CHROME,
+          ...translucentHeader(colors.groupedBackground),
+          title: t('reminders.title'),
+          contentStyle: { backgroundColor: colors.groupedBackground },
+        }}
+      />
+      <Stack.Screen
         name="filters"
         options={{
           presentation: 'formSheet',

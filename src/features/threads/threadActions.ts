@@ -1,5 +1,7 @@
 import {
+  AlarmClock,
   Archive,
+  BellOff,
   FileCode,
   Flag,
   FlagOff,
@@ -28,6 +30,8 @@ export type ThreadActionId =
   | 'replyAll'
   | 'forward'
   | 'print'
+  | 'remind'
+  | 'removeReminder'
   | 'delete'
   | 'flag'
   | 'unflag'
@@ -46,13 +50,14 @@ export interface ThreadActionContext {
   accountRoles: Set<MailboxRole>;
   flagged: boolean;
   unread: boolean;
+  reminder?: boolean;
 }
 
 const BACK_TO_INBOX: (MailboxRole | undefined)[] = [MailboxRole.Trash, MailboxRole.Archive, MailboxRole.All];
 const NEVER_JUNK: (MailboxRole | undefined)[] = [MailboxRole.Junk, MailboxRole.Trash, MailboxRole.Sent, MailboxRole.Drafts];
 
-export function availableThreadActions({ role, accountRoles, flagged, unread }: ThreadActionContext): ThreadActionId[] {
-  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
+export function availableThreadActions({ role, accountRoles, flagged, unread, reminder }: ThreadActionContext): ThreadActionId[] {
+  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', reminder ? 'removeReminder' : 'remind', 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
   if (BACK_TO_INBOX.includes(role)) actions.push('moveToInbox');
   else if (role !== MailboxRole.Junk && (accountRoles.has(MailboxRole.Archive) || accountRoles.has(MailboxRole.All))) {
     actions.push('archive');
@@ -85,14 +90,23 @@ export function threadActionContext(thread: ThreadSummary, index: MailboxIndex):
     accountRoles: index.rolesOfAccount.get(thread.accountId) ?? new Set(),
     flagged: thread.isFlagged,
     unread: thread.unreadCount > 0,
+    reminder: hasReminder(thread),
   };
 }
 
-export type SwipeChoice = 'none' | 'read' | 'flag' | 'move' | 'archive' | 'delete';
+export function hasReminder(thread: Pick<ThreadSummary, 'remindAt' | 'reminded'>): boolean {
+  return thread.remindAt != null || thread.reminded;
+}
 
-export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'move', 'archive', 'delete'];
+export type SwipeChoice = 'none' | 'read' | 'flag' | 'remind' | 'move' | 'archive' | 'delete';
 
-export function swipeAction(choice: SwipeChoice, thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged'>, canArchive: boolean): ThreadActionId | null {
+export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'remind', 'move', 'archive', 'delete'];
+
+export function swipeAction(
+  choice: SwipeChoice,
+  thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged' | 'remindAt' | 'reminded'>,
+  canArchive: boolean,
+): ThreadActionId | null {
   switch (choice) {
     case 'none':
       return null;
@@ -100,6 +114,8 @@ export function swipeAction(choice: SwipeChoice, thread: Pick<ThreadSummary, 'un
       return thread.unreadCount > 0 ? 'markRead' : 'markUnread';
     case 'flag':
       return thread.isFlagged ? 'unflag' : 'flag';
+    case 'remind':
+      return hasReminder(thread) ? 'removeReminder' : 'remind';
     case 'archive':
       return canArchive ? 'archive' : 'delete';
     default:
@@ -119,6 +135,8 @@ export const THREAD_ACTION_PRESENTATION: Record<
   replyAll: { label: 'compose.replyAll', Icon: ReplyAll, symbol: 'arrowshape.turn.up.left.2' },
   forward: { label: 'compose.forward', Icon: Forward, symbol: 'arrowshape.turn.up.right' },
   print: { label: 'threads.print', Icon: Printer, symbol: 'printer' },
+  remind: { label: 'reminders.action', Icon: AlarmClock, symbol: 'alarm' },
+  removeReminder: { label: 'reminders.remove', Icon: BellOff, symbol: 'bell.slash' },
   delete: { label: 'threads.delete', Icon: Trash2, symbol: 'trash', destructive: true },
   flag: { label: 'threads.flag', Icon: Flag, symbol: 'flag' },
   unflag: { label: 'threads.unflag', Icon: FlagOff, symbol: 'flag.slash' },

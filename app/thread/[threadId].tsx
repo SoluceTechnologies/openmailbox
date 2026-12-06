@@ -9,7 +9,7 @@ import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'l
 import { Category, Keyword, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { setThreadRead, type ThreadReference } from '@/core/actions';
-import { useMailboxes, useThreadEmails } from '@/core/hooks';
+import { useMailboxes, useThreadEmails, useThreadReminder } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
@@ -17,6 +17,7 @@ import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import { SubjectTitle } from '@/features/reader/components/SubjectTitle';
 import type { ComposeMode } from '@/features/composer/prefill';
+import { BACK_SWIPE_EDGE } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '@/features/threads/threadActions';
 import { useThreadActions } from '@/features/threads/useThreadActions';
@@ -30,7 +31,7 @@ const COMPOSE_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward'];
 const REPLY_MENU: ThreadActionId[] = [
   ...COMPOSE_ACTIONS, 'flag', 'unflag', 'markRead', 'markUnread', 'archive', 'moveToInbox', 'junk', 'notJunk',
 ];
-const MORE_MENU: ThreadActionId[] = ['print', 'viewSource'];
+const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'print', 'viewSource'];
 
 export default function ThreadScreen() {
   const { threadId, mailboxId } = useLocalSearchParams<{ threadId: string; mailboxId?: string }>();
@@ -42,6 +43,7 @@ export default function ThreadScreen() {
   const isPreview = useIsPreview();
   const mailboxes = useMailboxes();
   const emailsQuery = useThreadEmails(threadId, mailboxId);
+  const reminder = useThreadReminder(threadId, mailboxId);
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [replyMenuVisible, setReplyMenuVisible] = useState(false);
@@ -69,9 +71,11 @@ export default function ThreadScreen() {
             hasAttachment: emails.some((email) => email.hasAttachment),
             lastReceivedAt: latest.receivedAt,
             category: Category.Primary,
+            remindAt: reminder?.remindAt,
+            reminded: reminder?.reminded ?? false,
           }
         : null,
-    [latest, mailboxId, threadId, emails, flagged],
+    [latest, mailboxId, threadId, emails, flagged, reminder],
   );
   const unreadIds = emails.filter((email) => !email.isSeen).map((email) => email.id);
   const unreadKey = unreadIds.join(',');
@@ -177,6 +181,7 @@ export default function ThreadScreen() {
             containerStyle={styles.flex}
             childrenContainerStyle={styles.flex}
             enabled={!!thread && !isPreview}
+            hitSlop={{ left: -BACK_SWIPE_EDGE }}
             friction={1.5}
             dragOffsetFromLeftEdge={30}
             overshootFriction={8}

@@ -183,7 +183,8 @@
     "attachmentsLoading": "Вложения ещё загружаются."
   },
   "dates": {
-    "yesterday": "Вчера"
+    "yesterday": "Вчера",
+    "tomorrow": "Завтра"
   },
   "errors": {
     "accountExists": "Эта учётная запись уже добавлена.",
@@ -299,6 +300,20 @@
     "unsubscribeTitle": "Отписаться от этой рассылки?",
     "unsubscribed": "Вы отписались от этой рассылки.",
     "viewSource": "Показать исходный код"
+  },
+  "reminders": {
+    "action": "Напомнить…",
+    "title": "Напомнить",
+    "inAnHour": "Через 1 час",
+    "tonight": "Сегодня вечером",
+    "tomorrow": "Завтра",
+    "nextWeek": "На следующей неделе",
+    "custom": "Выбрать дату и время…",
+    "set": "Установить напоминание",
+    "remove": "Удалить напоминание",
+    "badge": "Напоминание",
+    "pending": "Напоминание: {{when}}",
+    "notification": "Напоминание · {{sender}}"
   },
   "search": {
     "allMailboxes": "Все ящики",

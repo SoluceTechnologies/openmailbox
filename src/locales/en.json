@@ -181,7 +181,8 @@
     "attachmentsLoading": "Attachments are still downloading."
   },
   "dates": {
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow"
   },
   "errors": {
     "accountExists": "This account is already added.",
@@ -287,6 +288,20 @@
     "unsubscribeTitle": "Unsubscribe from this list?",
     "unsubscribed": "Unsubscribed from this list.",
     "viewSource": "View Source"
+  },
+  "reminders": {
+    "action": "Remind Me…",
+    "title": "Remind Me",
+    "inAnHour": "In 1 Hour",
+    "tonight": "Tonight",
+    "tomorrow": "Tomorrow",
+    "nextWeek": "Next Week",
+    "custom": "Pick Date & Time…",
+    "set": "Set Reminder",
+    "remove": "Remove Reminder",
+    "badge": "Reminder",
+    "pending": "Reminder set for {{when}}",
+    "notification": "Reminder · {{sender}}"
   },
   "search": {
     "allMailboxes": "All Mailboxes",

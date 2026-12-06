@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 
-import { applyTimeFormat, formatFullDate, formatListDate, formatTime } from '@/utils/dates';
+import { applyTimeFormat, formatFullDate, formatListDate, formatTime, uses24HourClock } from '@/utils/dates';
 import i18n from '@/utils/i18n';
 
 const NOW = new Date(2026, 10, 6, 15, 30);
@@ -38,6 +38,15 @@ describe('dates', () => {
     afterEach(() => {
       dayjs.locale('en');
       applyTimeFormat('system');
+    });
+
+    it('tells the native time pickers which clock to use', () => {
+      expect(uses24HourClock()).toBe(false);
+      applyTimeFormat('24h');
+      expect(uses24HourClock()).toBe(true);
+      dayjs.locale('fr');
+      applyTimeFormat('12h');
+      expect(uses24HourClock()).toBe(false);
     });
 
     it('shows a 24-hour clock in English when asked', () => {
