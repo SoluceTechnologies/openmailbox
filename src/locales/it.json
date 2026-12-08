@@ -332,6 +332,8 @@
     "languageHint": "Date e testi seguono questa lingua.",
     "loadRemoteImages": "Carica immagini remote",
     "loadRemoteImagesHint": "Le immagini remote possono indicare ai mittenti quando apri i loro messaggi.",
+    "sameTextSize": "Stessa dimensione testo",
+    "sameTextSizeHint": "Mostra tutte le e-mail con la stessa dimensione del testo.",
     "notifications": "Notifiche",
     "notificationsDenied": "Le notifiche di Open Mailbox sono disattivate nelle impostazioni di sistema.",
     "notificationsOff": "Disattivate",

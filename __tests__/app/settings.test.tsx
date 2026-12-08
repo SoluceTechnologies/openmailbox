@@ -124,6 +124,16 @@ describe('settings', () => {
     expect(useSettingsStore.getState().loadRemoteImages).toBe(true);
   });
 
+  it('toggles same text size setting on and off', () => {
+    useSettingsStore.setState({ sameTextSize: false });
+    renderWithProviders(<ReadingSettingsScreen />);
+    const toggle = screen.getByRole('switch', { name: i18n.t('settings.sameTextSize') });
+    expect(toggle).not.toBeChecked();
+    fireEvent(toggle, 'valueChange', true);
+    expect(useSettingsStore.getState().sameTextSize).toBe(true);
+    expect(screen.getByText(i18n.t('settings.sameTextSizeHint'))).toBeOnTheScreen();
+  });
+
   it('sorts the inbox into categories until switched off', () => {
     useSettingsStore.setState({ categoriesEnabled: true });
     renderWithProviders(<ReadingSettingsScreen />);

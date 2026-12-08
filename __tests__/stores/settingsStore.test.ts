@@ -8,6 +8,14 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().loadRemoteImages).toBe(false);
   });
 
+  it('keeps same text size disabled by default and persists when enabled', () => {
+    expect(useSettingsStore.getState().sameTextSize).toBe(false);
+    useSettingsStore.getState().setSameTextSize(true);
+    expect(useSettingsStore.getState().sameTextSize).toBe(true);
+    const saved = JSON.parse(storage.getString('settings-store') ?? '{}');
+    expect(saved.state.sameTextSize).toBe(true);
+  });
+
   it('persists preferences to storage', () => {
     useSettingsStore.getState().setThemePreference('dark');
     useSettingsStore.getState().setLanguage('oc');

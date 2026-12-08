@@ -332,6 +332,8 @@
     "languageHint": "Datums en teksten volgen deze taal.",
     "loadRemoteImages": "Laad externe afbeeldingen",
     "loadRemoteImagesHint": "Externe afbeeldingen kunnen afzenders laten weten wanneer je hun berichten opent.",
+    "sameTextSize": "Zelfde tekstgrootte",
+    "sameTextSizeHint": "Toon alle e-mails in dezelfde tekstgrootte.",
     "notifications": "Meldingen",
     "notificationsDenied": "Meldingen voor Open Mailbox staan uit in de systeeminstellingen.",
     "notificationsOff": "Uit",

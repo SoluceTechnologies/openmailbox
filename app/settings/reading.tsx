@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Tags } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Tags, Type } from 'lucide-react-native';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
@@ -44,6 +44,8 @@ export default function ReadingSettingsScreen() {
   const { colors } = useTheme();
   const loadRemoteImages = useSettingsStore((state) => state.loadRemoteImages);
   const setLoadRemoteImages = useSettingsStore((state) => state.setLoadRemoteImages);
+  const sameTextSize = useSettingsStore((state) => state.sameTextSize);
+  const setSameTextSize = useSettingsStore((state) => state.setSameTextSize);
   const categoriesEnabled = useSettingsStore((state) => state.categoriesEnabled);
   const setCategoriesEnabled = useSettingsStore((state) => state.setCategoriesEnabled);
   const contactPictures = useSettingsStore((state) => state.contactPictures);
@@ -91,6 +93,14 @@ export default function ReadingSettingsScreen() {
           title={t('settings.contactPictures')}
           leading={<CircleUserRound size={22} color={colors.primary} />}
           trailing={<Toggle value={contactPictures} onValueChange={setContactPictures} accessibilityLabel={t('settings.contactPictures')} />}
+        />
+      </FormSection>
+
+      <FormSection footer={t('settings.sameTextSizeHint')}>
+        <ListRow
+          title={t('settings.sameTextSize')}
+          leading={<Type size={22} color={colors.primary} />}
+          trailing={<Toggle value={sameTextSize} onValueChange={setSameTextSize} accessibilityLabel={t('settings.sameTextSize')} />}
         />
       </FormSection>
     </SettingsPage>

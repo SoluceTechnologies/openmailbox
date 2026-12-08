@@ -332,6 +332,8 @@
     "languageHint": "Las datas e los tèxtes seguisson aquesta lenga.",
     "loadRemoteImages": "Cargar los imatges distants",
     "loadRemoteImagesHint": "Los imatges distants pòdon indicar als expeditors que avètz dobèrt lor messatge.",
+    "sameTextSize": "Mèma talha de tèxte",
+    "sameTextSizeHint": "Afichar tots los e-mails amb la mèma talha de tèxte.",
     "notifications": "Notificacions",
     "notificationsDenied": "Las notificacions d'Open Mailbox son desactivadas dins los paramètres del sistèma.",
     "notificationsOff": "Desactivadas",

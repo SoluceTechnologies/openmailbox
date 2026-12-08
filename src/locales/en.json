@@ -332,6 +332,8 @@
     "languageHint": "Dates and texts follow this language.",
     "loadRemoteImages": "Load Remote Images",
     "loadRemoteImagesHint": "Remote images can tell senders when you open their messages.",
+    "sameTextSize": "Same Text Size",
+    "sameTextSizeHint": "Display all email messages in the same text size.",
     "notifications": "Notifications",
     "notificationsDenied": "Notifications are turned off for Open Mailbox in the system settings.",
     "notificationsOff": "Off",

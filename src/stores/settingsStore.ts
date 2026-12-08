@@ -49,6 +49,7 @@ interface SettingsState {
   hapticsEnabled: boolean;
   reduceMotion: boolean;
   loadRemoteImages: boolean;
+  sameTextSize: boolean;
   contactPictures: boolean;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
@@ -75,6 +76,7 @@ interface SettingsState {
   setTimeFormat: (timeFormat: TimeFormat) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
+  setSameTextSize: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
@@ -109,6 +111,7 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       reduceMotion: false,
       loadRemoteImages: false,
+      sameTextSize: false,
       contactPictures: true,
       sentFromFooter: true,
       defaultAccountId: null,
@@ -135,6 +138,7 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeFormat: (timeFormat) => set({ timeFormat }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
+      setSameTextSize: (sameTextSize) => set({ sameTextSize }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
@@ -220,6 +224,7 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        sameTextSize,
         contactPictures,
         sentFromFooter,
         defaultAccountId,

@@ -332,6 +332,8 @@
     "languageHint": "日期和文字将使用此语言。",
     "loadRemoteImages": "加载远程图片",
     "loadRemoteImagesHint": "远程图片可能会让发件人知道你打开了邮件。",
+    "sameTextSize": "统一文字大小",
+    "sameTextSizeHint": "以相同的文字大小显示所有邮件。",
     "notifications": "通知",
     "notificationsDenied": "Open Mailbox 的通知已在系统设置中关闭。",
     "notificationsOff": "已关闭",

@@ -5,6 +5,7 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { useSettingsStore } from '@/stores/settingsStore';
 import { confirmOpenLink } from '../openLink';
 import { documentFor, PAGE } from '../readerPage';
 
@@ -121,17 +122,20 @@ interface HtmlBodyProps {
   html: string;
   allowRemoteContent: boolean;
   background?: string;
+  sameTextSize?: boolean;
 }
 
-function HtmlBodyImpl({ html, allowRemoteContent, background }: HtmlBodyProps) {
+function HtmlBodyImpl({ html, allowRemoteContent, background, sameTextSize: sameTextSizeProp }: HtmlBodyProps) {
   const { t } = useTranslation();
   const { dark } = useTheme();
+  const sameTextSizeFromStore = useSettingsStore((state) => state.sameTextSize);
+  const sameTextSize = sameTextSizeProp ?? sameTextSizeFromStore;
   const base = dark ? PAGE.dark : PAGE.light;
   const page = useMemo(() => (background ? { ...base, background } : base), [base, background]);
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [width, setWidth] = useState(0);
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
-  const source = useMemo(() => ({ html: documentFor(html, allowRemoteContent, page) }), [html, allowRemoteContent, page]);
+  const source = useMemo(() => ({ html: documentFor(html, allowRemoteContent, page, sameTextSize) }), [html, allowRemoteContent, page, sameTextSize]);
 
   const onMessage = (event: WebViewMessageEvent) => {
     const message = event.nativeEvent.data;
@@ -161,7 +165,7 @@ function HtmlBodyImpl({ html, allowRemoteContent, background }: HtmlBodyProps) {
       {width > 0 ? (
         <WebView
           ref={webViewRef}
-          key={`${width}-${dark}`}
+          key={`${width}-${dark}-${sameTextSize}`}
           source={source}
           originWhitelist={['*']}
           injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
