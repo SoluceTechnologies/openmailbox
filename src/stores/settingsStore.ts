@@ -8,6 +8,7 @@ import type { Partstat } from '@/features/invites/invite';
 import { DEFAULT_FILTER_CRITERIA, type FilterCriteria } from '@/features/threads/threadFilter';
 import type { SwipeChoice } from '@/features/threads/threadActions';
 import { linkedHtml } from '@/features/composer/prefill';
+import { DEFAULT_NOTIFICATION_SOUND, type NotificationSound } from '@/services/notificationSound';
 import type { TimeFormat } from '@/utils/dates';
 import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
 
@@ -58,6 +59,7 @@ interface SettingsState {
   identities: Record<string, Identity[]>;
   notificationsEnabled: boolean;
   pushEnabled: boolean;
+  notificationSound: NotificationSound;
   silencedAccountIds: string[];
   notificationCategories: Record<string, Category[]>;
   inboxFilter: InboxFilter;
@@ -87,6 +89,7 @@ interface SettingsState {
   forgetAccount: (accountId: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setPushEnabled: (enabled: boolean) => void;
+  setNotificationSound: (sound: NotificationSound) => void;
   setAccountNotified: (accountId: string, notified: boolean) => void;
   setNotificationCategories: (accountId: string, categories: Category[]) => void;
   setInboxFilter: (filter: InboxFilter) => void;
@@ -120,6 +123,7 @@ export const useSettingsStore = create<SettingsState>()(
       identities: {},
       notificationsEnabled: true,
       pushEnabled: true,
+      notificationSound: DEFAULT_NOTIFICATION_SOUND,
       silencedAccountIds: [],
       notificationCategories: {},
       inboxFilter: 'primary',
@@ -144,6 +148,7 @@ export const useSettingsStore = create<SettingsState>()(
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
       setPushEnabled: (pushEnabled) => set({ pushEnabled }),
+      setNotificationSound: (notificationSound) => set({ notificationSound }),
       setInboxFilter: (inboxFilter) => set({ inboxFilter }),
       setCategoriesEnabled: (categoriesEnabled) => set({ categoriesEnabled }),
       setFilterEnabled: (filterEnabled) => set({ filterEnabled }),
@@ -233,6 +238,7 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        notificationSound,
         silencedAccountIds,
         notificationCategories,
         inboxFilter,
@@ -261,6 +267,7 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        notificationSound,
         silencedAccountIds,
         notificationCategories,
         inboxFilter,

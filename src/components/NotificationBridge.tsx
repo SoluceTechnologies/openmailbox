@@ -42,6 +42,7 @@ export function NotificationBridge() {
   const hasAccount = useAccounts().length > 0;
   const notificationsEnabled = useSettingsStore((state) => state.notificationsEnabled);
   const pushEnabled = useSettingsStore((state) => state.pushEnabled);
+  const notificationSound = useSettingsStore((state) => state.notificationSound);
   const { i18n } = useTranslation();
   const appliedPushState = useRef<string | null>(null);
 
@@ -86,8 +87,8 @@ export function NotificationBridge() {
   }, [accountRoles, swipeLeft, swipeRight, i18n.language]);
 
   useEffect(() => {
-    ensureNewMailChannel().catch(() => undefined);
-  }, [i18n.language]);
+    ensureNewMailChannel(notificationSound).catch(() => undefined);
+  }, [i18n.language, notificationSound]);
 
   useEffect(() => {
     const subscription = Notifications.addNotificationReceivedListener(({ request }) => {

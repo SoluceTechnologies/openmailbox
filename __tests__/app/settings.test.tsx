@@ -1,6 +1,7 @@
 import { Alert, AppState, Linking, Platform } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as BackgroundTask from 'expo-background-task';
+import * as DocumentPicker from 'expo-document-picker';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
 import { Category, Security } from '@openmailbox/mail-core';
@@ -11,6 +12,7 @@ import SettingsScreen from '../../app/settings/index';
 import NotificationSettingsScreen from '../../app/settings/notifications';
 import AccountNotificationsScreen from '../../app/settings/notifications/[id]';
 import { MailPush } from '../../modules/mail-push';
+import { NotificationSound } from '../../modules/notification-sound';
 import ReadingSettingsScreen from '../../app/settings/reading';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -21,6 +23,7 @@ import { makeAccount } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-intent-launcher', () => ({
   ActivityAction: { IGNORE_BATTERY_OPTIMIZATION_SETTINGS: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS' },
   startActivityAsync: jest.fn(async () => ({ resultCode: 0 })),
@@ -174,7 +177,13 @@ describe('settings', () => {
 
   describe('notifications', () => {
     beforeEach(() =>
-      useSettingsStore.setState({ notificationsEnabled: true, silencedAccountIds: [], notificationCategories: {}, categoriesEnabled: true }),
+      useSettingsStore.setState({
+        notificationsEnabled: true,
+        notificationSound: { mode: 'default' },
+        silencedAccountIds: [],
+        notificationCategories: {},
+        categoriesEnabled: true,
+      }),
     );
 
     afterEach(() => jest.restoreAllMocks());
@@ -279,6 +288,71 @@ describe('settings', () => {
       await act(async () => fireEvent(screen.getByRole('switch', { name: i18n.t('settings.notifyNewMail') }), 'valueChange', true));
       expect(alert).toHaveBeenCalledWith(i18n.t('settings.notifications'), i18n.t('settings.notificationsDenied'), expect.any(Array));
       expect(useSettingsStore.getState().notificationsEnabled).toBe(false);
+    });
+
+    it('lets the user switch notification sound to silent and back to default', () => {
+      renderWithProviders(<NotificationSettingsScreen />);
+      const soundRow = screen.getByRole('button', { name: i18n.t('settings.notificationSound') });
+      expect(soundRow).toHaveTextContent(new RegExp(i18n.t('settings.notificationSoundDefault')));
+      fireEvent.press(soundRow);
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSoundSilent') }));
+      expect(useSettingsStore.getState().notificationSound).toEqual({ mode: 'silent' });
+      expect(screen.getByRole('button', { name: i18n.t('settings.notificationSound') })).toHaveTextContent(
+        new RegExp(i18n.t('settings.notificationSoundSilent')),
+      );
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSound') }));
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSoundDefault') }));
+      expect(useSettingsStore.getState().notificationSound).toEqual({ mode: 'default' });
+    });
+
+    it('lets Android users pick a system notification sound', async () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      (NotificationSound!.pickSystemSoundAsync as jest.Mock).mockResolvedValueOnce({
+        canceled: false,
+        mode: 'custom',
+        uri: 'content://media/internal/audio/media/10',
+        title: 'Chime',
+      });
+      renderWithProviders(<NotificationSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSound') }));
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSoundSystem') })));
+      expect(useSettingsStore.getState().notificationSound).toEqual({
+        mode: 'custom',
+        uri: 'content://media/internal/audio/media/10',
+        name: 'Chime',
+        channelId: expect.stringMatching(/^new-mail-custom-\d+$/),
+      });
+      expect(screen.getByRole('button', { name: i18n.t('settings.notificationSound') })).toHaveTextContent(/Chime/);
+    });
+
+    it('lets users import a custom audio file and shows an alert if invalid', async () => {
+      (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValueOnce({
+        canceled: false,
+        assets: [{ uri: 'file:///tmp/tone.wav', name: 'Soft Ping.wav', mimeType: 'audio/wav', size: 4_000 }],
+      });
+      (NotificationSound!.importSoundFileAsync as jest.Mock).mockResolvedValueOnce({
+        uri: 'custom-1.caf',
+        filename: 'custom-1.caf',
+      });
+      renderWithProviders(<NotificationSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSound') }));
+      expect(screen.queryByRole('button', { name: i18n.t('settings.notificationSoundSystem') })).toBeNull();
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSoundFile') })));
+      expect(useSettingsStore.getState().notificationSound).toEqual({
+        mode: 'custom',
+        uri: 'custom-1.caf',
+        name: 'Soft Ping',
+      });
+
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValueOnce({
+        canceled: false,
+        assets: [{ uri: 'file:///tmp/bad.mp3', name: 'bad.mp3', mimeType: 'audio/mpeg', size: 100 }],
+      });
+      (NotificationSound!.importSoundFileAsync as jest.Mock).mockRejectedValueOnce(new Error('Invalid audio'));
+      fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSound') }));
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: i18n.t('settings.notificationSoundFile') })));
+      expect(alert).toHaveBeenCalledWith(i18n.t('settings.notificationSound'), i18n.t('settings.notificationSoundInvalid'));
     });
   });
 });

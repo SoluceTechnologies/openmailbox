@@ -4,15 +4,17 @@ import * as BackgroundTask from 'expo-background-task';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BatteryWarning, Bell, TriangleAlert, Zap } from 'lucide-react-native';
+import { BatteryWarning, Bell, TriangleAlert, Volume2, Zap } from 'lucide-react-native';
 
 import { MailPush } from '../../../modules/mail-push';
 
 import { useAccounts } from '@/core/hooks';
 import { accountName } from '@/features/accounts/accountName';
 import { PRESENTATION, filterOf, notifiedCategories } from '@/features/categories/categories';
+import { NotificationSoundSheet } from '@/features/settings/components/NotificationSoundSheet';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { requestNotificationPermission } from '@/services/notifications';
+import { notificationSoundLabel } from '@/services/notificationSound';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { accountColor } from '@/theme';
 import { FormSection, ListRow, Toggle } from '@/ui/components';
@@ -30,9 +32,12 @@ export default function NotificationSettingsScreen() {
   const setNotificationsEnabled = useSettingsStore((state) => state.setNotificationsEnabled);
   const pushEnabled = useSettingsStore((state) => state.pushEnabled);
   const setPushEnabled = useSettingsStore((state) => state.setPushEnabled);
+  const notificationSound = useSettingsStore((state) => state.notificationSound);
+  const setNotificationSound = useSettingsStore((state) => state.setNotificationSound);
   const canPush = Platform.OS === 'android' && MailPush !== null;
   const [batteryOptimised, setBatteryOptimised] = useState(() => canPush && MailPush?.isIgnoringBatteryOptimizations() === false);
   const [refreshBlocked, setRefreshBlocked] = useState(false);
+  const [soundSheetOpen, setSoundSheetOpen] = useState(false);
   const batteryLimited = canPush && pushEnabled && batteryOptimised;
 
   useEffect(() => {
@@ -85,6 +90,14 @@ export default function NotificationSettingsScreen() {
             />
           }
         />
+        {notificationsEnabled ? (
+          <ListRow
+            title={t('settings.notificationSound')}
+            detail={notificationSoundLabel(notificationSound, t)}
+            leading={<Volume2 size={22} color={colors.primary} />}
+            onPress={() => setSoundSheetOpen(true)}
+          />
+        ) : null}
         {notificationsEnabled && refreshBlocked ? (
           <ListRow
             title={t('settings.backgroundRefreshOff')}
@@ -126,6 +139,13 @@ export default function NotificationSettingsScreen() {
           ))}
         </FormSection>
       ) : null}
+
+      <NotificationSoundSheet
+        visible={soundSheetOpen}
+        sound={notificationSound}
+        onChange={setNotificationSound}
+        onClose={() => setSoundSheetOpen(false)}
+      />
     </SettingsPage>
   );
 }

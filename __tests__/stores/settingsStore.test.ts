@@ -122,4 +122,13 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-2']);
     expect(useSettingsStore.getState().notificationCategories).toEqual({});
   });
+
+  it('defaults notification sound to system default and persists custom choices', () => {
+    expect(useSettingsStore.getState().notificationSound).toEqual({ mode: 'default' });
+    const custom = { mode: 'custom' as const, uri: 'custom-chime.caf', name: 'chime' };
+    useSettingsStore.getState().setNotificationSound(custom);
+    expect(useSettingsStore.getState().notificationSound).toEqual(custom);
+    const saved = JSON.parse(storage.getString('settings-store') ?? '{}');
+    expect(saved.state.notificationSound).toEqual(custom);
+  });
 });

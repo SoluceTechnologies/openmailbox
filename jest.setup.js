@@ -116,6 +116,19 @@ jest.mock('./modules/mail-push', () => ({
   },
 }));
 
+jest.mock('./modules/notification-sound', () => ({
+  NotificationSound: {
+    pickSystemSoundAsync: jest.fn(async () => ({ canceled: true })),
+    importSoundFileAsync: jest.fn(async (_uri, filename) => ({ uri: `custom-${filename}`, filename: `custom-${filename}` })),
+    ensureChannel: jest.fn(),
+    cleanupChannels: jest.fn(),
+    ensureSavedSoundAsync: jest.fn(async () => true),
+    cleanupSoundsAsync: jest.fn(async () => undefined),
+    playPreviewAsync: jest.fn(async () => undefined),
+    stopPreview: jest.fn(),
+  },
+}));
+
 jest.mock('expo-task-manager', () => ({
   defineTask: jest.fn(),
   isTaskRegisteredAsync: jest.fn(async () => false),
