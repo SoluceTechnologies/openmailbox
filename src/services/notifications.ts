@@ -7,6 +7,7 @@ import { mailCore } from '@/core/mailCore';
 import { UNIFIED_SCOPE } from '@/core/queryClient';
 import { notifiedCategories } from '@/features/categories/categories';
 import { indexMailboxes, swipeAction, type SwipeChoice } from '@/features/threads/threadActions';
+import { ensureCustomNotificationSound, type NotificationSound } from '@/services/notificationSound';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { displayName } from '@/utils/addresses';
 import i18n from '@/utils/i18n';
@@ -14,18 +15,44 @@ import i18n from '@/utils/i18n';
 const SUMMARY_THRESHOLD = 3;
 
 export const NEW_MAIL_CHANNEL = 'new-mail';
+export const SILENT_MAIL_CHANNEL = 'new-mail-silent';
 
 export type NotificationData = { accountId?: string; mailboxId?: string; threadId?: string; emailId?: string };
 
-const newMailTrigger = (): Notifications.NotificationTriggerInput =>
-  Platform.OS === 'android' ? { channelId: NEW_MAIL_CHANNEL } : null;
+export function newMailChannelId(sound?: NotificationSound): string {
+  if (sound?.mode === 'silent') return SILENT_MAIL_CHANNEL;
+  if (sound?.mode === 'custom' && sound.channelId) return sound.channelId;
+  return NEW_MAIL_CHANNEL;
+}
 
-export async function ensureNewMailChannel(): Promise<void> {
+const newMailTrigger = (sound?: NotificationSound): Notifications.NotificationTriggerInput =>
+  Platform.OS === 'android' ? { channelId: newMailChannelId(sound) } : null;
+
+export function notificationContentSound(sound?: NotificationSound): boolean | string {
+  if (sound?.mode === 'silent') return false;
+  if (sound?.mode === 'custom') return Platform.OS === 'ios' ? sound.uri : true;
+  return true;
+}
+
+export async function ensureNewMailChannel(sound: NotificationSound = useSettingsStore.getState().notificationSound): Promise<void> {
+  const channelName = i18n.t('notifications.channelNewMail');
+  if (Platform.OS === 'ios') {
+    await ensureCustomNotificationSound(sound, channelName);
+    return;
+  }
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(NEW_MAIL_CHANNEL, {
-    name: i18n.t('notifications.channelNewMail'),
+    name: channelName,
     importance: Notifications.AndroidImportance.HIGH,
   });
+  if (sound.mode === 'silent') {
+    await Notifications.setNotificationChannelAsync(SILENT_MAIL_CHANNEL, {
+      name: channelName,
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: null,
+    });
+  }
+  await ensureCustomNotificationSound(sound, channelName);
 }
 
 export function inboxUnreadCount(mailboxes: Mailbox[]): number {
@@ -81,11 +108,12 @@ export type NotificationChoices = {
   categoriesEnabled: boolean;
   swipeLeft: SwipeChoice;
   swipeRight: SwipeChoice;
+  notificationSound?: NotificationSound;
 };
 
 export async function notifyNewMessages(
   messages: NewMessage[],
-  { silencedAccountIds, notificationCategories, categoriesEnabled, swipeLeft, swipeRight }: NotificationChoices,
+  { silencedAccountIds, notificationCategories, categoriesEnabled, swipeLeft, swipeRight, notificationSound }: NotificationChoices,
 ) {
   const notifiable = messages.filter(
     ({ email, category }) =>
@@ -94,12 +122,17 @@ export async function notifyNewMessages(
       (!categoriesEnabled || notifiedCategories(notificationCategories, email.accountId).includes(category)),
   );
   if (notifiable.length === 0) return;
+  if (notificationSound && notificationSound.mode !== 'default') {
+    await ensureNewMailChannel(notificationSound);
+  }
+  const sound = notificationContentSound(notificationSound);
+  const trigger = newMailTrigger(notificationSound);
   if (notifiable.length > SUMMARY_THRESHOLD) {
     const senders = [...new Set(notifiable.map(({ email }) => displayName(email.from[0])))].join(', ');
     await Notifications.scheduleNotificationAsync({
       identifier: 'mail-summary',
-      content: { title: i18n.t('notifications.newMessages', { count: notifiable.length }), body: senders, sound: true, data: {} },
-      trigger: newMailTrigger(),
+      content: { title: i18n.t('notifications.newMessages', { count: notifiable.length }), body: senders, sound, data: {} },
+      trigger,
     });
     return;
   }
@@ -118,11 +151,11 @@ export async function notifyNewMessages(
       content: {
         title,
         ...textContent,
-        sound: true,
+        sound,
         categoryIdentifier: categoryIdFor(actions),
         data: { accountId: email.accountId, mailboxId, threadId: email.threadId, emailId: email.id },
       },
-      trigger: newMailTrigger(),
+      trigger,
     });
   }
 }

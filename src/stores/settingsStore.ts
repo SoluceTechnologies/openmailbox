@@ -8,10 +8,13 @@ import type { Partstat } from '@/features/invites/invite';
 import { DEFAULT_FILTER_CRITERIA, type FilterCriteria } from '@/features/threads/threadFilter';
 import type { SwipeChoice } from '@/features/threads/threadActions';
 import { linkedHtml } from '@/features/composer/prefill';
+import { DEFAULT_NOTIFICATION_SOUND, type NotificationSound } from '@/services/notificationSound';
 import type { TimeFormat } from '@/utils/dates';
 import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+
+export type BackgroundCheckInterval = 5 | 15 | 30 | 60;
 
 export type Signature = { html: string; text: string };
 
@@ -49,6 +52,7 @@ interface SettingsState {
   hapticsEnabled: boolean;
   reduceMotion: boolean;
   loadRemoteImages: boolean;
+  sameTextSize: boolean;
   contactPictures: boolean;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
@@ -57,6 +61,8 @@ interface SettingsState {
   identities: Record<string, Identity[]>;
   notificationsEnabled: boolean;
   pushEnabled: boolean;
+  backgroundCheckInterval: BackgroundCheckInterval;
+  notificationSound: NotificationSound;
   silencedAccountIds: string[];
   notificationCategories: Record<string, Category[]>;
   inboxFilter: InboxFilter;
@@ -75,6 +81,7 @@ interface SettingsState {
   setTimeFormat: (timeFormat: TimeFormat) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
+  setSameTextSize: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
@@ -85,6 +92,8 @@ interface SettingsState {
   forgetAccount: (accountId: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setPushEnabled: (enabled: boolean) => void;
+  setBackgroundCheckInterval: (interval: BackgroundCheckInterval) => void;
+  setNotificationSound: (sound: NotificationSound) => void;
   setAccountNotified: (accountId: string, notified: boolean) => void;
   setNotificationCategories: (accountId: string, categories: Category[]) => void;
   setInboxFilter: (filter: InboxFilter) => void;
@@ -109,6 +118,7 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       reduceMotion: false,
       loadRemoteImages: false,
+      sameTextSize: false,
       contactPictures: true,
       sentFromFooter: true,
       defaultAccountId: null,
@@ -117,6 +127,8 @@ export const useSettingsStore = create<SettingsState>()(
       identities: {},
       notificationsEnabled: true,
       pushEnabled: true,
+      backgroundCheckInterval: 15,
+      notificationSound: DEFAULT_NOTIFICATION_SOUND,
       silencedAccountIds: [],
       notificationCategories: {},
       inboxFilter: 'primary',
@@ -135,11 +147,14 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeFormat: (timeFormat) => set({ timeFormat }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
+      setSameTextSize: (sameTextSize) => set({ sameTextSize }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
       setPushEnabled: (pushEnabled) => set({ pushEnabled }),
+      setBackgroundCheckInterval: (backgroundCheckInterval) => set({ backgroundCheckInterval }),
+      setNotificationSound: (notificationSound) => set({ notificationSound }),
       setInboxFilter: (inboxFilter) => set({ inboxFilter }),
       setCategoriesEnabled: (categoriesEnabled) => set({ categoriesEnabled }),
       setFilterEnabled: (filterEnabled) => set({ filterEnabled }),
@@ -220,6 +235,7 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        sameTextSize,
         contactPictures,
         sentFromFooter,
         defaultAccountId,
@@ -228,6 +244,8 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        backgroundCheckInterval,
+        notificationSound,
         silencedAccountIds,
         notificationCategories,
         inboxFilter,
@@ -256,6 +274,8 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        backgroundCheckInterval,
+        notificationSound,
         silencedAccountIds,
         notificationCategories,
         inboxFilter,

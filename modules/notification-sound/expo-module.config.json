@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NotificationSoundModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.notificationsound.NotificationSoundModule"]
+  }
+}

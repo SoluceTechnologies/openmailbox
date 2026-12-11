@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Category, MailboxRole } from '@openmailbox/mail-core';
 
+import { NotificationSound } from '../../modules/notification-sound';
 import { dismissReadNotifications, ensureNewMailChannel, inboxUnreadCount, notificationRoute, notifyNewMessages, updateBadge } from '@/services/notifications';
 import i18n from '@/utils/i18n';
 
@@ -128,5 +129,61 @@ describe('notifications', () => {
     expect(inboxUnreadCount(mailboxes)).toBe(7);
     await updateBadge(7);
     expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(7);
+  });
+
+  it('uses a custom sound filename on iOS and silent sound when muted', async () => {
+    await notifyNewMessages([message('1')], {
+      ...everyone,
+      notificationSound: { mode: 'custom', uri: 'custom-123.caf', name: 'Bell' },
+    });
+    expect(NotificationSound?.ensureSavedSoundAsync).toHaveBeenCalledWith('custom-123.caf');
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ sound: 'custom-123.caf' }),
+        trigger: null,
+      }),
+    );
+
+    jest.clearAllMocks();
+    await notifyNewMessages([message('1')], { ...everyone, notificationSound: { mode: 'silent' } });
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ sound: false }),
+        trigger: null,
+      }),
+    );
+  });
+
+  it('uses the custom channel on Android and creates a silent channel when muted', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await notifyNewMessages([message('1')], {
+      ...everyone,
+      notificationSound: { mode: 'custom', uri: 'content://media/external/audio/1', name: 'Chime', channelId: 'new-mail-custom-1' },
+    });
+    expect(NotificationSound?.ensureChannel).toHaveBeenCalledWith(
+      'new-mail-custom-1',
+      i18n.t('notifications.channelNewMail'),
+      'content://media/external/audio/1',
+    );
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ sound: true }),
+        trigger: { channelId: 'new-mail-custom-1' },
+      }),
+    );
+
+    jest.clearAllMocks();
+    await notifyNewMessages([message('1')], { ...everyone, notificationSound: { mode: 'silent' } });
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith('new-mail-silent', {
+      name: i18n.t('notifications.channelNewMail'),
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: null,
+    });
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ sound: false }),
+        trigger: { channelId: 'new-mail-silent' },
+      }),
+    );
   });
 });

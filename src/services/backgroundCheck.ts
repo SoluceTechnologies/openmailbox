@@ -4,13 +4,13 @@ import * as TaskManager from 'expo-task-manager';
 
 import { boot } from '@/core/boot';
 import { mailCore } from '@/core/mailCore';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { useSettingsStore, type BackgroundCheckInterval } from '@/stores/settingsStore';
 
 import { dismissReadNotifications, inboxUnreadCount, notifyNewMessages, updateBadge } from './notifications';
 
 export const BACKGROUND_CHECK_TASK = 'openmailbox-new-mail';
 const CHECK_BUDGET_MS = 20_000;
-const MINIMUM_INTERVAL_MINUTES = 15;
+export const BACKGROUND_CHECK_INTERVALS: BackgroundCheckInterval[] = [5, 15, 30, 60];
 
 export async function runBackgroundCheck(): Promise<'newData' | 'noData' | 'failed'> {
   try {
@@ -30,6 +30,7 @@ TaskManager.defineTask(BACKGROUND_CHECK_TASK, async () =>
   (await runBackgroundCheck()) === 'failed' ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success,
 );
 
-export function registerBackgroundCheck(): Promise<void> {
-  return BackgroundTask.registerTaskAsync(BACKGROUND_CHECK_TASK, { minimumInterval: MINIMUM_INTERVAL_MINUTES });
+export function registerBackgroundCheck(intervalMinutes?: number): Promise<void> {
+  const interval = intervalMinutes ?? useSettingsStore.getState().backgroundCheckInterval;
+  return BackgroundTask.registerTaskAsync(BACKGROUND_CHECK_TASK, { minimumInterval: interval });
 }

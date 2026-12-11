@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 
 import { MailPush } from '../../modules/mail-push';
+import { NotificationSound } from '../../modules/notification-sound';
 import { NotificationBridge } from '@/components/NotificationBridge';
 import { queryClient, queryKeys } from '@/core/queryClient';
 
@@ -45,6 +46,12 @@ describe('NotificationBridge', () => {
     expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail', { minimumInterval: 15 });
   });
 
+  it('updates the background check schedule when the interval setting changes', async () => {
+    useSettingsStore.setState({ backgroundCheckInterval: 30 });
+    renderWithProviders(<NotificationBridge />);
+    await waitFor(() => expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail', { minimumInterval: 30 }));
+  });
+
   it('creates the new mail channel on Android in the app language', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     renderWithProviders(<NotificationBridge />);
@@ -56,6 +63,26 @@ describe('NotificationBridge', () => {
       expect(Notifications.setNotificationChannelAsync).toHaveBeenLastCalledWith('new-mail', expect.objectContaining({ name: 'Nouveaux e-mails' })),
     );
     await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('updates the notification channel when the custom sound changes on Android', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useSettingsStore.setState({ notificationSound: { mode: 'default' } });
+    renderWithProviders(<NotificationBridge />);
+    await waitFor(() => expect(NotificationSound?.cleanupChannels).toHaveBeenCalledWith(null));
+    act(() =>
+      useSettingsStore.setState({
+        notificationSound: { mode: 'custom', uri: 'content://media/audio/42', name: 'Ping', channelId: 'new-mail-custom-42' },
+      }),
+    );
+    await waitFor(() =>
+      expect(NotificationSound?.ensureChannel).toHaveBeenCalledWith(
+        'new-mail-custom-42',
+        i18n.t('notifications.channelNewMail'),
+        'content://media/audio/42',
+      ),
+    );
+    act(() => useSettingsStore.setState({ notificationSound: { mode: 'default' } }));
   });
 
   it('clears the summary and the notifications of read mail whenever the app comes to the front', async () => {

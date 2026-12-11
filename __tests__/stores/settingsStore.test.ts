@@ -8,6 +8,14 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().loadRemoteImages).toBe(false);
   });
 
+  it('keeps same text size disabled by default and persists when enabled', () => {
+    expect(useSettingsStore.getState().sameTextSize).toBe(false);
+    useSettingsStore.getState().setSameTextSize(true);
+    expect(useSettingsStore.getState().sameTextSize).toBe(true);
+    const saved = JSON.parse(storage.getString('settings-store') ?? '{}');
+    expect(saved.state.sameTextSize).toBe(true);
+  });
+
   it('persists preferences to storage', () => {
     useSettingsStore.getState().setThemePreference('dark');
     useSettingsStore.getState().setLanguage('oc');
@@ -113,5 +121,14 @@ describe('settings store', () => {
     await useSettingsStore.persist.rehydrate();
     expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-2']);
     expect(useSettingsStore.getState().notificationCategories).toEqual({});
+  });
+
+  it('defaults notification sound to system default and persists custom choices', () => {
+    expect(useSettingsStore.getState().notificationSound).toEqual({ mode: 'default' });
+    const custom = { mode: 'custom' as const, uri: 'custom-chime.caf', name: 'chime' };
+    useSettingsStore.getState().setNotificationSound(custom);
+    expect(useSettingsStore.getState().notificationSound).toEqual(custom);
+    const saved = JSON.parse(storage.getString('settings-store') ?? '{}');
+    expect(saved.state.notificationSound).toEqual(custom);
   });
 });

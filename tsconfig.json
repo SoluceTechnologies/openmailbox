@@ -17,6 +17,8 @@
     "core",
     "modules/mail-core/android",
     "modules/mail-core/ios",
-    "modules/mail-push/android"
+    "modules/mail-push/android",
+    "modules/notification-sound/android",
+    "modules/notification-sound/ios"
   ]
 }
