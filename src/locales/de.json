@@ -317,6 +317,13 @@
     "accessibility": "Barrierefreiheit",
     "accounts": "Accounts",
     "appearance": "Darstellung und Sprache",
+    "backgroundCheckInterval": "Abrufintervall",
+    "backgroundCheckIntervals": {
+      "5": "Alle 5 Minuten",
+      "15": "Alle 15 Minuten",
+      "30": "Alle 30 Minuten",
+      "60": "Jede Stunde"
+    },
     "backgroundRefreshOff": "Hintergrundaktualisierung ist aus",
     "batteryOptimisation": "Ausführung im Hintergrund erlauben",
     "contactPictures": "Kontaktbilder",

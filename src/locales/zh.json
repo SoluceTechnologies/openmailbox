@@ -317,6 +317,13 @@
     "accessibility": "辅助功能",
     "accounts": "账号",
     "appearance": "外观与语言",
+    "backgroundCheckInterval": "检查频率",
+    "backgroundCheckIntervals": {
+      "5": "每5分钟",
+      "15": "每15分钟",
+      "30": "每30分钟",
+      "60": "每小时"
+    },
     "backgroundRefreshOff": "后台应用刷新已关闭",
     "batteryOptimisation": "允许在后台运行",
     "contactPictures": "联系人头像",

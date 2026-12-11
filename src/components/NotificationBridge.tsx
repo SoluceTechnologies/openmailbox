@@ -42,6 +42,7 @@ export function NotificationBridge() {
   const hasAccount = useAccounts().length > 0;
   const notificationsEnabled = useSettingsStore((state) => state.notificationsEnabled);
   const pushEnabled = useSettingsStore((state) => state.pushEnabled);
+  const backgroundCheckInterval = useSettingsStore((state) => state.backgroundCheckInterval);
   const notificationSound = useSettingsStore((state) => state.notificationSound);
   const { i18n } = useTranslation();
   const appliedPushState = useRef<string | null>(null);
@@ -50,7 +51,7 @@ export function NotificationBridge() {
     const wanted = hasAccount && notificationsEnabled && pushEnabled;
     const applyPush = async () => {
       const enabled = wanted && (await Notifications.getPermissionsAsync()).granted;
-      const pushState = `${enabled}:${i18n.language}`;
+      const pushState = `${enabled}:${i18n.language}:${backgroundCheckInterval}`;
       if (appliedPushState.current === pushState) return;
       await syncPush(enabled);
       appliedPushState.current = pushState;
@@ -63,7 +64,7 @@ export function NotificationBridge() {
       if (state === 'active') applyPush().catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [hasAccount, notificationsEnabled, pushEnabled, i18n.language]);
+  }, [hasAccount, notificationsEnabled, pushEnabled, backgroundCheckInterval, i18n.language]);
 
   useEffect(() => {
     updateBadge(unread).catch(() => undefined);

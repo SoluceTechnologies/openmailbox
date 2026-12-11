@@ -14,6 +14,8 @@ import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type BackgroundCheckInterval = 5 | 15 | 30 | 60;
+
 export type Signature = { html: string; text: string };
 
 export type Identity = { id: string; name: string; email: string; signature: Signature };
@@ -59,6 +61,7 @@ interface SettingsState {
   identities: Record<string, Identity[]>;
   notificationsEnabled: boolean;
   pushEnabled: boolean;
+  backgroundCheckInterval: BackgroundCheckInterval;
   notificationSound: NotificationSound;
   silencedAccountIds: string[];
   notificationCategories: Record<string, Category[]>;
@@ -89,6 +92,7 @@ interface SettingsState {
   forgetAccount: (accountId: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setPushEnabled: (enabled: boolean) => void;
+  setBackgroundCheckInterval: (interval: BackgroundCheckInterval) => void;
   setNotificationSound: (sound: NotificationSound) => void;
   setAccountNotified: (accountId: string, notified: boolean) => void;
   setNotificationCategories: (accountId: string, categories: Category[]) => void;
@@ -123,6 +127,7 @@ export const useSettingsStore = create<SettingsState>()(
       identities: {},
       notificationsEnabled: true,
       pushEnabled: true,
+      backgroundCheckInterval: 15,
       notificationSound: DEFAULT_NOTIFICATION_SOUND,
       silencedAccountIds: [],
       notificationCategories: {},
@@ -148,6 +153,7 @@ export const useSettingsStore = create<SettingsState>()(
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
       setPushEnabled: (pushEnabled) => set({ pushEnabled }),
+      setBackgroundCheckInterval: (backgroundCheckInterval) => set({ backgroundCheckInterval }),
       setNotificationSound: (notificationSound) => set({ notificationSound }),
       setInboxFilter: (inboxFilter) => set({ inboxFilter }),
       setCategoriesEnabled: (categoriesEnabled) => set({ categoriesEnabled }),
@@ -238,6 +244,7 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        backgroundCheckInterval,
         notificationSound,
         silencedAccountIds,
         notificationCategories,
@@ -267,6 +274,7 @@ export const useSettingsStore = create<SettingsState>()(
         identities,
         notificationsEnabled,
         pushEnabled,
+        backgroundCheckInterval,
         notificationSound,
         silencedAccountIds,
         notificationCategories,

@@ -4,7 +4,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BatteryWarning, Bell, TriangleAlert, Volume2, Zap } from 'lucide-react-native';
+import { BatteryWarning, Bell, ChevronsUpDown, Clock, TriangleAlert, Volume2, Zap } from 'lucide-react-native';
 
 import { MailPush } from '../../../modules/mail-push';
 
@@ -13,11 +13,12 @@ import { accountName } from '@/features/accounts/accountName';
 import { PRESENTATION, filterOf, notifiedCategories } from '@/features/categories/categories';
 import { NotificationSoundSheet } from '@/features/settings/components/NotificationSoundSheet';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
+import { BACKGROUND_CHECK_INTERVALS } from '@/services/backgroundCheck';
 import { requestNotificationPermission } from '@/services/notifications';
 import { notificationSoundLabel } from '@/services/notificationSound';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { type BackgroundCheckInterval, useSettingsStore } from '@/stores/settingsStore';
 import { accountColor } from '@/theme';
-import { FormSection, ListRow, Toggle } from '@/ui/components';
+import { FormSection, ListRow, Select, Toggle } from '@/ui/components';
 
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation();
@@ -32,6 +33,8 @@ export default function NotificationSettingsScreen() {
   const setNotificationsEnabled = useSettingsStore((state) => state.setNotificationsEnabled);
   const pushEnabled = useSettingsStore((state) => state.pushEnabled);
   const setPushEnabled = useSettingsStore((state) => state.setPushEnabled);
+  const backgroundCheckInterval = useSettingsStore((state) => state.backgroundCheckInterval);
+  const setBackgroundCheckInterval = useSettingsStore((state) => state.setBackgroundCheckInterval);
   const notificationSound = useSettingsStore((state) => state.notificationSound);
   const setNotificationSound = useSettingsStore((state) => state.setNotificationSound);
   const canPush = Platform.OS === 'android' && MailPush !== null;
@@ -91,12 +94,31 @@ export default function NotificationSettingsScreen() {
           }
         />
         {notificationsEnabled ? (
-          <ListRow
-            title={t('settings.notificationSound')}
-            detail={notificationSoundLabel(notificationSound, t)}
-            leading={<Volume2 size={22} color={colors.primary} />}
-            onPress={() => setSoundSheetOpen(true)}
-          />
+          <>
+            <ListRow
+              title={t('settings.notificationSound')}
+              detail={notificationSoundLabel(notificationSound, t)}
+              leading={<Volume2 size={22} color={colors.primary} />}
+              onPress={() => setSoundSheetOpen(true)}
+            />
+            <Select<BackgroundCheckInterval>
+              value={backgroundCheckInterval}
+              options={BACKGROUND_CHECK_INTERVALS.map((interval) => ({
+                value: interval,
+                label: t(`settings.backgroundCheckIntervals.${interval}`),
+              }))}
+              onChange={setBackgroundCheckInterval}
+              accessibilityLabel={t('settings.backgroundCheckInterval')}
+              trigger={
+                <ListRow
+                  title={t('settings.backgroundCheckInterval')}
+                  detail={t(`settings.backgroundCheckIntervals.${backgroundCheckInterval}`)}
+                  leading={<Clock size={22} color={colors.primary} />}
+                  trailing={<ChevronsUpDown size={16} color={colors.textTertiary} />}
+                />
+              }
+            />
+          </>
         ) : null}
         {notificationsEnabled && refreshBlocked ? (
           <ListRow

@@ -46,6 +46,12 @@ describe('NotificationBridge', () => {
     expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail', { minimumInterval: 15 });
   });
 
+  it('updates the background check schedule when the interval setting changes', async () => {
+    useSettingsStore.setState({ backgroundCheckInterval: 30 });
+    renderWithProviders(<NotificationBridge />);
+    await waitFor(() => expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail', { minimumInterval: 30 }));
+  });
+
   it('creates the new mail channel on Android in the app language', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     renderWithProviders(<NotificationBridge />);

@@ -317,6 +317,13 @@
     "accessibility": "Accessibility",
     "accounts": "Accounts",
     "appearance": "Appearance and Language",
+    "backgroundCheckInterval": "Check Frequency",
+    "backgroundCheckIntervals": {
+      "5": "Every 5 minutes",
+      "15": "Every 15 minutes",
+      "30": "Every 30 minutes",
+      "60": "Every hour"
+    },
     "backgroundRefreshOff": "Background App Refresh Is Off",
     "batteryOptimisation": "Allow Running in the Background",
     "contactPictures": "Contact Pictures",

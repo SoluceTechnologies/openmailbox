@@ -317,6 +317,13 @@
     "accessibility": "Accesibilidad",
     "accounts": "Cuentas",
     "appearance": "Apariencia e idioma",
+    "backgroundCheckInterval": "Frecuencia de comprobación",
+    "backgroundCheckIntervals": {
+      "5": "Cada 5 minutos",
+      "15": "Cada 15 minutos",
+      "30": "Cada 30 minutos",
+      "60": "Cada hora"
+    },
     "backgroundRefreshOff": "La actualización en segundo plano está desactivada",
     "batteryOptimisation": "Permitir ejecución en segundo plano",
     "contactPictures": "Fotos de contactos",

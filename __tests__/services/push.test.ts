@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 
 import { MailPush } from '../../modules/mail-push';
 import { syncPush } from '@/services/push';
+import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
 
 import { core } from '../helpers/fixtures';
@@ -33,10 +34,11 @@ describe('instant delivery', () => {
     expect(BackgroundTask.unregisterTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail');
   });
 
-  it('stops the push service once it is not wanted', async () => {
+  it('stops the push service once it is not wanted and schedules check at configured interval', async () => {
+    useSettingsStore.setState({ backgroundCheckInterval: 5 });
     await syncPush(false);
     expect(push.stop).toHaveBeenCalled();
-    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalled();
+    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith('openmailbox-new-mail', { minimumInterval: 5 });
   });
 
   it('writes the service notification in the app language', async () => {

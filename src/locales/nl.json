@@ -317,6 +317,13 @@
     "accessibility": "Toegankelijkheid",
     "accounts": "Accounts",
     "appearance": "Weergave en taal",
+    "backgroundCheckInterval": "Controlefrequentie",
+    "backgroundCheckIntervals": {
+      "5": "Om de 5 minuten",
+      "15": "Om de 15 minuten",
+      "30": "Om de 30 minuten",
+      "60": "Elk uur"
+    },
     "backgroundRefreshOff": "Ververs op achtergrond staat uit",
     "batteryOptimisation": "Uitvoeren op de achtergrond toestaan",
     "contactPictures": "Contactfoto's",

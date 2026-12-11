@@ -250,10 +250,13 @@ describe('settings', () => {
       expect(openSettings).toHaveBeenCalled();
     });
 
-    it.each(['ios', 'android'] as const)('explains no check schedule on %s', (platform) => {
-      jest.replaceProperty(Platform, 'OS', platform);
+    it('lets the user change the background check frequency', async () => {
       renderWithProviders(<NotificationSettingsScreen />);
-      expect(screen.queryByText(/15 minutes|iOS decides/)).toBeNull();
+      const intervalRow = screen.getByRole('button', { name: i18n.t('settings.backgroundCheckInterval') });
+      expect(intervalRow).toHaveTextContent(new RegExp(i18n.t('settings.backgroundCheckIntervals.15')));
+      fireEvent.press(intervalRow);
+      fireEvent.press(await screen.findByRole('button', { name: i18n.t('settings.backgroundCheckIntervals.5') }));
+      expect(useSettingsStore.getState().backgroundCheckInterval).toBe(5);
     });
 
     it('shows no background refresh warning while iOS allows it', async () => {

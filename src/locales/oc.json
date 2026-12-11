@@ -317,6 +317,13 @@
     "accessibility": "Accessibilitat",
     "accounts": "Comptes",
     "appearance": "Aparéncia e lenga",
+    "backgroundCheckInterval": "Freqüéncia de verificacion",
+    "backgroundCheckIntervals": {
+      "5": "Totes los 5 minutas",
+      "15": "Totes los 15 minutas",
+      "30": "Totes los 30 minutas",
+      "60": "Totes las oras"
+    },
     "backgroundRefreshOff": "L'actualizacion en rèireplan es desactivada",
     "batteryOptimisation": "Autorizar l'execucion en rèireplan",
     "contactPictures": "Fòtos dels contactes",

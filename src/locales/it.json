@@ -317,6 +317,13 @@
     "accessibility": "Accessibilità",
     "accounts": "Account",
     "appearance": "Aspetto e lingua",
+    "backgroundCheckInterval": "Frequenza di controllo",
+    "backgroundCheckIntervals": {
+      "5": "Ogni 5 minuti",
+      "15": "Ogni 15 minuti",
+      "30": "Ogni 30 minuti",
+      "60": "Ogni ora"
+    },
     "backgroundRefreshOff": "L'aggiornamento in background è disattivato",
     "batteryOptimisation": "Consenti l'esecuzione in background",
     "contactPictures": "Foto dei contatti",
