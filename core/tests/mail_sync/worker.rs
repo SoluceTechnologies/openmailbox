@@ -445,3 +445,33 @@ fn the_retry_timer_still_schedules_sends_while_imap_operations_are_paused() {
 
     assert!(worker.next_retry_delay().unwrap() < Duration::from_secs(1));
 }
+
+#[test]
+fn a_saved_attachment_is_reused_only_when_whole_and_recent() {
+    let folder = std::env::temp_dir().join(format!("attachment-fresh-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("report.pdf");
+    assert!(!is_fresh(&file, 4), "a missing file is not reused");
+    std::fs::write(&file, b"data").unwrap();
+    assert!(is_fresh(&file, 4));
+    assert!(
+        !is_fresh(&file, 5),
+        "a file of another size is fetched again"
+    );
+    std::fs::write(&file, b"").unwrap();
+    assert!(!is_fresh(&file, 0), "an empty file is never trusted");
+    assert!(!is_fresh(&folder, 4), "a folder is not a saved file");
+    std::fs::write(&file, b"data").unwrap();
+    let stale = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(stale)
+        .unwrap();
+    assert!(
+        !is_fresh(&file, 4),
+        "a file older than a day is fetched again"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}

@@ -492,7 +492,49 @@ async fn sends_an_attachment_that_arrives_intact() {
         )
         .await
         .unwrap();
-    assert_eq!(std::fs::read(saved).unwrap(), content);
+    assert_eq!(std::fs::read(&saved).unwrap(), content);
+    // A same-size file is trusted: the cache checks size and age, not a checksum.
+    let tampered = vec![0xFF; content.len()];
+    std::fs::write(&saved, &tampered).unwrap();
+    let sibling = std::path::Path::new(&saved).with_extension("png");
+    std::fs::write(&sibling, b"converted").unwrap();
+    let again = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again, saved);
+    assert_eq!(std::fs::read(&again).unwrap(), tampered);
+    assert_eq!(std::fs::read(&sibling).unwrap(), b"converted");
+    std::fs::write(&again, b"").unwrap();
+    let healed = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(healed).unwrap(), content);
+    let stale = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(&again)
+        .unwrap()
+        .set_modified(stale)
+        .unwrap();
+    let refreshed = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(refreshed).unwrap(), content);
 }
 
 #[tokio::test(flavor = "multi_thread")]
