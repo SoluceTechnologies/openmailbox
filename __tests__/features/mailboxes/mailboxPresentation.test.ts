@@ -39,9 +39,40 @@ describe('mailbox presentation', () => {
       makeMailbox({ id: 'spam', role: undefined, depth: 1, parentId: 'inbox' }),
     ];
     const rows = (collapsedIds: string[]) => visibleFolders(folders, collapsedIds).map(({ mailbox, parent }) => `${mailbox.id}${parent ? '+' : ''}`);
-    expect(rows([])).toEqual(['inbox+', 'sent', 'junk', 'projects+', '2025+', 'q1', 'spam+']);
-    expect(rows(['sent', 'spam'])).toEqual(['inbox+', 'sent', 'projects+', '2025+', 'q1', 'spam+']);
-    expect(rows(['projects'])).toEqual(['inbox+', 'sent', 'junk', 'projects+', 'spam+']);
+    expect(rows([])).toEqual(['inbox+', 'sent', 'spam+', 'junk', 'projects+', '2025+', 'q1']);
+    expect(rows(['sent', 'spam'])).toEqual(['inbox+', 'sent', 'spam+', 'projects+', '2025+', 'q1']);
+    expect(rows(['projects'])).toEqual(['inbox+', 'sent', 'spam+', 'junk', 'projects+']);
     expect(rows(['inbox'])).toEqual(['inbox+', 'projects+', '2025+', 'q1']);
+  });
+
+  it("keeps a parent's subfolders together directly below it, even when the store sorts by role", () => {
+    // The store sorts special folders by role and lists plain folders last,
+    // so the archive's yearly subfolders arrive after the junk and trash folders.
+    const folders = [
+      makeMailbox({ id: 'inbox' }),
+      makeMailbox({ id: 'drafts', role: MailboxRole.Drafts }),
+      makeMailbox({ id: 'sent', role: MailboxRole.Sent }),
+      makeMailbox({ id: 'archive', role: MailboxRole.Archive }),
+      makeMailbox({ id: 'junk', role: MailboxRole.Junk }),
+      makeMailbox({ id: 'trash', role: MailboxRole.Trash }),
+      makeMailbox({ id: '2024', role: undefined, depth: 1, parentId: 'archive' }),
+      makeMailbox({ id: '2025', role: undefined, depth: 1, parentId: 'archive' }),
+      makeMailbox({ id: '2026', role: undefined, depth: 1, parentId: 'archive' }),
+    ];
+    const rows = (collapsedIds: string[]) => visibleFolders(folders, collapsedIds).map(({ mailbox, parent }) => `${mailbox.id}${parent ? '+' : ''}`);
+    expect(rows([])).toEqual(['inbox', 'drafts', 'sent', 'archive+', '2024', '2025', '2026', 'junk', 'trash']);
+    expect(rows(['archive'])).toEqual(['inbox', 'drafts', 'sent', 'archive+', 'junk', 'trash']);
+  });
+
+  it('starts the walk at the root folders when a role-bearing subfolder sorts before its plain parent', () => {
+    // The role sort can list "Projects.Spam" (junk) before its plain parent "Projects".
+    const folders = [
+      makeMailbox({ id: 'inbox' }),
+      makeMailbox({ id: 'projects-spam', name: 'Spam', role: MailboxRole.Junk, depth: 1, parentId: 'projects' }),
+      makeMailbox({ id: 'trash', role: MailboxRole.Trash }),
+      makeMailbox({ id: 'projects', role: undefined, depth: 0 }),
+    ];
+    const rows = visibleFolders(folders, []).map(({ mailbox, parent }) => `${mailbox.id}${parent ? '+' : ''}`);
+    expect(rows).toEqual(['inbox', 'trash', 'projects+', 'projects-spam']);
   });
 });
