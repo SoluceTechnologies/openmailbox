@@ -656,11 +656,8 @@ fn groups_emails_by_the_mailboxes_that_hold_them() {
         store.email_mailboxes(&[email_id], inbox).unwrap(),
         vec![(inbox, vec![email_id])]
     );
-    let mut in_trash = store.email_mailboxes(&[email_id], trash).unwrap();
-    in_trash.sort();
-    assert_eq!(in_trash, {
-        let mut both = vec![(inbox, vec![email_id]), (trash, vec![email_id])];
-        both.sort();
-        both
-    });
+    assert_eq!(
+        store.email_mailboxes(&[email_id], trash).unwrap(),
+        vec![(trash, vec![email_id])]
+    );
 }

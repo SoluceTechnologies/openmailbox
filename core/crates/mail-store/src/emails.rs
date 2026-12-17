@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mail_model::{
-    Address, Category, Error, FetchedMessage, Flags, Keyword, NewMessage, RenderedBody, Result,
-    SearchHit, now_millis,
+    Address, Category, Error, FetchedMessage, Flags, Keyword, MailboxRole, NewMessage,
+    RenderedBody, Result, SearchHit, now_millis,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
@@ -200,13 +200,19 @@ impl Store {
         email_ids: &[i64],
         context_mailbox_id: i64,
     ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let context_role = self.mailbox(context_mailbox_id)?.role;
+        let sources = if matches!(context_role, Some(MailboxRole::Trash | MailboxRole::Junk)) {
+            "em.mailbox_id = ?"
+        } else {
+            "(em.mailbox_id = ? OR m.role IS NULL OR m.role NOT IN ('trash', 'junk'))"
+        };
         let connection = self.read();
         let mut statement = connection
             .prepare(&format!(
                 "SELECT em.mailbox_id, em.email_id FROM email_mailbox em
                  JOIN mailbox m ON m.id = em.mailbox_id
                  WHERE em.email_id IN ({})
-                   AND (em.mailbox_id = ? OR m.role IS NULL OR m.role NOT IN ('trash', 'junk'))
+                   AND {sources}
                  ORDER BY em.mailbox_id, em.email_id",
                 placeholders(email_ids.len())
             ))
