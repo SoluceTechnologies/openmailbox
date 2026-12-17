@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dimensions, StyleSheet } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { EmailSummary } from '@openmailbox/mail-core';
@@ -228,6 +229,50 @@ describe('MessageCard', () => {
     screen.unmount();
     setup();
     expect(screen.queryByRole('button', { name: 'Message Actions' })).toBeNull();
+  });
+
+  it('centres the swipe circles on the card within one screen height', () => {
+    setup();
+    startSwipe();
+    const frames = screen.UNSAFE_getAllByProps({ pointerEvents: 'box-none', 'aria-hidden': true });
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      expect(StyleSheet.flatten(frame.props.style)).toMatchObject({ maxHeight: Dimensions.get('window').height });
+    }
+  });
+
+  it('offers the swipe actions to screen readers on the card header', () => {
+    const { onAction } = setup();
+    const header = screen.getByHintText('Shows the full message');
+    expect(header.props.accessibilityActions).toEqual([
+      { name: 'markUnread', label: 'Unread' },
+      { name: 'reply', label: 'Reply' },
+      { name: 'flag', label: 'Flag' },
+      { name: 'delete', label: 'Delete' },
+    ]);
+    for (const actionName of ['markUnread', 'reply', 'flag', 'delete']) {
+      fireEvent(header, 'accessibilityAction', { nativeEvent: { actionName } });
+    }
+    expect(onAction.mock.calls).toEqual([
+      ['markUnread', READ_EMAIL],
+      ['reply', READ_EMAIL],
+      ['flag', READ_EMAIL],
+      ['delete', READ_EMAIL, expect.any(Function)],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('names the opposite read and flag actions for screen readers on an open unread flagged card', () => {
+    const email = makeEmail({ id: 'email-9', isSeen: false, isFlagged: true });
+    setup({ email, expanded: true });
+    const header = screen.getByHintText('Collapses the message');
+    expect(header.props.accessibilityActions.map(({ name }: { name: string }) => name)).toEqual([
+      'details',
+      'markRead',
+      'reply',
+      'unflag',
+      'delete',
+    ]);
   });
 
   it('keeps the circle width out of the per-frame swipe styles until a full swipe arms', () => {

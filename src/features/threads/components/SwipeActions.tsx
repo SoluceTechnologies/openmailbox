@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { Pressable } from 'react-native-gesture-handler';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, {
@@ -39,7 +39,6 @@ export const CONTENT_BACK_SWIPE_ACTIVATION = 10;
 export const BACK_SWIPE_EDGE = 20;
 const CIRCLE_SIZE = 52;
 const UNREVEALED_SCALE = 0.6;
-const CIRCLE_FRAME_HEIGHT = 160;
 const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
 
 export type Side = 'left' | 'right';
@@ -143,7 +142,7 @@ function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onAr
   );
   return (
     <>
-      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && styles.circleFrame]}>
+      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && { maxHeight: Dimensions.get('window').height }]}>
         {items.map((item, index) => (
           <SwipeAction
             key={index}
@@ -242,7 +241,6 @@ const styles = StyleSheet.create({
   action: { flex: 1, justifyContent: 'center' },
   content: { width: ACTION_WIDTH, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   circleContent: { width: ACTION_WIDTH, alignItems: 'center', gap: 6 },
-  circleFrame: { maxHeight: CIRCLE_FRAME_HEIGHT },
   circle: {
     alignSelf: 'stretch',
     height: CIRCLE_SIZE,

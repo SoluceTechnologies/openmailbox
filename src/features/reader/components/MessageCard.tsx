@@ -56,6 +56,8 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const senderName = displayName(sender) || t('threads.unknownSender');
   const recipientsLine = t('reader.toRecipients', { recipients: [...email.to, ...email.cc].map(displayName).join(', ') });
   const showDetails = expanded && details;
+  const readAction = email.isSeen ? 'markUnread' : 'markRead';
+  const flagAction = email.isFlagged ? 'unflag' : 'flag';
 
   const removeCard = useCallback(() => {
     if (removing.current) return;
@@ -86,11 +88,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
       };
     };
     return {
-      left: [item(email.isSeen ? 'markUnread' : 'markRead')],
-      right: [item('reply'), item(email.isFlagged ? 'unflag' : 'flag'), item('delete')],
+      left: [item(readAction)],
+      right: [item('reply'), item(flagAction), item('delete')],
       fullRight: true,
     };
-  }, [t, email.isSeen, email.isFlagged, onMenuAction, removing]);
+  }, [t, readAction, flagAction, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -101,8 +103,14 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   );
 
   const toggle = () => onToggle(email.id);
+  const swipeAccessibilityActions = ([readAction, 'reply', flagAction, 'delete'] as const).map((action) => ({
+    name: action,
+    label: t(MESSAGE_ACTION_PRESENTATION[action].label),
+  }));
   const onHeaderAccessibilityAction = (event: AccessibilityActionEvent) => {
-    if (event.nativeEvent.actionName === DETAILS_ACTION) setDetails(true);
+    const { actionName } = event.nativeEvent;
+    if (actionName === DETAILS_ACTION) setDetails(true);
+    else onMenuAction(actionName as MessageActionId);
   };
 
   const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={44} />;
@@ -127,7 +135,9 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
             <Pressable
               accessibilityRole="button"
               accessibilityHint={expanded ? t('reader.collapseHint') : t('reader.expandHint')}
-              accessibilityActions={expanded ? [{ name: DETAILS_ACTION, label: recipientsLine }] : undefined}
+              accessibilityActions={
+                expanded ? [{ name: DETAILS_ACTION, label: recipientsLine }, ...swipeAccessibilityActions] : swipeAccessibilityActions
+              }
               onAccessibilityAction={onHeaderAccessibilityAction}
               onAccessibilityTap={toggle}
               onPress={toggle}
