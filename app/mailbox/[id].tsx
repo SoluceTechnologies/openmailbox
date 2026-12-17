@@ -159,7 +159,7 @@ export default function MailboxScreen() {
   const runThreadAction = useCallback(
     (action: ThreadActionId, thread: ThreadSummary) => {
       markKept([thread.threadId]);
-      run(action, thread);
+      return run(action, thread);
     },
     [markKept, run],
   );

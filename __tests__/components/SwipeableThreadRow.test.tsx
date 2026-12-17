@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
@@ -10,9 +11,33 @@ import { renderWithProviders } from '../helpers/render';
 
 jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() => null), loadAvatar: jest.fn(async () => null) }));
 
-function setup(overrides: { canArchive?: boolean; flagged?: boolean } = {}) {
+const reanimated = jest.requireMock<{
+  useSharedValue: (initial: unknown) => { value: unknown };
+  useAnimatedStyle: (updater: () => object) => object;
+  withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
+}>('react-native-reanimated');
+
+function holdTimingCallbacks() {
+  const pending: ((finished: boolean) => void)[] = [];
+  jest.spyOn(reanimated, 'withTiming').mockImplementation((target, _config, callback) => {
+    if (callback) pending.push(callback);
+    return target;
+  });
+  return () => {
+    while (pending.length > 0) act(() => pending.shift()?.(true));
+  };
+}
+
+function swipeFully(side: 'left' | 'right') {
+  const swipeable = screen.UNSAFE_getByType(ReanimatedSwipeable);
+  const actions = screen.UNSAFE_getAllByProps({ side }).find((node) => node.props.onArm);
+  act(() => actions?.props.onArm(side));
+  act(() => swipeable.props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
+}
+
+function setup(overrides: { canArchive?: boolean; flagged?: boolean; onAction?: jest.Mock } = {}) {
   const thread = makeThread({ isFlagged: overrides.flagged ?? false });
-  const onAction = jest.fn();
+  const onAction = overrides.onAction ?? jest.fn();
   const onMore = jest.fn();
   renderWithProviders(
     <SwipeableThreadRow
@@ -34,6 +59,7 @@ describe('SwipeableThreadRow', () => {
   afterAll(() => jest.useRealTimers());
 
   beforeEach(() => useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' }));
+  afterEach(() => jest.restoreAllMocks());
 
   it('marks an unread thread as read from the leading swipe', () => {
     const { thread, onAction } = setup();
@@ -106,6 +132,39 @@ describe('SwipeableThreadRow', () => {
       ['move', thread],
       ['flag', thread],
     ]);
+  });
+
+  it('runs a removing full swipe once the row has slid away and collapsed', () => {
+    useSettingsStore.setState({ swipeLeft: 'delete' });
+    const finishAnimations = holdTimingCallbacks();
+    const { thread, onAction } = setup();
+    swipeFully('right');
+    expect(onAction).not.toHaveBeenCalled();
+    finishAnimations();
+    expect(onAction.mock.calls).toEqual([['delete', thread]]);
+  });
+
+  it('runs a full swipe that keeps the row at once', () => {
+    useSettingsStore.setState({ swipeLeft: 'flag' });
+    holdTimingCallbacks();
+    const { thread, onAction } = setup();
+    swipeFully('right');
+    expect(onAction.mock.calls).toEqual([['flag', thread]]);
+  });
+
+  it('brings the row back when the deletion is cancelled', async () => {
+    useSettingsStore.setState({ swipeLeft: 'delete' });
+    const animatedStyles: (() => object)[] = [];
+    jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      animatedStyles.push(updater);
+      return {};
+    });
+    setup({ onAction: jest.fn(async () => false) });
+    swipeFully('right');
+    await act(async () => undefined);
+    const removalStyle = animatedStyles.map((updater) => updater()).findLast((style) => 'height' in style);
+    expect(removalStyle).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
   });
 
   it('shows Flag once when it is the chosen trailing action', () => {

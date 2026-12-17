@@ -1,0 +1,162 @@
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from 'react-native-gesture-handler';
+import Animated, {
+  measure,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import type { LucideIcon } from 'lucide-react-native';
+
+import { Typography } from '@/ui/components';
+
+import type { ThreadActionId } from '../threadActions';
+
+export const ACTION_WIDTH = 80;
+export const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
+  markRead: '#109be6',
+  markUnread: '#109be6',
+  flag: '#ff9500',
+  unflag: '#ff9500',
+  remind: '#5e5ce6',
+  removeReminder: '#5e5ce6',
+  move: '#5856d6',
+  archive: '#af52de',
+  delete: '#ff3b30',
+};
+const FULL_SWIPE = 0.55;
+export const SWIPE_ACTIVATION = 24;
+export const CONTENT_BACK_SWIPE_ACTIVATION = 10;
+export const BACK_SWIPE_EDGE = 20;
+const CIRCLE_SIZE = 52;
+const UNREVEALED_SCALE = 0.6;
+
+export type Side = 'left' | 'right';
+
+export interface SwipeActionItem {
+  label: string;
+  Icon: LucideIcon;
+  color: string;
+  onPress: () => void;
+}
+
+interface SwipeActionProps extends SwipeActionItem {
+  side: Side;
+  shape: 'block' | 'circle';
+  index: number;
+  count: number;
+  translation: SharedValue<number>;
+  armed: SharedValue<number>;
+}
+
+function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, translation, armed }: SwipeActionProps) {
+  const edge = index === count - 1;
+  const circle = shape === 'circle';
+  const position = useAnimatedStyle(() => {
+    const revealed = side === 'right' ? -translation.value : translation.value;
+    const slot = Math.max(revealed, count * ACTION_WIDTH) / count;
+    const inset = slot * (count - index + (edge ? armed.value * (count - 1) : 0));
+    return { transform: [{ translateX: side === 'right' ? -inset : inset }] };
+  });
+  const reveal = useAnimatedStyle(() => {
+    const revealed = side === 'right' ? -translation.value : translation.value;
+    const share = Math.min(Math.max(revealed / ACTION_WIDTH - (count - 1 - index), 0), 1);
+    const growth = {
+      opacity: edge ? share : share * (1 - armed.value),
+      transform: [{ scale: UNREVEALED_SCALE + (1 - UNREVEALED_SCALE) * share }],
+    };
+    return circle && edge ? { ...growth, width: ACTION_WIDTH + armed.value * Math.max(revealed - ACTION_WIDTH, 0) } : growth;
+  });
+  return (
+    <Animated.View style={[styles.layer, side === 'right' ? styles.trailing : styles.leading, position]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={[styles.action, !circle && { backgroundColor: color }, { alignItems: side === 'right' ? 'flex-start' : 'flex-end' }]}
+      >
+        <Animated.View style={[circle ? styles.circleContent : styles.content, reveal]}>
+          {circle ? (
+            <View style={[styles.circle, { backgroundColor: color }]}>
+              <Icon size={24} color="#ffffff" />
+            </View>
+          ) : (
+            <Icon size={22} color="#ffffff" />
+          )}
+          <Typography variant="caption" color={circle ? 'secondary' : 'light'} numberOfLines={1}>
+            {label}
+          </Typography>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+interface SwipeActionsProps {
+  side: Side;
+  items: SwipeActionItem[];
+  translation: SharedValue<number>;
+  shape: 'block' | 'circle';
+  hidden: boolean;
+  fullSwipe: boolean;
+  onArm: (side: Side | null) => void;
+}
+
+export function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionsProps) {
+  const frame = useAnimatedRef<Animated.View>();
+  const armed = useSharedValue(0);
+  const width = items.length * ACTION_WIDTH;
+  useAnimatedReaction(
+    () => {
+      const revealed = side === 'right' ? -translation.value : translation.value;
+      if (!fullSwipe || revealed <= width) return false;
+      const rowWidth = measure(frame)?.width;
+      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + ACTION_WIDTH / 2);
+    },
+    (now, before) => {
+      if (before === null || now === before) return;
+      armed.value = withTiming(now ? 1 : 0, { duration: 150 });
+      scheduleOnRN(onArm, now ? side : null);
+    },
+  );
+  return (
+    <>
+      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {items.map((item, index) => (
+          <SwipeAction
+            key={index}
+            {...item}
+            side={side}
+            shape={shape}
+            index={index}
+            count={items.length}
+            translation={translation}
+            armed={armed}
+          />
+        ))}
+      </Animated.View>
+      <View style={{ width }} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  layer: { position: 'absolute', top: 0, bottom: 0, width: '100%' },
+  trailing: { left: '100%' },
+  leading: { right: '100%' },
+  action: { flex: 1, justifyContent: 'center' },
+  content: { width: ACTION_WIDTH, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  circleContent: { width: ACTION_WIDTH, alignItems: 'center', gap: 6 },
+  circle: {
+    alignSelf: 'stretch',
+    height: CIRCLE_SIZE,
+    marginHorizontal: (ACTION_WIDTH - CIRCLE_SIZE) / 2,
+    borderRadius: CIRCLE_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
