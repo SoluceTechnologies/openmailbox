@@ -12,6 +12,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { useTheme } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
 
 import { Typography } from '@/ui/components';
@@ -20,7 +21,6 @@ import { haptic } from '@/utils/haptics';
 
 import type { ThreadActionId } from '../threadActions';
 
-export const ACTION_WIDTH = 80;
 export const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
   reply: '#0a84ff',
   markRead: '#109be6',
@@ -37,9 +37,15 @@ const FULL_SWIPE = 0.55;
 export const SWIPE_ACTIVATION = 24;
 export const CONTENT_BACK_SWIPE_ACTIVATION = 10;
 export const BACK_SWIPE_EDGE = 20;
-const CIRCLE_SIZE = 52;
+const OPEN_THRESHOLD = 40;
+const CIRCLE_SIZE = 50;
+const SWIPE_GAP = 10;
+const SLOT = CIRCLE_SIZE + SWIPE_GAP;
 const UNREVEALED_SCALE = 0.6;
+const SWIPED_CORNER_RADIUS = 20;
 const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
+
+const revealWidth = (count: number, contentInset: number) => count * SLOT + SWIPE_GAP - contentInset;
 
 export type Side = 'left' | 'right';
 
@@ -59,52 +65,46 @@ export interface SwipeItems {
 
 interface SwipeActionProps extends Omit<SwipeActionItem, 'onFullSwipe'> {
   side: Side;
-  shape: 'block' | 'circle';
   index: number;
   count: number;
+  width: number;
+  contentInset: number;
+  captionColor: string;
   translation: SharedValue<number>;
   armed: SharedValue<number>;
 }
 
-function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, translation, armed }: SwipeActionProps) {
+function SwipeAction({ label, Icon, color, onPress, side, index, count, width, contentInset, captionColor, translation, armed }: SwipeActionProps) {
   const edge = index === count - 1;
-  const circle = shape === 'circle';
+  const fromEdge = count - 1 - index;
   const position = useAnimatedStyle(() => {
     const revealed = side === 'right' ? -translation.value : translation.value;
-    const slot = Math.max(revealed, count * ACTION_WIDTH) / count;
-    const inset = slot * (count - index + (edge ? armed.value * (count - 1) : 0));
-    return { transform: [{ translateX: side === 'right' ? -inset : inset }] };
+    const resting = (SWIPE_GAP + CIRCLE_SIZE / 2 + fromEdge * SLOT) * (Math.max(revealed, width) / width);
+    const centre = edge ? resting + armed.value * ((revealed + contentInset) / 2 - resting) : resting;
+    const offset = centre + CIRCLE_SIZE / 2;
+    return { transform: [{ translateX: side === 'right' ? -offset : offset }] };
   });
   const reveal = useAnimatedStyle(() => {
     const revealed = side === 'right' ? -translation.value : translation.value;
-    const share = Math.min(Math.max(revealed / ACTION_WIDTH - (count - 1 - index), 0), 1);
+    const share = Math.min(Math.max((revealed + contentInset - SWIPE_GAP - fromEdge * SLOT) / CIRCLE_SIZE, 0), 1);
     return {
       opacity: edge ? share : share * (1 - armed.value),
       transform: [{ scale: UNREVEALED_SCALE + (1 - UNREVEALED_SCALE) * share }],
     };
   });
   const stretch = useAnimatedStyle(() => {
-    if (!circle || !edge) return {};
+    if (!edge) return {};
     const revealed = side === 'right' ? -translation.value : translation.value;
-    return { width: ACTION_WIDTH + armed.value * Math.max(revealed - ACTION_WIDTH, 0) };
+    return { width: CIRCLE_SIZE + armed.value * Math.max(revealed + contentInset - 2 * SWIPE_GAP - CIRCLE_SIZE, 0) };
   });
   return (
     <Animated.View style={[styles.layer, side === 'right' ? styles.trailing : styles.leading, position]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={onPress}
-        style={[styles.action, !circle && { backgroundColor: color }, { alignItems: side === 'right' ? 'flex-start' : 'flex-end' }]}
-      >
-        <Animated.View style={[circle ? styles.circleContent : styles.content, reveal, stretch]}>
-          {circle ? (
-            <View style={[styles.circle, { backgroundColor: color }]}>
-              <Icon size={24} color="#ffffff" />
-            </View>
-          ) : (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.action}>
+        <Animated.View style={[styles.content, reveal]}>
+          <Animated.View style={[styles.circle, { backgroundColor: color }, stretch]}>
             <Icon size={22} color="#ffffff" />
-          )}
-          <Typography variant="caption" color={circle ? 'secondary' : 'light'} numberOfLines={1}>
+          </Animated.View>
+          <Typography variant="caption" align="center" numberOfLines={1} style={[styles.caption, { color: captionColor }]}>
             {label}
           </Typography>
         </Animated.View>
@@ -116,42 +116,17 @@ function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, t
 interface SwipeActionButtonsProps {
   side: Side;
   items: SwipeActionItem[];
-  translation: SharedValue<number>;
-  shape: 'block' | 'circle';
+  width: number;
+  contentInset: number;
   hidden: boolean;
-  fullSwipe: boolean;
-  onArm: (side: Side | null) => void;
+  translation: SharedValue<number>;
+  armed: SharedValue<number>;
 }
 
-function SwipeActions({ mounted, ...buttons }: SwipeActionButtonsProps & { mounted: boolean }) {
-  const { items, shape } = buttons;
+function SwipeActionButtons({ side, items, width, contentInset, hidden, translation, armed }: SwipeActionButtonsProps) {
+  const { colors } = useTheme();
   return (
-    <>
-      <View style={{ width: items.length * ACTION_WIDTH, backgroundColor: shape === 'block' ? items.at(-1)?.color : undefined }} />
-      {mounted ? <SwipeActionButtons {...buttons} /> : null}
-    </>
-  );
-}
-
-function SwipeActionButtons({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionButtonsProps) {
-  const frame = useAnimatedRef<Animated.View>();
-  const armed = useSharedValue(0);
-  const width = items.length * ACTION_WIDTH;
-  useAnimatedReaction(
-    () => {
-      const revealed = side === 'right' ? -translation.value : translation.value;
-      if (!fullSwipe || revealed <= width) return false;
-      const rowWidth = measure(frame)?.width;
-      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + ACTION_WIDTH / 2);
-    },
-    (now, before) => {
-      if (now === (before ?? false)) return;
-      armed.value = withTiming(now ? 1 : 0, { duration: 150 });
-      scheduleOnRN(onArm, now ? side : null);
-    },
-  );
-  return (
-    <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && { maxHeight: Dimensions.get('window').height }]}>
+    <View aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, { maxHeight: Dimensions.get('window').height }]}>
       {items.map((item, index) => (
         <SwipeAction
           key={index}
@@ -160,28 +135,94 @@ function SwipeActionButtons({ side, items, translation, shape, hidden, fullSwipe
           color={item.color}
           onPress={item.onPress}
           side={side}
-          shape={shape}
           index={index}
           count={items.length}
+          width={width}
+          contentInset={contentInset}
+          captionColor={colors.textSecondary}
           translation={translation}
           armed={armed}
         />
       ))}
-    </Animated.View>
+    </View>
   );
+}
+
+interface SwipeActionsProps {
+  side: Side;
+  items: SwipeActionItem[];
+  translation: SharedValue<number>;
+  contentInset: number;
+  hidden: boolean;
+  fullSwipe: boolean;
+  mounted: boolean;
+  onArm: (side: Side | null) => void;
+}
+
+function SwipeActions({ side, items, translation, contentInset, hidden, fullSwipe, mounted, onArm }: SwipeActionsProps) {
+  const frame = useAnimatedRef<Animated.View>();
+  const armed = useSharedValue(0);
+  const width = revealWidth(items.length, contentInset);
+  useAnimatedReaction(
+    () => {
+      const revealed = side === 'right' ? -translation.value : translation.value;
+      if (!fullSwipe || revealed <= width) return false;
+      const rowWidth = measure(frame)?.width;
+      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + SLOT / 2);
+    },
+    (now, before) => {
+      if (now === (before ?? false)) return;
+      armed.value = withTiming(now ? 1 : 0, { duration: 150 });
+      scheduleOnRN(onArm, now ? side : null);
+    },
+  );
+  return (
+    <>
+      <View style={{ width }} />
+      <Animated.View ref={frame} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      {mounted ? (
+        <SwipeActionButtons
+          side={side}
+          items={items}
+          width={width}
+          contentInset={contentInset}
+          hidden={hidden}
+          translation={translation}
+          armed={armed}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function SwipedCornerTracker({ translation, radius }: { translation: SharedValue<number>; radius: SharedValue<number> }) {
+  useAnimatedReaction(
+    () => Math.min(Math.abs(translation.value), SWIPED_CORNER_RADIUS),
+    (now, before) => {
+      if (now !== before) radius.value = now;
+    },
+  );
+  return null;
+}
+
+export function useSwipedCorners() {
+  const radius = useSharedValue(0);
+  const rounded = useAnimatedStyle(() => ({ borderRadius: radius.value }));
+  return { radius, style: [styles.swipedContent, rounded] };
 }
 
 interface SwipeableItemProps {
   itemKey: string;
   swipeableRef: RefObject<SwipeableMethods | null>;
   items: SwipeItems;
-  shape: 'block' | 'circle';
   hidden: boolean;
   enabled?: boolean;
+  contentInset?: number;
+  swipedCorners?: ReturnType<typeof useSwipedCorners>;
   children: ReactNode;
 }
 
-export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, enabled, children }: SwipeableItemProps) {
+export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, contentInset = 0, swipedCorners, children }: SwipeableItemProps) {
   const [open, setOpen] = useState<{ key: string; items: SwipeItems } | null>(null);
   const openItems = open?.key === itemKey ? open.items : null;
   const swiping = openItems !== null;
@@ -189,11 +230,9 @@ export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, ena
   const latest = useRef({ itemKey, items, shown });
   latest.current = { itemKey, items, shown };
   const armedSide = useRef<Side | null>(null);
+  const cornerRadius = swipedCorners?.radius;
 
-  const onOpenStartDrag = useCallback(() => {
-    armedSide.current = null;
-    setOpen({ key: latest.current.itemKey, items: latest.current.items });
-  }, []);
+  const onOpenStartDrag = useCallback(() => setOpen({ key: latest.current.itemKey, items: latest.current.items }), []);
 
   const onClose = useCallback(() => setOpen(null), []);
 
@@ -211,25 +250,37 @@ export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, ena
 
   const renderLeftActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions side="left" items={shown.left} translation={translation} shape={shape} hidden={hidden} fullSwipe onArm={onArm} mounted={swiping} />
+      <SwipeActions
+        side="left"
+        items={shown.left}
+        translation={translation}
+        contentInset={contentInset}
+        hidden={hidden}
+        fullSwipe
+        mounted={swiping}
+        onArm={onArm}
+      />
     ),
-    [shown.left, shape, hidden, onArm, swiping],
+    [shown.left, contentInset, hidden, swiping, onArm],
   );
 
   const renderRightActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions
-        side="right"
-        items={shown.right}
-        translation={translation}
-        shape={shape}
-        hidden={hidden}
-        fullSwipe={shown.fullRight}
-        onArm={onArm}
-        mounted={swiping}
-      />
+      <>
+        {cornerRadius ? <SwipedCornerTracker translation={translation} radius={cornerRadius} /> : null}
+        <SwipeActions
+          side="right"
+          items={shown.right}
+          translation={translation}
+          contentInset={contentInset}
+          hidden={hidden}
+          fullSwipe={shown.fullRight}
+          mounted={swiping}
+          onArm={onArm}
+        />
+      </>
     ),
-    [shown.right, shown.fullRight, shape, hidden, onArm, swiping],
+    [cornerRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, onArm],
   );
 
   return (
@@ -239,32 +290,32 @@ export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, ena
       hitSlop={SWIPE_HIT_SLOP}
       dragOffsetFromLeftEdge={LIQUID_GLASS ? CONTENT_BACK_SWIPE_ACTIVATION : SWIPE_ACTIVATION}
       dragOffsetFromRightEdge={SWIPE_ACTIVATION}
-      leftThreshold={ACTION_WIDTH / 2}
-      rightThreshold={ACTION_WIDTH / 2}
+      leftThreshold={OPEN_THRESHOLD}
+      rightThreshold={OPEN_THRESHOLD}
       onSwipeableOpenStartDrag={onOpenStartDrag}
       onSwipeableClose={onClose}
       onSwipeableWillOpen={onWillOpen}
       renderLeftActions={shown.left.length > 0 ? renderLeftActions : undefined}
       renderRightActions={renderRightActions}
     >
-      {children}
+      {swipedCorners ? <Animated.View style={swipedCorners.style}>{children}</Animated.View> : children}
     </ReanimatedSwipeable>
   );
 }
 
 const styles = StyleSheet.create({
-  layer: { position: 'absolute', top: 0, bottom: 0, width: '100%' },
+  layer: { position: 'absolute', top: 0, bottom: 0, width: CIRCLE_SIZE },
   trailing: { left: '100%' },
   leading: { right: '100%' },
-  action: { flex: 1, justifyContent: 'center' },
-  content: { width: ACTION_WIDTH, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
-  circleContent: { width: ACTION_WIDTH, alignItems: 'center', gap: 6 },
+  action: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  content: { alignItems: 'center', gap: 6 },
   circle: {
-    alignSelf: 'stretch',
+    width: CIRCLE_SIZE,
     height: CIRCLE_SIZE,
-    marginHorizontal: (ACTION_WIDTH - CIRCLE_SIZE) / 2,
     borderRadius: CIRCLE_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  caption: { width: SLOT + SWIPE_GAP, fontSize: 12, lineHeight: 16 },
+  swipedContent: { overflow: 'hidden' },
 });

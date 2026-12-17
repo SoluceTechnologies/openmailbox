@@ -22,6 +22,7 @@ import { MessageBody } from './MessageBody';
 import { MessageMenu } from './MessageMenu';
 
 const DETAILS_ACTION = 'details';
+const CARD_INSET = 8;
 const TO_LINE_HIT_SLOP = { bottom: 10 };
 
 interface MessageCardProps {
@@ -117,7 +118,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
 
   return (
     <Animated.View style={[styles.removable, removalStyle]} onLayout={handleLayout}>
-      <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} shape="circle" hidden>
+      <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {showDetails ? (
             <View style={styles.header}>
@@ -189,7 +190,7 @@ export const MessageCard = memo(MessageCardImpl);
 
 const styles = StyleSheet.create({
   removable: { overflow: 'hidden' },
-  card: { marginHorizontal: 8, marginVertical: 4, paddingVertical: 14, gap: 14, borderRadius: NATIVE_CHROME ? 24 : 16 },
+  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 14, gap: 14, borderRadius: NATIVE_CHROME ? 24 : 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
   headerText: { flex: 1, gap: 3, minHeight: 44, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },

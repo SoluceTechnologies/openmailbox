@@ -15,7 +15,6 @@ jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() =>
 jest.mock('@/features/reader/components/MessageBody', () => ({ MessageBody: () => null }));
 
 const reanimated = jest.requireMock<{
-  useAnimatedReaction: (prepare: () => unknown, react: (now: unknown, before: unknown) => void) => void;
   useSharedValue: (initial: unknown) => { value: unknown };
   useAnimatedStyle: (updater: () => object) => object;
   withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
@@ -252,19 +251,7 @@ describe('MessageCard', () => {
 
   it('keeps room for the buttons while they are not mounted so a drag can reveal them', () => {
     setup();
-    expect(placeholderStyles().map((style) => style.width)).toEqual([80, 240]);
-  });
-
-  it('arms a full swipe that is already past the full swipe point when the buttons mount', () => {
-    const reactions: ((now: unknown, before: unknown) => void)[] = [];
-    jest.spyOn(reanimated, 'useAnimatedReaction').mockImplementation((_prepare, react) => {
-      reactions.push(react);
-    });
-    const { onAction } = setup({ onAction: jest.fn(async () => false) });
-    startSwipe();
-    act(() => reactions.at(-1)?.(true, null));
-    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
-    expect(onAction).toHaveBeenCalledWith('delete', READ_EMAIL, expect.any(Function));
+    expect(placeholderStyles().map((style) => style.width)).toEqual([62, 182]);
   });
 
   it('centres the swipe circles on the card within one screen height', () => {

@@ -13,7 +13,7 @@ import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 import { useRemoval } from '../useRemoval';
 
-import { SWIPE_COLORS, SwipeableItem, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
+import { SWIPE_COLORS, SwipeableItem, useSwipedCorners, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
 import { ThreadRow } from './ThreadRow';
 
 export { BACK_SWIPE_EDGE } from './SwipeActions';
@@ -43,6 +43,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
   const { style: removalStyle, onLayout: onRemovalLayout, remove, restore, removing } = useRemoval(thread.key);
+  const swipedCorners = useSwipedCorners();
 
   useEffect(() => {
     swipeable.current?.reset();
@@ -95,7 +96,14 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
 
   return (
     <Animated.View style={[styles.removable, removalStyle]} onLayout={onRemovalLayout}>
-      <SwipeableItem itemKey={thread.key} swipeableRef={swipeable} items={actions} shape="block" hidden={selecting} enabled={!selecting}>
+      <SwipeableItem
+        itemKey={thread.key}
+        swipeableRef={swipeable}
+        items={actions}
+        swipedCorners={swipedCorners}
+        hidden={selecting}
+        enabled={!selecting}
+      >
         {NATIVE_CHROME && menuActions ? (
           <Link href={{ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } }} asChild>
             <Link.Trigger>

@@ -1,0 +1,142 @@
+import { useRef } from 'react';
+import { StyleSheet } from 'react-native';
+import { act, screen } from '@testing-library/react-native';
+import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { Flag, Mail, Reply, Trash2 } from 'lucide-react-native';
+
+import { SwipeableItem, type SwipeActionItem, type SwipeItems } from '@/features/threads/components/SwipeActions';
+import { lightTheme } from '@/theme';
+import { Typography } from '@/ui/components';
+
+import { renderWithProviders } from '../helpers/render';
+
+type Reaction = { prepare: () => unknown; react: (now: unknown, before: unknown) => void };
+
+const reanimated = jest.requireMock<{
+  useAnimatedReaction: (prepare: () => unknown, react: (now: unknown, before: unknown) => void) => void;
+  useAnimatedStyle: (updater: () => object) => object;
+  useSharedValue: (initial: unknown) => { value: unknown };
+  measure: unknown;
+}>('react-native-reanimated');
+
+const action = (label: string, Icon: SwipeActionItem['Icon'], color: string): SwipeActionItem => ({ label, Icon, color, onPress: jest.fn() });
+
+function makeItems(): SwipeItems {
+  return {
+    left: [action('Unread', Mail, '#109be6')],
+    right: [action('Reply', Reply, '#0a84ff'), action('Flag', Flag, '#ff9500'), action('Delete', Trash2, '#ff3b30')],
+    fullRight: true,
+  };
+}
+
+function Item({ items, contentInset }: { items: SwipeItems; contentInset?: number }) {
+  const swipeable = useRef<SwipeableMethods>(null);
+  return (
+    <SwipeableItem itemKey="item-1" swipeableRef={swipeable} items={items} hidden={false} contentInset={contentInset}>
+      <Typography>Content</Typography>
+    </SwipeableItem>
+  );
+}
+
+const swipeable = () => screen.UNSAFE_getByType(ReanimatedSwipeable);
+const translation = () => screen.UNSAFE_root.findAll((node) => node.props.translation !== undefined)[0].props.translation as { value: number };
+
+function startSwipe() {
+  act(() => swipeable().props.onSwipeableOpenStartDrag(SwipeDirection.LEFT));
+}
+
+function recordReactions() {
+  const reactions: Reaction[] = [];
+  jest.spyOn(reanimated, 'useAnimatedReaction').mockImplementation((prepare, react) => {
+    reactions.push({ prepare, react });
+  });
+  return reactions;
+}
+
+const placeholderWidths = () =>
+  screen.UNSAFE_root
+    .findAll((node) => typeof node.type === 'function' && typeof node.props.onArm === 'function')
+    .map((actions) => actions.findAll((node) => typeof node.props.style?.width === 'number')[0]?.props.style.width);
+
+describe('SwipeableItem', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    reanimated.measure = undefined;
+  });
+
+  it('runs the outer action of a full swipe armed before the buttons have mounted', () => {
+    const reactions = recordReactions();
+    const items = makeItems();
+    renderWithProviders(<Item items={items} />);
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    const [, trailing] = reactions.slice(-2);
+    act(() => trailing?.react(true, false));
+    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    expect(items.right[2].onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens each side just wide enough for its circles, 10 pt from the content and from the edge', () => {
+    renderWithProviders(<Item items={makeItems()} />);
+    expect(placeholderWidths()).toEqual([70, 190]);
+    screen.unmount();
+    renderWithProviders(<Item items={makeItems()} contentInset={8} />);
+    expect(placeholderWidths()).toEqual([62, 182]);
+  });
+
+  it('draws 50 pt circles 60 pt apart, the outer one 10 pt from the edge', () => {
+    const updaters: (() => { transform?: { translateX?: number }[] })[] = [];
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      updaters.push(updater as () => { transform?: { translateX?: number }[] });
+      return {};
+    });
+    renderWithProviders(<Item items={makeItems()} />);
+    startSwipe();
+    translation().value = -190;
+    const offsets = updaters
+      .map((updater) => updater().transform?.[0]?.translateX)
+      .filter((offset): offset is number => offset !== undefined);
+    translation().value = 0;
+    expect(offsets.slice(-4)).toEqual([60, -180, -120, -60]);
+    const circles = screen.UNSAFE_root.findAll(
+      (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.borderRadius === 25,
+    );
+    expect(circles.map((circle) => StyleSheet.flatten(circle.props.style))).toEqual(
+      ['#109be6', '#0a84ff', '#ff9500', '#ff3b30'].map((backgroundColor) =>
+        expect.objectContaining({ width: 50, height: 50, borderRadius: 25, backgroundColor }),
+      ),
+    );
+  });
+
+  it('arms past 55 % of the width or the circles and half a circle, whichever is further', () => {
+    reanimated.measure = jest.fn(() => ({ width: 390 }));
+    const armsAt = (contentInset: number | undefined, revealed: number) => {
+      const reactions = recordReactions();
+      renderWithProviders(<Item items={makeItems()} contentInset={contentInset} />);
+      const [leading, trailing] = reactions.slice(-2);
+      translation().value = -revealed;
+      const trailingArms = trailing.prepare();
+      translation().value = revealed;
+      const leadingArms = leading.prepare();
+      translation().value = 0;
+      screen.unmount();
+      jest.restoreAllMocks();
+      return [leadingArms, trailingArms];
+    };
+    expect(armsAt(undefined, 214)).toEqual([false, false]);
+    expect(armsAt(undefined, 215)).toEqual([true, false]);
+    expect(armsAt(undefined, 220)).toEqual([true, false]);
+    expect(armsAt(undefined, 221)).toEqual([true, true]);
+    expect(armsAt(8, 214)).toEqual([false, false]);
+    expect(armsAt(8, 215)).toEqual([true, true]);
+  });
+
+  it('captions each circle in small secondary text', () => {
+    renderWithProviders(<Item items={makeItems()} />);
+    startSwipe();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeOnTheScreen();
+    expect(StyleSheet.flatten(screen.getByText('Delete').props.style)).toMatchObject({
+      fontSize: 12,
+      color: lightTheme.colors.textSecondary,
+    });
+  });
+});

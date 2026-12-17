@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { ThreadSummary } from '@openmailbox/mail-core';
@@ -14,6 +15,7 @@ import { renderWithProviders } from '../helpers/render';
 jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() => null), loadAvatar: jest.fn(async () => null) }));
 
 const reanimated = jest.requireMock<{
+  useAnimatedReaction: (prepare: () => unknown, react: (now: unknown, before: unknown) => void) => void;
   useSharedValue: (initial: unknown) => { value: unknown };
   useAnimatedStyle: (updater: () => object) => object;
   withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
@@ -275,12 +277,59 @@ describe('SwipeableThreadRow', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
   });
 
-  it('shows the outer action colour under a drag until the buttons have mounted', () => {
+  it('shows the row actions as round buttons in the swipe colours', () => {
     setup();
-    expect(placeholderStyles()).toEqual([
-      { width: 80, backgroundColor: SWIPE_COLORS.markRead },
-      { width: 240, backgroundColor: SWIPE_COLORS.archive },
+    startSwipe();
+    const circles = screen.UNSAFE_root.findAll(
+      (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.borderRadius === 25,
+    );
+    expect(circles.map((circle) => StyleSheet.flatten(circle.props.style).backgroundColor)).toEqual([
+      SWIPE_COLORS.markRead,
+      '#8e8e93',
+      SWIPE_COLORS.flag,
+      SWIPE_COLORS.archive,
     ]);
+    expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
+  });
+
+  it('rounds the row into a card only while it is swiped', () => {
+    jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
+    const animatedStyles: (() => Record<string, unknown>)[] = [];
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      animatedStyles.push(updater as () => Record<string, unknown>);
+      return {};
+    });
+    const reactions: { prepare: () => unknown; react: (now: unknown, before: unknown) => void }[] = [];
+    jest.spyOn(reanimated, 'useAnimatedReaction').mockImplementation((prepare, react) => {
+      reactions.push({ prepare, react });
+    });
+    setup();
+    const translation = screen.UNSAFE_root.findAll((node) => node.props.translation !== undefined)[0].props.translation;
+    const cornerStyle = () => animatedStyles.map((updater) => updater()).findLast((style) => 'borderRadius' in style);
+    const radiusAt = (offset: number) => {
+      translation.value = offset;
+      const radii = reactions.map(({ prepare }) => prepare()).filter((value) => typeof value === 'number');
+      translation.value = 0;
+      return radii.at(-1);
+    };
+    const clipped = swipeable().findAll(
+      (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.overflow === 'hidden',
+    );
+    expect(clipped).toHaveLength(1);
+    expect(clipped[0].findByProps({ children: 'Lancement du projet Atlas' })).toBeTruthy();
+    expect(cornerStyle()).toEqual({ borderRadius: 0 });
+    expect(radiusAt(0)).toBe(0);
+    expect(radiusAt(-6)).toBe(6);
+    expect(radiusAt(-120)).toBe(20);
+    expect(radiusAt(70)).toBe(20);
+    const corners = reactions.findLast(({ prepare }) => {
+      translation.value = -120;
+      const radius = prepare();
+      translation.value = 0;
+      return radius === 20;
+    });
+    act(() => corners?.react(20, 0));
+    expect(cornerStyle()).toEqual({ borderRadius: 20 });
   });
 
   it('drops the swipe buttons of a recycled row', () => {
