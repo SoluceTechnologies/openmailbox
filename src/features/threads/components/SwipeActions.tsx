@@ -1,5 +1,7 @@
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from 'react-native-gesture-handler';
+import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, {
   measure,
   useAnimatedReaction,
@@ -13,6 +15,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import type { LucideIcon } from 'lucide-react-native';
 
 import { Typography } from '@/ui/components';
+import { LIQUID_GLASS } from '@/ui/nativeChrome';
+import { haptic } from '@/utils/haptics';
 
 import type { ThreadActionId } from '../threadActions';
 
@@ -36,6 +40,7 @@ export const BACK_SWIPE_EDGE = 20;
 const CIRCLE_SIZE = 52;
 const UNREVEALED_SCALE = 0.6;
 const CIRCLE_FRAME_HEIGHT = 160;
+const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
 
 export type Side = 'left' | 'right';
 
@@ -43,10 +48,17 @@ export interface SwipeActionItem {
   label: string;
   Icon: LucideIcon;
   color: string;
-  onPress: () => void;
+  onPress: () => unknown;
+  onFullSwipe?: () => unknown;
 }
 
-interface SwipeActionProps extends SwipeActionItem {
+export interface SwipeItems {
+  left: SwipeActionItem[];
+  right: SwipeActionItem[];
+  fullRight: boolean;
+}
+
+interface SwipeActionProps extends Omit<SwipeActionItem, 'onFullSwipe'> {
   side: Side;
   shape: 'block' | 'circle';
   index: number;
@@ -112,7 +124,7 @@ interface SwipeActionsProps {
   onArm: (side: Side | null) => void;
 }
 
-export function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionsProps) {
+function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionsProps) {
   const frame = useAnimatedRef<Animated.View>();
   const armed = useSharedValue(0);
   const width = items.length * ACTION_WIDTH;
@@ -135,7 +147,10 @@ export function SwipeActions({ side, items, translation, shape, hidden, fullSwip
         {items.map((item, index) => (
           <SwipeAction
             key={index}
-            {...item}
+            label={item.label}
+            Icon={item.Icon}
+            color={item.color}
+            onPress={item.onPress}
             side={side}
             shape={shape}
             index={index}
@@ -147,6 +162,76 @@ export function SwipeActions({ side, items, translation, shape, hidden, fullSwip
       </Animated.View>
       <View style={{ width }} />
     </>
+  );
+}
+
+interface SwipeableItemProps {
+  itemKey: string;
+  swipeableRef: RefObject<SwipeableMethods | null>;
+  items: SwipeItems;
+  shape: 'block' | 'circle';
+  hidden: boolean;
+  enabled?: boolean;
+  children: ReactNode;
+}
+
+export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, enabled, children }: SwipeableItemProps) {
+  const [open, setOpen] = useState<{ key: string; items: SwipeItems } | null>(null);
+  const shown = open?.key === itemKey ? open.items : items;
+  const latest = useRef({ itemKey, items, shown });
+  latest.current = { itemKey, items, shown };
+  const armedSide = useRef<Side | null>(null);
+
+  const onOpenStartDrag = useCallback(() => {
+    armedSide.current = null;
+    setOpen({ key: latest.current.itemKey, items: latest.current.items });
+  }, []);
+
+  const onClose = useCallback(() => setOpen(null), []);
+
+  const onArm = useCallback((side: Side | null) => {
+    armedSide.current = side;
+    if (side) haptic();
+  }, []);
+
+  const onWillOpen = useCallback((direction: SwipeDirection) => {
+    const side: Side = direction === SwipeDirection.RIGHT ? 'left' : 'right';
+    const edge = latest.current.shown[side].at(-1);
+    if (armedSide.current !== side || !edge) haptic();
+    else (edge.onFullSwipe ?? edge.onPress)();
+  }, []);
+
+  const renderLeftActions = useCallback(
+    (_: SharedValue<number>, translation: SharedValue<number>) => (
+      <SwipeActions side="left" items={shown.left} translation={translation} shape={shape} hidden={hidden} fullSwipe onArm={onArm} />
+    ),
+    [shown.left, shape, hidden, onArm],
+  );
+
+  const renderRightActions = useCallback(
+    (_: SharedValue<number>, translation: SharedValue<number>) => (
+      <SwipeActions side="right" items={shown.right} translation={translation} shape={shape} hidden={hidden} fullSwipe={shown.fullRight} onArm={onArm} />
+    ),
+    [shown.right, shown.fullRight, shape, hidden, onArm],
+  );
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeableRef}
+      enabled={enabled}
+      hitSlop={SWIPE_HIT_SLOP}
+      dragOffsetFromLeftEdge={LIQUID_GLASS ? CONTENT_BACK_SWIPE_ACTIVATION : SWIPE_ACTIVATION}
+      dragOffsetFromRightEdge={SWIPE_ACTIVATION}
+      leftThreshold={ACTION_WIDTH / 2}
+      rightThreshold={ACTION_WIDTH / 2}
+      onSwipeableOpenStartDrag={onOpenStartDrag}
+      onSwipeableClose={onClose}
+      onSwipeableWillOpen={onWillOpen}
+      renderLeftActions={shown.left.length > 0 ? renderLeftActions : undefined}
+      renderRightActions={renderRightActions}
+    >
+      {children}
+    </ReanimatedSwipeable>
   );
 }
 

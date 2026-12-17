@@ -175,10 +175,11 @@ export default function ThreadScreen() {
         { text: t('threads.deleteForever'), style: 'destructive', onPress: () => resolve(true) },
       ]),
     );
-  const deleteMessage = async (email: EmailSummary) => {
+  const deleteMessage = async (email: EmailSummary, slideAway?: () => Promise<void>) => {
     if (!thread) return false;
     const forever = threadActions.confirms('delete', thread);
     if (forever && !(await confirmDeleteForever())) return false;
+    await slideAway?.();
     try {
       const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
       const undoable = moves
@@ -192,7 +193,7 @@ export default function ThreadScreen() {
       refreshThread();
     }
   };
-  const runMessageAction = (action: MessageActionId, email: EmailSummary): unknown => {
+  const runMessageAction = (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>): unknown => {
     switch (action) {
       case 'reply':
       case 'replyAll':
@@ -211,13 +212,13 @@ export default function ThreadScreen() {
       case 'unflag':
         return setMessageKeywords([email.id], [], [Keyword.Flagged]);
       case 'delete':
-        return deleteMessage(email);
+        return deleteMessage(email, slideAway);
     }
   };
   const latestMessageAction = useRef(runMessageAction);
   latestMessageAction.current = runMessageAction;
   const onMessageAction = useCallback(
-    (action: MessageActionId, email: EmailSummary) => latestMessageAction.current(action, email),
+    (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => latestMessageAction.current(action, email, slideAway),
     [],
   );
 

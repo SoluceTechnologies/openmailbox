@@ -34,27 +34,23 @@ export function useRemoval(key: string) {
   }, []);
 
   const remove = useCallback(
-    (side: Side, then: () => unknown) => {
-      if (removing.current) return;
-      removing.current = true;
-      const from = measuredHeight.current;
-      const distance = Dimensions.get('window').width;
-      const finish = () => {
-        Promise.resolve(then()).then((done) => {
-          if (done === false) restore();
+    (side: Side) =>
+      new Promise<void>((resolve) => {
+        removing.current = true;
+        const from = measuredHeight.current;
+        const distance = Dimensions.get('window').width;
+        const finish = () => resolve();
+        offset.value = withTiming(side === 'right' ? -distance : distance, { duration: SLIDE_DURATION }, (slid) => {
+          if (!slid) {
+            scheduleOnRN(finish);
+            return;
+          }
+          height.value = from;
+          height.value = withTiming(0, { duration: COLLAPSE_DURATION }, () => scheduleOnRN(finish));
         });
-      };
-      offset.value = withTiming(side === 'right' ? -distance : distance, { duration: SLIDE_DURATION }, (slid) => {
-        if (!slid) {
-          scheduleOnRN(finish);
-          return;
-        }
-        height.value = from;
-        height.value = withTiming(0, { duration: COLLAPSE_DURATION }, () => scheduleOnRN(finish));
-      });
-    },
-    [offset, height, restore],
+      }),
+    [offset, height],
   );
 
-  return { style, onLayout, remove };
+  return { style, onLayout, remove, restore, removing };
 }

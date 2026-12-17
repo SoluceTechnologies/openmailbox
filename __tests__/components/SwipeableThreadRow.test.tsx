@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -16,6 +17,10 @@ const reanimated = jest.requireMock<{
   useAnimatedStyle: (updater: () => object) => object;
   withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
 }>('react-native-reanimated');
+const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
+
+type SlideAway = () => Promise<void>;
+const slidingAway = () => jest.fn((_action: string, _thread: ThreadSummary, slideAway?: SlideAway) => slideAway?.());
 
 function holdTimingCallbacks() {
   const pending: ((finished: boolean) => void)[] = [];
@@ -28,11 +33,20 @@ function holdTimingCallbacks() {
   };
 }
 
+const swipeable = () => screen.UNSAFE_getByType(ReanimatedSwipeable);
+
+function startSwipe() {
+  act(() => swipeable().props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
+
+function closeSwipe() {
+  act(() => swipeable().props.onSwipeableClose?.(SwipeDirection.LEFT));
+}
+
 function swipeFully(side: 'left' | 'right') {
-  const swipeable = screen.UNSAFE_getByType(ReanimatedSwipeable);
   const actions = screen.UNSAFE_getAllByProps({ side }).find((node) => node.props.onArm);
   act(() => actions?.props.onArm(side));
-  act(() => swipeable.props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
+  act(() => swipeable().props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
 }
 
 function setup(overrides: { canArchive?: boolean; flagged?: boolean; onAction?: jest.Mock } = {}) {
@@ -58,17 +72,22 @@ describe('SwipeableThreadRow', () => {
   });
   afterAll(() => jest.useRealTimers());
 
-  beforeEach(() => useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' }));
+  beforeEach(() => {
+    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' });
+    swipeableMethods.close.mockClear();
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it('marks an unread thread as read from the leading swipe', () => {
     const { thread, onAction } = setup();
+    startSwipe();
     fireEvent.press(screen.getByRole('button', { name: 'Read' }));
     expect(onAction).toHaveBeenCalledWith('markRead', thread);
   });
 
   it('offers More, Flag and Archive on the trailing swipe', () => {
     const { thread, onAction, onMore } = setup();
+    startSwipe();
     fireEvent.press(screen.getByRole('button', { name: 'More' }));
     fireEvent.press(screen.getByRole('button', { name: 'Flag' }));
     fireEvent.press(screen.getByRole('button', { name: 'Archive' }));
@@ -81,6 +100,7 @@ describe('SwipeableThreadRow', () => {
 
   it('offers Unflag on a flagged thread and Delete when there is no archive', () => {
     const { thread, onAction } = setup({ canArchive: false, flagged: true });
+    startSwipe();
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Unflag' }));
     fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
@@ -106,7 +126,7 @@ describe('SwipeableThreadRow', () => {
     arm(null);
     act(() => swipeable.props.onSwipeableWillOpen(SwipeDirection.RIGHT));
     expect(onAction.mock.calls).toEqual([
-      ['archive', thread],
+      ['archive', thread, expect.any(Function)],
       ['markRead', thread],
     ]);
   });
@@ -115,6 +135,7 @@ describe('SwipeableThreadRow', () => {
     useSettingsStore.setState({ swipeLeft: 'delete' });
     const { thread, onAction } = setup();
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    startSwipe();
     fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
     expect(onAction).toHaveBeenCalledWith('delete', thread);
   });
@@ -134,25 +155,48 @@ describe('SwipeableThreadRow', () => {
     ]);
   });
 
-  it('runs a removing full swipe once the row has slid away and collapsed', () => {
+  it('lets a removing full swipe slide the row away and collapse it before the thread leaves', async () => {
     useSettingsStore.setState({ swipeLeft: 'delete' });
     const finishAnimations = holdTimingCallbacks();
-    const { thread, onAction } = setup();
+    const removed = jest.fn();
+    const { thread, onAction } = setup({
+      onAction: jest.fn(async (_action: string, _thread: ThreadSummary, slideAway?: SlideAway) => {
+        await slideAway?.();
+        removed();
+      }),
+    });
+    startSwipe();
     swipeFully('right');
-    expect(onAction).not.toHaveBeenCalled();
+    expect(onAction.mock.calls).toEqual([['delete', thread, expect.any(Function)]]);
+    await act(async () => undefined);
+    expect(removed).not.toHaveBeenCalled();
     finishAnimations();
-    expect(onAction.mock.calls).toEqual([['delete', thread]]);
+    await act(async () => undefined);
+    expect(removed).toHaveBeenCalledTimes(1);
   });
 
   it('runs a full swipe that keeps the row at once', () => {
     useSettingsStore.setState({ swipeLeft: 'flag' });
     holdTimingCallbacks();
     const { thread, onAction } = setup();
+    startSwipe();
     swipeFully('right');
     expect(onAction.mock.calls).toEqual([['flag', thread]]);
   });
 
-  it('brings the row back when the deletion is cancelled', async () => {
+  it('asks before the row slides away and only closes the swipe when the delete is cancelled', async () => {
+    useSettingsStore.setState({ swipeLeft: 'delete' });
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    const { thread, onAction } = setup({ onAction: jest.fn(async () => false) });
+    startSwipe();
+    swipeFully('right');
+    await act(async () => undefined);
+    expect(onAction).toHaveBeenCalledWith('delete', thread, expect.any(Function));
+    expect(timing).not.toHaveBeenCalled();
+    expect(swipeableMethods.close).toHaveBeenCalled();
+  });
+
+  it('brings the row back closed when the delete fails after it slid away', async () => {
     useSettingsStore.setState({ swipeLeft: 'delete' });
     const animatedStyles: (() => object)[] = [];
     jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
@@ -160,22 +204,70 @@ describe('SwipeableThreadRow', () => {
       animatedStyles.push(updater);
       return {};
     });
-    setup({ onAction: jest.fn(async () => false) });
+    setup({
+      onAction: jest.fn(async (_action: string, _thread: ThreadSummary, slideAway?: SlideAway) => {
+        await slideAway?.();
+        return false;
+      }),
+    });
+    startSwipe();
     swipeFully('right');
     await act(async () => undefined);
     const removalStyle = animatedStyles.map((updater) => updater()).findLast((style) => 'height' in style);
     expect(removalStyle).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
+    expect(swipeableMethods.close).toHaveBeenCalled();
+  });
+
+  it('ignores the swipe buttons while the row slides away', () => {
+    const finishAnimations = holdTimingCallbacks();
+    const { onAction, onMore } = setup({ onAction: slidingAway() });
+    startSwipe();
+    swipeFully('right');
+    fireEvent.press(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Flag' }));
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    finishAnimations();
+    expect(onAction.mock.calls.map(([action]) => action)).toEqual(['archive']);
+    expect(onMore).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pressed or fully swiped action on its button until the row has closed', () => {
+    const thread = makeThread();
+    const onAction = jest.fn();
+    const row = (shown: ThreadSummary) => (
+      <SwipeableThreadRow thread={shown} canArchive onOpen={jest.fn()} onAction={onAction} onMore={jest.fn()} />
+    );
+    const { rerender } = renderWithProviders(row(thread));
+    startSwipe();
+    swipeFully('left');
+    rerender(row({ ...thread, unreadCount: 0 }));
+    expect(screen.getByRole('button', { name: 'Read' })).toBeOnTheScreen();
+    closeSwipe();
+    startSwipe();
+    expect(screen.getByRole('button', { name: 'Unread' })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Flag' }));
+    rerender(row({ ...thread, unreadCount: 0, isFlagged: true }));
+    expect(screen.getByRole('button', { name: 'Flag' })).toBeOnTheScreen();
+    closeSwipe();
+    startSwipe();
+    expect(screen.getByRole('button', { name: 'Unflag' })).toBeOnTheScreen();
+    expect(onAction.mock.calls).toEqual([
+      ['markRead', thread],
+      ['flag', { ...thread, unreadCount: 0 }],
+    ]);
   });
 
   it('shows Flag once when it is the chosen trailing action', () => {
     useSettingsStore.setState({ swipeLeft: 'flag' });
     setup();
+    startSwipe();
     expect(screen.getAllByRole('button', { name: 'Flag' })).toHaveLength(1);
   });
 
   it('turns a side off with None', () => {
     useSettingsStore.setState({ swipeLeft: 'none', swipeRight: 'none' });
     setup();
+    startSwipe();
     expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Flag' })).toBeOnTheScreen();

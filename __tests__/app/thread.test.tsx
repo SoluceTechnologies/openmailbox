@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert, Linking, ScrollView } from 'react-native';
+import { Alert, Dimensions, Linking, ScrollView } from 'react-native';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
@@ -12,6 +12,11 @@ import i18n from '@/utils/i18n';
 
 import { core, makeEmail, makeMailbox, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
+
+const reanimated = jest.requireMock<{ withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number }>(
+  'react-native-reanimated',
+);
+const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 let mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
@@ -192,21 +197,44 @@ describe('reader', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
-  it('asks before deleting a message from the trash for good', async () => {
+  it('asks before a message slides out of the trash and deletes it for good once it has', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    const slides = () => timing.mock.calls.filter(([target]) => target === -Dimensions.get('window').width);
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
 
     await chooseMessageAction(0, 'Delete');
 
     expect(alert).toHaveBeenCalledWith('Delete permanently?', expect.any(String), expect.any(Array));
+    expect(slides()).toHaveLength(0);
     expect(core.moveMessages).not.toHaveBeenCalled();
     await act(async () => alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!());
+    expect(slides()).toHaveLength(1);
+    const slideOrder = timing.mock.invocationCallOrder[timing.mock.calls.indexOf(slides()[0])];
+    expect(slideOrder).toBeLessThan(core.moveMessages.mock.invocationCallOrder[0]);
     const [emailIds, contextMailboxId, destination, hold] = core.moveMessages.mock.calls[0];
     expect([emailIds, contextMailboxId, hold]).toEqual([['email-2'], 'mailbox-trash', 0]);
     expect(Destination.Trash.instanceOf(destination)).toBe(true);
     expect(useUndoStore.getState().entry).toBeNull();
+  });
+
+  it('leaves a message in place and closes its swipe when deleting it for good is cancelled', async () => {
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    swipeableMethods.close.mockClear();
+
+    await chooseMessageAction(0, 'Delete');
+    await act(async () => alert.mock.calls[0][2]!.find((button) => button.style === 'cancel')!.onPress!());
+
+    expect(timing.mock.calls.filter(([target]) => target === -Dimensions.get('window').width)).toHaveLength(0);
+    expect(core.moveMessages).not.toHaveBeenCalled();
+    expect(swipeableMethods.close).toHaveBeenCalled();
+    expect(screen.getByText('Nadia Benali')).toBeOnTheScreen();
   });
 
   it('frames the first unread message right under the header', async () => {

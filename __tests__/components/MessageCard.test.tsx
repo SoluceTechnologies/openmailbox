@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { EmailSummary } from '@openmailbox/mail-core';
@@ -13,19 +14,32 @@ jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() =>
 jest.mock('@/features/reader/components/MessageBody', () => ({ MessageBody: () => null }));
 
 const reanimated = jest.requireMock<{
+  useSharedValue: (initial: unknown) => { value: unknown };
   useAnimatedStyle: (updater: () => object) => object;
   withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
 }>('react-native-reanimated');
+const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
 
 const READ_EMAIL = makeEmail({ id: 'email-7', isSeen: true });
 const UNREAD_EMAIL = makeEmail({ id: 'email-8', isSeen: false });
 
-function setup({ email = READ_EMAIL, expanded = false, isLast = false }: { email?: EmailSummary; expanded?: boolean; isLast?: boolean } = {}) {
+type SlideAway = () => Promise<void>;
+
+function setup({
+  email = READ_EMAIL,
+  expanded = false,
+  isLast = false,
+  onAction = jest.fn(),
+}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock } = {}) {
   const onToggle = jest.fn();
-  const onAction = jest.fn();
-  renderWithProviders(<MessageCard email={email} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} />);
-  return { onToggle, onAction };
+  const card = (shown: EmailSummary) => (
+    <MessageCard email={shown} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} />
+  );
+  const { rerender } = renderWithProviders(card(email));
+  return { onToggle, onAction, showEmail: (next: EmailSummary) => rerender(card(next)) };
 }
+
+const slidingAway = () => jest.fn((_action: string, _email: EmailSummary, slideAway?: SlideAway) => slideAway?.());
 
 function holdTimingCallbacks() {
   const pending: ((finished: boolean) => void)[] = [];
@@ -38,11 +52,20 @@ function holdTimingCallbacks() {
   };
 }
 
+const swipeable = () => screen.UNSAFE_getByType(ReanimatedSwipeable);
+
+function startSwipe() {
+  act(() => swipeable().props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
+
+function closeSwipe() {
+  act(() => swipeable().props.onSwipeableClose?.(SwipeDirection.LEFT));
+}
+
 function swipeFully(side: 'left' | 'right') {
-  const swipeable = screen.UNSAFE_getByType(ReanimatedSwipeable);
   const actions = screen.UNSAFE_getAllByProps({ side }).find((node) => node.props.onArm);
   act(() => actions?.props.onArm(side));
-  act(() => swipeable.props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
+  act(() => swipeable().props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
 }
 
 const swipeButton = (name: string) => screen.getByLabelText(name, { includeHiddenElements: true });
@@ -53,6 +76,7 @@ describe('MessageCard', () => {
     await i18n.changeLanguage('en');
   });
   afterAll(() => jest.useRealTimers());
+  beforeEach(() => swipeableMethods.close.mockClear());
   afterEach(() => jest.restoreAllMocks());
 
   it('opens a collapsed card from its header', () => {
@@ -85,13 +109,22 @@ describe('MessageCard', () => {
 
   it('marks a read message unread from the leading swipe', () => {
     const { onAction } = setup();
+    startSwipe();
     fireEvent.press(swipeButton('Unread'));
     expect(onAction).toHaveBeenCalledWith('markUnread', READ_EMAIL);
   });
 
-  it('offers Reply, Flag and Delete on the trailing swipe and deletes once the card has slid away', () => {
+  it('offers Reply, Flag and Delete on the trailing swipe and lets Delete slide the card away', async () => {
     const finishAnimations = holdTimingCallbacks();
-    const { onAction } = setup();
+    const deleted = jest.fn();
+    const { onAction } = setup({
+      onAction: jest.fn(async (action: string, _email: EmailSummary, slideAway?: SlideAway) => {
+        if (action !== 'delete') return;
+        await slideAway?.();
+        deleted();
+      }),
+    });
+    startSwipe();
     const trailing = screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.items)?.props.items;
     expect(trailing.map((item: { label: string }) => item.label)).toEqual(['Reply', 'Flag', 'Delete']);
     fireEvent.press(swipeButton('Reply'));
@@ -100,20 +133,83 @@ describe('MessageCard', () => {
     expect(onAction.mock.calls).toEqual([
       ['reply', READ_EMAIL],
       ['flag', READ_EMAIL],
+      ['delete', READ_EMAIL, expect.any(Function)],
     ]);
+    await act(async () => undefined);
+    expect(deleted).not.toHaveBeenCalled();
     finishAnimations();
-    expect(onAction.mock.calls[2]).toEqual(['delete', READ_EMAIL]);
+    await act(async () => undefined);
+    expect(deleted).toHaveBeenCalledTimes(1);
   });
 
-  it('toggles read on a full swipe right and deletes on a full swipe left after the removal', () => {
-    const finishAnimations = holdTimingCallbacks();
+  it('toggles read on a full swipe right and deletes on a full swipe left', () => {
+    holdTimingCallbacks();
     const { onAction } = setup({ email: UNREAD_EMAIL });
+    startSwipe();
     swipeFully('left');
-    expect(onAction.mock.calls).toEqual([['markRead', UNREAD_EMAIL]]);
+    closeSwipe();
+    startSwipe();
     swipeFully('right');
-    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction.mock.calls).toEqual([
+      ['markRead', UNREAD_EMAIL],
+      ['delete', UNREAD_EMAIL, expect.any(Function)],
+    ]);
+  });
+
+  it('keeps the read action on its button until the card has closed after a full swipe', () => {
+    const { onAction, showEmail } = setup({ email: UNREAD_EMAIL });
+    startSwipe();
+    swipeFully('left');
+    expect(onAction).toHaveBeenCalledWith('markRead', UNREAD_EMAIL);
+    showEmail({ ...UNREAD_EMAIL, isSeen: true });
+    expect(swipeButton('Read')).toBeOnTheScreen();
+    closeSwipe();
+    startSwipe();
+    expect(swipeButton('Unread')).toBeOnTheScreen();
+  });
+
+  it('asks before the card slides away and only closes the swipe when the delete is cancelled', async () => {
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    const { onAction } = setup({ onAction: jest.fn(async () => false) });
+    startSwipe();
+    swipeFully('right');
+    await act(async () => undefined);
+    expect(onAction).toHaveBeenCalledWith('delete', READ_EMAIL, expect.any(Function));
+    expect(timing).not.toHaveBeenCalled();
+    expect(swipeableMethods.close).toHaveBeenCalled();
+  });
+
+  it('brings the card back closed when the delete fails after it slid away', async () => {
+    const animatedStyles: (() => object)[] = [];
+    jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      animatedStyles.push(updater);
+      return {};
+    });
+    setup({
+      onAction: jest.fn(async (_action: string, _email: EmailSummary, slideAway?: SlideAway) => {
+        await slideAway?.();
+        return false;
+      }),
+    });
+    startSwipe();
+    swipeFully('right');
+    await act(async () => undefined);
+    const removalStyle = animatedStyles.map((updater) => updater()).findLast((style) => 'height' in style);
+    expect(removalStyle).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
+    expect(swipeableMethods.close).toHaveBeenCalled();
+  });
+
+  it('ignores the swipe buttons while the card slides away', () => {
+    const finishAnimations = holdTimingCallbacks();
+    const { onAction } = setup({ onAction: slidingAway() });
+    startSwipe();
+    swipeFully('right');
+    fireEvent.press(swipeButton('Reply'));
+    fireEvent.press(swipeButton('Flag'));
+    fireEvent.press(swipeButton('Delete'));
     finishAnimations();
-    expect(onAction.mock.calls[1]).toEqual(['delete', UNREAD_EMAIL]);
+    expect(onAction.mock.calls.map(([action]) => action)).toEqual(['delete']);
   });
 
   it('leaves the left edge to the back swipe', () => {
@@ -141,6 +237,7 @@ describe('MessageCard', () => {
       return {};
     });
     setup();
+    startSwipe();
     const translation = screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.translation)?.props.translation;
     const frame = (revealed: number) => {
       translation.value = -revealed;

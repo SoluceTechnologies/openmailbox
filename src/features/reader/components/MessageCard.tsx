@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
-import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { type SharedValue } from 'react-native-reanimated';
+import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated from 'react-native-reanimated';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Flag } from 'lucide-react-native';
@@ -9,29 +9,18 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { MESSAGE_ACTION_PRESENTATION, type MessageActionId } from '@/features/reader/messageActions';
-import {
-  ACTION_WIDTH,
-  BACK_SWIPE_EDGE,
-  CONTENT_BACK_SWIPE_ACTIVATION,
-  SWIPE_ACTIVATION,
-  SWIPE_COLORS,
-  SwipeActions,
-  type Side,
-  type SwipeActionItem,
-} from '@/features/threads/components/SwipeActions';
+import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems } from '@/features/threads/components/SwipeActions';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { Typography } from '@/ui/components';
-import { LIQUID_GLASS, NATIVE_CHROME } from '@/ui/nativeChrome';
+import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { displayName, type MailAddress } from '@/utils/addresses';
 import { formatFullDate, formatListDate } from '@/utils/dates';
-import { haptic } from '@/utils/haptics';
 
 import { AddressMenu } from './AddressMenu';
 import { MessageBody } from './MessageBody';
 import { MessageMenu } from './MessageMenu';
 
-const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
 const DETAILS_ACTION = 'details';
 const TO_LINE_HIT_SLOP = { bottom: 10 };
 
@@ -40,7 +29,7 @@ interface MessageCardProps {
   expanded: boolean;
   isLast: boolean;
   onToggle: (emailId: string) => void;
-  onAction: (action: MessageActionId, email: EmailSummary) => unknown;
+  onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number) => void;
 }
 
@@ -62,68 +51,46 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
   const swipeable = useRef<SwipeableMethods>(null);
-  const fullSwipe = useRef<Side | null>(null);
-  const { style: removalStyle, onLayout: onRemovalLayout, remove } = useRemoval(email.id);
+  const { style: removalStyle, onLayout: onRemovalLayout, remove, restore, removing } = useRemoval(email.id);
   const sender = email.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
   const recipientsLine = t('reader.toRecipients', { recipients: [...email.to, ...email.cc].map(displayName).join(', ') });
   const showDetails = expanded && details;
 
-  const removeCard = useCallback(() => remove('right', () => onAction('delete', email)), [remove, onAction, email]);
-
-  const swipeItems = useMemo(() => {
-    const item = (action: Extract<MessageActionId, ThreadActionId>, onPress?: () => void): SwipeActionItem => {
-      const { label, Icon } = MESSAGE_ACTION_PRESENTATION[action];
-      return {
-        label: t(label),
-        Icon,
-        color: SWIPE_COLORS[action] ?? '#8e8e93',
-        onPress:
-          onPress ??
-          (() => {
-            swipeable.current?.close();
-            onAction(action, email);
-          }),
-      };
-    };
-    return {
-      left: [item(email.isSeen ? 'markUnread' : 'markRead')],
-      right: [item('reply'), item(email.isFlagged ? 'unflag' : 'flag'), item('delete', removeCard)],
-    };
-  }, [t, email, onAction, removeCard]);
-
-  const onArm = useCallback((side: Side | null) => {
-    fullSwipe.current = side;
-    if (side) haptic();
-  }, []);
-
-  const onWillOpen = useCallback(
-    (direction: SwipeDirection) => {
-      const side: Side = direction === SwipeDirection.RIGHT ? 'left' : 'right';
-      if (fullSwipe.current !== side) haptic();
-      else swipeItems[side][swipeItems[side].length - 1].onPress();
-    },
-    [swipeItems],
-  );
-
-  const renderLeftActions = useCallback(
-    (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions side="left" items={swipeItems.left} translation={translation} shape="circle" hidden fullSwipe onArm={onArm} />
-    ),
-    [swipeItems.left, onArm],
-  );
-
-  const renderRightActions = useCallback(
-    (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions side="right" items={swipeItems.right} translation={translation} shape="circle" hidden fullSwipe onArm={onArm} />
-    ),
-    [swipeItems.right, onArm],
-  );
+  const removeCard = useCallback(() => {
+    if (removing.current) return;
+    return Promise.resolve(onAction('delete', email, () => remove('right'))).then((done) => {
+      if (done !== false) return;
+      restore();
+      swipeable.current?.close();
+    });
+  }, [onAction, email, remove, restore, removing]);
 
   const onMenuAction = useCallback(
     (action: MessageActionId) => (action === 'delete' ? removeCard() : onAction(action, email)),
     [removeCard, onAction, email],
   );
+
+  const swipeItems = useMemo((): SwipeItems => {
+    const item = (action: Extract<MessageActionId, ThreadActionId>): SwipeActionItem => {
+      const { label, Icon } = MESSAGE_ACTION_PRESENTATION[action];
+      return {
+        label: t(label),
+        Icon,
+        color: SWIPE_COLORS[action] ?? '#8e8e93',
+        onPress: () => {
+          if (removing.current) return;
+          if (action !== 'delete') swipeable.current?.close();
+          return onMenuAction(action);
+        },
+      };
+    };
+    return {
+      left: [item(email.isSeen ? 'markUnread' : 'markRead')],
+      right: [item('reply'), item(email.isFlagged ? 'unflag' : 'flag'), item('delete')],
+      fullRight: true,
+    };
+  }, [t, email.isSeen, email.isFlagged, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -142,17 +109,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
 
   return (
     <Animated.View style={[styles.removable, removalStyle]} onLayout={handleLayout}>
-      <ReanimatedSwipeable
-        ref={swipeable}
-        hitSlop={SWIPE_HIT_SLOP}
-        dragOffsetFromLeftEdge={LIQUID_GLASS ? CONTENT_BACK_SWIPE_ACTIVATION : SWIPE_ACTIVATION}
-        dragOffsetFromRightEdge={SWIPE_ACTIVATION}
-        leftThreshold={ACTION_WIDTH / 2}
-        rightThreshold={ACTION_WIDTH / 2}
-        onSwipeableWillOpen={onWillOpen}
-        renderLeftActions={renderLeftActions}
-        renderRightActions={renderRightActions}
-      >
+      <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} shape="circle" hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {showDetails ? (
             <View style={styles.header}>
@@ -213,7 +170,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
             </>
           ) : null}
         </View>
-      </ReanimatedSwipeable>
+      </SwipeableItem>
     </Animated.View>
   );
 }

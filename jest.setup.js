@@ -206,10 +206,13 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
   const React = require('react');
   const { View } = require('react-native');
   const translation = { value: 0 };
+  const swipeableMethods = { close: jest.fn(), reset: jest.fn(), openLeft: jest.fn(), openRight: jest.fn() };
   return {
     __esModule: true,
     SwipeDirection: { LEFT: 'left', RIGHT: 'right' },
-    default: React.forwardRef(function Swipeable({ children, renderLeftActions, renderRightActions }, _reference) {
+    swipeableMethods,
+    default: React.forwardRef(function Swipeable({ children, renderLeftActions, renderRightActions }, reference) {
+      React.useImperativeHandle(reference, () => swipeableMethods);
       return React.createElement(View, null, renderLeftActions?.(translation, translation), children, renderRightActions?.(translation, translation));
     }),
   };
