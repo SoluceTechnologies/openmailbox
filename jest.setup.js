@@ -21,6 +21,7 @@ jest.mock('@/core/mailCore', () => {
     loadOlder: jest.fn(async () => undefined),
     moveThread: jest.fn(async () => ({ emailIds: [], targetMailboxId: undefined })),
     moveEmails: jest.fn(async () => ({ emailIds: [], targetMailboxId: undefined })),
+    moveMessages: jest.fn(async () => []),
     onBackground: jest.fn(),
     onForeground: jest.fn(),
     openMailbox: jest.fn(async () => undefined),

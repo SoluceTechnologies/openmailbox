@@ -350,6 +350,95 @@ fn move_returns_the_moved_emails_and_target() {
     assert_eq!(deletion.target_mailbox_id, None);
 }
 
+#[test]
+fn move_messages_leaves_every_mailbox_holding_the_message() {
+    let roles = [
+        ("INBOX", MailboxRole::Inbox),
+        ("Trash", MailboxRole::Trash),
+        ("Sent", MailboxRole::Sent),
+    ];
+    let fixture = Fixture::new(&roles);
+    let (inbox, trash, sent) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Trash),
+        fixture.id(MailboxRole::Sent),
+    );
+    let (thread_id, inbox_ids) = fixture.deliver(inbox, 7);
+    let reply_headers = ParsedHeaders {
+        message_id: Some("reply@example.org".into()),
+        references: vec!["7@example.org".into()],
+        from: vec![Address {
+            name: None,
+            email: "alice@example.org".into(),
+        }],
+        ..ParsedHeaders::default()
+    };
+    fixture
+        .engine
+        .store
+        .insert_messages(
+            "alice",
+            sent,
+            &[FetchedMessage {
+                uid: 3,
+                flags: Flags::default(),
+                internal_date: Some(2),
+                size: 1,
+                headers: reply_headers,
+            }],
+        )
+        .unwrap();
+    let reply_id = fixture
+        .engine
+        .store
+        .thread_emails(thread_id, Some(inbox))
+        .unwrap()
+        .into_iter()
+        .map(|email| email.id)
+        .find(|email_id| !inbox_ids.contains(email_id))
+        .unwrap();
+
+    let moves = fixture
+        .engine
+        .move_messages(&[reply_id], inbox, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        moves,
+        vec![(
+            sent,
+            Relocation {
+                email_ids: vec![reply_id],
+                target_mailbox_id: Some(trash),
+            }
+        )]
+    );
+    let remaining = fixture
+        .engine
+        .store
+        .thread_emails(thread_id, Some(inbox))
+        .unwrap();
+    assert!(remaining.iter().all(|email| email.id != reply_id));
+
+    fixture
+        .engine
+        .move_thread(inbox, thread_id, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    let deletion = fixture
+        .engine
+        .move_messages(&inbox_ids, trash, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        deletion,
+        vec![(
+            trash,
+            Relocation {
+                email_ids: inbox_ids,
+                target_mailbox_id: None,
+            }
+        )]
+    );
+}
+
 fn draft_with(attachments: Vec<OutgoingAttachment>) -> Draft {
     Draft {
         account_id: "alice".into(),

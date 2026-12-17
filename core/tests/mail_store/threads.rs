@@ -630,3 +630,37 @@ fn kept_threads_page_in_date_order() {
     }
     assert_eq!(seen, ["Subject 1", "Subject 2", "Subject 3"]);
 }
+
+#[test]
+fn groups_emails_by_the_mailboxes_that_hold_them() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    let email_id = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads[0]
+        .latest
+        .id;
+    assert_eq!(
+        store.email_mailboxes(&[email_id], inbox).unwrap(),
+        vec![(inbox, vec![email_id])]
+    );
+    let mut in_trash = store.email_mailboxes(&[email_id], trash).unwrap();
+    in_trash.sort();
+    assert_eq!(in_trash, {
+        let mut both = vec![(inbox, vec![email_id]), (trash, vec![email_id])];
+        both.sort();
+        both
+    });
+}

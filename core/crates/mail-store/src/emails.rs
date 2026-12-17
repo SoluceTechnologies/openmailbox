@@ -195,6 +195,45 @@ impl Store {
             .storage()
     }
 
+    pub fn email_mailboxes(
+        &self,
+        email_ids: &[i64],
+        context_mailbox_id: i64,
+    ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT em.mailbox_id, em.email_id FROM email_mailbox em
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE em.email_id IN ({})
+                   AND (em.mailbox_id = ? OR m.role IS NULL OR m.role NOT IN ('trash', 'junk'))
+                 ORDER BY em.mailbox_id, em.email_id",
+                placeholders(email_ids.len())
+            ))
+            .storage()?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map(
+                params_from_iter(
+                    email_ids
+                        .iter()
+                        .copied()
+                        .chain(std::iter::once(context_mailbox_id)),
+                ),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
+        for (mailbox_id, email_id) in rows {
+            match groups.last_mut() {
+                Some((last, ids)) if *last == mailbox_id => ids.push(email_id),
+                _ => groups.push((mailbox_id, vec![email_id])),
+            }
+        }
+        Ok(groups)
+    }
+
     pub fn set_keywords(
         &self,
         email_ids: &[i64],

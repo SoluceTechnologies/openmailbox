@@ -349,6 +349,12 @@ pub struct Relocation {
     pub target_mailbox_id: Option<String>,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MessageMove {
+    pub source_mailbox_id: String,
+    pub relocation: Relocation,
+}
+
 impl From<mail_sync::Relocation> for Relocation {
     fn from(relocation: mail_sync::Relocation) -> Self {
         Self {
@@ -1204,6 +1210,33 @@ impl MailCore {
             engine
                 .move_thread(mailbox_id, thread_id, destination, hold)
                 .map(Relocation::from)
+        })
+        .await
+    }
+
+    pub async fn move_messages(
+        &self,
+        email_ids: Vec<String>,
+        context_mailbox_id: String,
+        destination: Destination,
+        hold_ms: u32,
+    ) -> CoreResult<Vec<MessageMove>> {
+        let (email_ids, context_mailbox_id) =
+            (parse_ids(&email_ids)?, parse_id(&context_mailbox_id)?);
+        let destination = destination.into_engine()?;
+        let hold = Duration::from_millis(hold_ms.into());
+        self.blocking(move |engine| {
+            engine
+                .move_messages(&email_ids, context_mailbox_id, destination, hold)
+                .map(|moves| {
+                    moves
+                        .into_iter()
+                        .map(|(source_mailbox_id, relocation)| MessageMove {
+                            source_mailbox_id: source_mailbox_id.to_string(),
+                            relocation: Relocation::from(relocation),
+                        })
+                        .collect()
+                })
         })
         .await
     }

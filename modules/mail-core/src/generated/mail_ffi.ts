@@ -746,6 +746,92 @@ const FfiConverterTypeMailbox = (() => {
     return new FFIConverter();
 })();
 
+export type Relocation = {
+    emailIds: Array<string>,
+    targetMailboxId?: string
+}
+
+/**
+ * Generated factory for {@link Relocation} record objects.
+ */
+export const Relocation = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<Relocation, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<Relocation>,
+    });
+})();
+
+const FfiConverterTypeRelocation = (() => {
+    type TypeName = Relocation;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                emailIds: FfiConverterSequenceString.readFromCursor(c), 
+                targetMailboxId: FfiConverterOptionalString.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterSequenceString.writeIntoCursor(value.emailIds, c);
+            FfiConverterOptionalString.writeIntoCursor(value.targetMailboxId, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterSequenceString.allocationSize(value.emailIds) +
+             FfiConverterOptionalString.allocationSize(value.targetMailboxId);
+            
+        }
+    };
+    return new FFIConverter();
+})();
+
+export type MessageMove = {
+    sourceMailboxId: string,
+    relocation: Relocation
+}
+
+/**
+ * Generated factory for {@link MessageMove} record objects.
+ */
+export const MessageMove = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<MessageMove, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<MessageMove>,
+    });
+})();
+
+const FfiConverterTypeMessageMove = (() => {
+    type TypeName = MessageMove;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                sourceMailboxId: FfiConverterString.readFromCursor(c), 
+                relocation: FfiConverterTypeRelocation.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterString.writeIntoCursor(value.sourceMailboxId, c);
+            FfiConverterTypeRelocation.writeIntoCursor(value.relocation, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterString.allocationSize(value.sourceMailboxId) +
+             FfiConverterTypeRelocation.allocationSize(value.relocation);
+            
+        }
+    };
+    return new FFIConverter();
+})();
+
 export enum Category {
     Primary,
     Transactions,
@@ -821,49 +907,6 @@ const FfiConverterTypeNewMessage = (() => {
             return FfiConverterString.allocationSize(value.mailboxId) +
              FfiConverterTypeEmailSummary.allocationSize(value.email) +
              FfiConverterTypeCategory.allocationSize(value.category);
-            
-        }
-    };
-    return new FFIConverter();
-})();
-
-export type Relocation = {
-    emailIds: Array<string>,
-    targetMailboxId?: string
-}
-
-/**
- * Generated factory for {@link Relocation} record objects.
- */
-export const Relocation = (() => {
-    const defaults = () => ({
-    });
-    const create = (() => {
-        return uniffiCreateRecord<Relocation, ReturnType<typeof defaults>>(defaults);
-    })();
-    return Object.freeze({
-        create,
-        new: create,
-        defaults: () => Object.freeze(defaults()) as Partial<Relocation>,
-    });
-})();
-
-const FfiConverterTypeRelocation = (() => {
-    type TypeName = Relocation;
-    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
-        readFromCursor(c: Cursor): TypeName {
-            return {
-                emailIds: FfiConverterSequenceString.readFromCursor(c), 
-                targetMailboxId: FfiConverterOptionalString.readFromCursor(c)
-            };
-        }
-        writeIntoCursor(value: TypeName, c: Cursor): void {
-            FfiConverterSequenceString.writeIntoCursor(value.emailIds, c);
-            FfiConverterOptionalString.writeIntoCursor(value.targetMailboxId, c);
-        }
-        allocationSize(value: TypeName): number {
-            return FfiConverterSequenceString.allocationSize(value.emailIds) +
-             FfiConverterOptionalString.allocationSize(value.targetMailboxId);
             
         }
     };
@@ -3089,6 +3132,7 @@ export interface MailCoreLike {
     listThreads(scope: ThreadScope, filter: ThreadFilter, category: Category | undefined, cursor: string | undefined, limit: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<ThreadPage>;
     loadOlder(mailboxId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     moveEmails(emailIds: Array<string>, fromMailboxId: string, destination: Destination, holdMs: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Relocation>;
+    moveMessages(emailIds: Array<string>, contextMailboxId: string, destination: Destination, holdMs: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<MessageMove>>;
     moveThread(mailboxId: string, threadId: string, destination: Destination, holdMs: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Relocation>;
     onBackground(): void;
     onForeground(): void;
@@ -3657,6 +3701,47 @@ private constructor(pointer: UniffiHandle) {
             /*liftFunc:*/ (__rb) => {
                 try {
                     return FfiConverterTypeRelocation.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
+    async moveMessages(emailIds: Array<string>, contextMailboxId: string, destination: Destination, holdMs: number, asyncOpts_?: { signal: AbortSignal }): Promise<Array<MessageMove>> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_move_messages(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterSequenceString.lower(emailIds, nativeModule().rustbuffer_alloc),FfiConverterString.lower(contextMailboxId, nativeModule().rustbuffer_alloc),FfiConverterTypeDestination.lower(destination, nativeModule().rustbuffer_alloc),FfiConverterUInt32.lower(holdMs, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterSequenceTypeMessageMove.lift(__rb);
                 } finally {
                     nativeModule().rustbuffer_free(__rb);
                 }
@@ -4838,6 +4923,9 @@ const FfiConverterSequenceTypeMailbox = new FfiConverterArray(FfiConverterTypeMa
 // FfiConverter for Category | undefined
 const FfiConverterOptionalTypeCategory = new FfiConverterOptional(FfiConverterTypeCategory);
 
+// FfiConverter for Array<MessageMove>
+const FfiConverterSequenceTypeMessageMove = new FfiConverterArray(FfiConverterTypeMessageMove);
+
 // FfiConverter for Array<SearchHit>
 const FfiConverterSequenceTypeSearchHit = new FfiConverterArray(FfiConverterTypeSearchHit);
 
@@ -4913,6 +5001,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_emails() !== 42480) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_move_emails");
+    }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_messages() !== 45878) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_move_messages");
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_thread() !== 39353) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_move_thread");
@@ -5042,6 +5133,7 @@ export default Object.freeze({
     FfiConverterTypeMailCore,
     FfiConverterTypeMailbox,
     FfiConverterTypeMailboxRole,
+    FfiConverterTypeMessageMove,
     FfiConverterTypeNewMessage,
     FfiConverterTypeOutgoingAttachment,
     FfiConverterTypeRelocation,
