@@ -1,29 +1,31 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Pressable } from 'react-native-gesture-handler';
-import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react-native';
-import { Category, Keyword, type ThreadSummary } from '@openmailbox/mail-core';
+import { Category, Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
 
-import { setThreadRead, type ThreadReference } from '@/core/actions';
+import { setThreadRead } from '@/core/actions';
 import { useMailboxes, useThreadEmails, useThreadReminder } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
+import { queryClient, queryKeys } from '@/core/queryClient';
+import { openSource } from '@/features/attachments/openAttachment';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import { SubjectTitle } from '@/features/reader/components/SubjectTitle';
+import type { MessageActionId } from '@/features/reader/messageActions';
+import { layoutThread, openingState } from '@/features/reader/threadLayout';
 import type { ComposeMode } from '@/features/composer/prefill';
-import { BACK_SWIPE_EDGE } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '@/features/threads/threadActions';
+import { UNDO_HOLD_MS } from '@/features/threads/moves';
 import { useThreadActions } from '@/features/threads/useThreadActions';
+import { useUndoStore } from '@/stores/undoStore';
 import { ActionList, EmptyState, IconButton, ScreenHeader, Sheet, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME, translucentHeader } from '@/ui/nativeChrome';
-import { haptic } from '@/utils/haptics';
 import { goBack } from '@/utils/navigation';
 
 const LEAVING_ACTIONS: ThreadActionId[] = ['delete', 'archive', 'moveToInbox', 'junk', 'notJunk', 'markUnread'];
@@ -33,19 +35,37 @@ const REPLY_MENU: ThreadActionId[] = [
 ];
 const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'print', 'viewSource'];
 
+function threadOpening(emails: EmailSummary[]) {
+  const { expanded, pinned, target } = openingState(emails);
+  return {
+    expanded,
+    pinned,
+    emailIds: new Set(emails.map((email) => email.id)),
+    unreadIds: emails.filter((email) => !email.isSeen).map((email) => email.id),
+    scrollTarget: target === emails[0].id ? undefined : target,
+  };
+}
+
 export default function ThreadScreen() {
   const { threadId, mailboxId } = useLocalSearchParams<{ threadId: string; mailboxId?: string }>();
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const swipeable = useRef<SwipeableMethods>(null);
+  const scroll = useRef<ScrollView>(null);
   const isPreview = useIsPreview();
   const mailboxes = useMailboxes();
   const emailsQuery = useThreadEmails(threadId, mailboxId);
   const reminder = useThreadReminder(threadId, mailboxId);
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
+  const opening = useRef<ReturnType<typeof threadOpening> | null>(null);
+  if (!opening.current && emails.length > 0) opening.current = threadOpening(emails);
+  const start = opening.current;
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
+  const userUnread = useRef(new Set<string>());
+  const markedOpening = useRef(false);
+  const scrolled = useRef(false);
   const [replyMenuVisible, setReplyMenuVisible] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
@@ -53,7 +73,6 @@ export default function ThreadScreen() {
   const threadActions = useThreadActions(setMoving, setCategorizing);
 
   const mailbox = mailboxes.find((candidate) => candidate.id === mailboxId);
-  const reference: ThreadReference | null = mailboxId ? { mailboxId, threadId } : null;
   const latest = emails[emails.length - 1];
   const flagged = emails.some((email) => email.isFlagged);
   const thread: ThreadSummary | null = useMemo(
@@ -77,8 +96,13 @@ export default function ThreadScreen() {
         : null,
     [latest, mailboxId, threadId, emails, flagged, reminder],
   );
-  const unreadIds = emails.filter((email) => !email.isSeen).map((email) => email.id);
-  const unreadKey = unreadIds.join(',');
+  const expandedIds = expanded ?? start?.expanded;
+  const pinned = useMemo(() => {
+    const ids = new Set(start?.pinned);
+    for (const email of emails) if (!start?.emailIds.has(email.id)) ids.add(email.id);
+    return ids;
+  }, [emails, start]);
+  const items = useMemo(() => layoutThread(emails, pinned, unfolded), [emails, pinned, unfolded]);
   const gone = !emailsQuery.isLoading && emails.length === 0;
   const left = useRef(false);
   const leave = useCallback(() => {
@@ -93,34 +117,105 @@ export default function ThreadScreen() {
     }, [gone, isPreview, leave]),
   );
 
-  useEffect(() => {
-    if (expanded === null && emails.length > 0) {
-      setExpanded(new Set([...emails.filter((email) => !email.isSeen).map((email) => email.id), emails[emails.length - 1].id]));
-    }
-  }, [emails, expanded]);
-
   useFocusEffect(
     useCallback(() => {
-      if (unreadIds.length === 0 || isPreview) return;
-      const markRead = reference ? setThreadRead(reference, true) : mailCore().setKeywords(unreadIds, [Keyword.Seen], []);
+      if (!start || isPreview || markedOpening.current) return;
+      markedOpening.current = true;
+      if (start.unreadIds.length === 0) return;
+      const markRead = mailboxId
+        ? setThreadRead({ mailboxId, threadId }, true)
+        : mailCore().setKeywords(start.unreadIds, [Keyword.Seen], []);
       markRead.catch(() => undefined);
-    }, [unreadKey, isPreview]),
+    }, [start, isPreview, mailboxId, threadId]),
   );
+
+  useEffect(() => {
+    if (!start || isPreview) return;
+    const arrived = emails
+      .filter((email) => !email.isSeen && !start.emailIds.has(email.id) && !userUnread.current.has(email.id))
+      .map((email) => email.id);
+    if (arrived.length > 0) mailCore().setKeywords(arrived, [Keyword.Seen], []).catch(() => undefined);
+  }, [emails, start, isPreview]);
 
   const toggle = useCallback((emailId: string) => {
     setExpanded((current) => {
-      const next = new Set(current ?? []);
-      if (next.has(emailId)) next.delete(emailId);
-      else next.add(emailId);
+      const next = new Set(current ?? opening.current?.expanded);
+      if (!next.delete(emailId)) next.add(emailId);
       return next;
     });
   }, []);
 
-  const compose = (mode: ComposeMode) => {
+  const scrollToCard = useCallback((_emailId: string, y: number) => {
+    if (scrolled.current) return;
+    scrolled.current = true;
+    scroll.current?.scrollTo({ y, animated: false });
+  }, []);
+
+  const compose = (mode: ComposeMode, emailId = latest?.id) => {
     setReplyMenuVisible(false);
-    if (!latest) return;
-    router.push({ pathname: '/compose', params: { mode, emailId: latest.id, threadId, mailboxId: mailboxId ?? '' } });
+    if (!emailId) return;
+    router.push({ pathname: '/compose', params: { mode, emailId, threadId, mailboxId: mailboxId ?? '' } });
   };
+
+  const refreshThread = () => queryClient.invalidateQueries({ queryKey: queryKeys.thread(threadId, mailboxId) });
+  const setMessageKeywords = (emailIds: string[], add: Keyword[], remove: Keyword[]) =>
+    mailCore().setKeywords(emailIds, add, remove).catch(() => undefined).then(refreshThread);
+  const markUnread = (emailIds: string[]) => {
+    for (const emailId of emailIds) userUnread.current.add(emailId);
+    return setMessageKeywords(emailIds, [], [Keyword.Seen]);
+  };
+  const confirmDeleteForever = () =>
+    new Promise<boolean>((resolve) =>
+      Alert.alert(t('threads.deleteForeverTitle'), t('threads.deleteForeverMessage'), [
+        { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+        { text: t('threads.deleteForever'), style: 'destructive', onPress: () => resolve(true) },
+      ]),
+    );
+  const deleteMessage = async (email: EmailSummary) => {
+    if (!thread) return false;
+    const forever = threadActions.confirms('delete', thread);
+    if (forever && !(await confirmDeleteForever())) return false;
+    try {
+      const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
+      const undoable = moves
+        .filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0)
+        .map(({ relocation, sourceMailboxId }) => ({ relocation, sourceMailboxId }));
+      if (!forever && undoable.length > 0) useUndoStore.getState().show({ label: t('undo.trashed'), moves: undoable });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshThread();
+    }
+  };
+  const runMessageAction = (action: MessageActionId, email: EmailSummary): unknown => {
+    switch (action) {
+      case 'reply':
+      case 'replyAll':
+      case 'forward':
+        return compose(action, email.id);
+      case 'viewSource':
+        return openSource(email.id, t('reader.source')).catch(() => Alert.alert(t('reader.loadFailed')));
+      case 'markRead':
+        return setMessageKeywords([email.id], [Keyword.Seen], []);
+      case 'markUnread':
+        return markUnread([email.id]);
+      case 'markUnreadFromHere':
+        return markUnread(emails.slice(emails.findIndex((candidate) => candidate.id === email.id)).map((candidate) => candidate.id));
+      case 'flag':
+        return setMessageKeywords([email.id], [Keyword.Flagged], []);
+      case 'unflag':
+        return setMessageKeywords([email.id], [], [Keyword.Flagged]);
+      case 'delete':
+        return deleteMessage(email);
+    }
+  };
+  const latestMessageAction = useRef(runMessageAction);
+  latestMessageAction.current = runMessageAction;
+  const onMessageAction = useCallback(
+    (action: MessageActionId, email: EmailSummary) => latestMessageAction.current(action, email),
+    [],
+  );
 
   const leaveAfter = async (work: Promise<unknown>) => {
     if ((await work) !== false) leave();
@@ -133,34 +228,10 @@ export default function ThreadScreen() {
   };
 
   const actions: ThreadActionId[] = thread ? [...threadActions.actionsFor(thread), 'viewSource'] : [];
-  const removeAction: ThreadActionId = actions.includes('archive') ? 'archive' : 'delete';
   const runMenuAction = (action: ThreadActionId) => {
     if (COMPOSE_ACTIONS.includes(action)) compose(action as ComposeMode);
     else if (thread) onAction(action, thread);
   };
-  const swipeButton = (action: ThreadActionId, color: string) => {
-    const { label, Icon } = THREAD_ACTION_PRESENTATION[action];
-    return (
-      <Pressable
-        key={action}
-        accessibilityRole="button"
-        accessibilityLabel={t(label)}
-        onPress={() => {
-          swipeable.current?.close();
-          runMenuAction(action);
-        }}
-        style={styles.swipeButton}
-      >
-        <View style={[styles.swipeCircle, { backgroundColor: color }]}>
-          <Icon size={24} color="#ffffff" />
-        </View>
-        <Typography variant="caption" color="secondary" numberOfLines={1}>
-          {t(label)}
-        </Typography>
-      </Pressable>
-    );
-  };
-
   const toolbarIcon = (label: string, icon: ReactNode, onPress: () => void, disabled = false) => (
     <IconButton variant="plain" size={44} accessibilityLabel={label} onPress={onPress} disabled={disabled}>
       {icon}
@@ -176,33 +247,11 @@ export default function ThreadScreen() {
         ) : emails.length === 0 ? (
           <EmptyState title={t('reader.threadGone')} />
         ) : (
-          <ReanimatedSwipeable
-            ref={swipeable}
-            containerStyle={styles.flex}
-            childrenContainerStyle={styles.flex}
-            enabled={!!thread && !isPreview}
-            hitSlop={{ left: -BACK_SWIPE_EDGE }}
-            friction={1.5}
-            dragOffsetFromLeftEdge={30}
-            overshootFriction={8}
-            onSwipeableWillOpen={() => haptic()}
-            renderLeftActions={() => (
-              <View style={styles.swipeButtons} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {swipeButton('markUnread', '#0a84ff')}
-              </View>
-            )}
-            renderRightActions={() => (
-              <View style={styles.swipeButtons} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {swipeButton('reply', '#0a84ff')}
-                {swipeButton(flagged ? 'unflag' : 'flag', '#ff9500')}
-                {swipeButton(removeAction, removeAction === 'archive' ? '#af52de' : '#ff3b30')}
-              </View>
-            )}
-          >
           <ScrollView
+            ref={scroll}
             style={styles.flex}
             contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={[styles.content, { backgroundColor: colors.card }]}
+            contentContainerStyle={styles.content}
           >
             <View style={styles.titleBlock}>
               <SubjectTitle subject={latest?.subject || t('reader.noSubject')} />
@@ -212,14 +261,29 @@ export default function ThreadScreen() {
                 </Typography>
               ) : null}
             </View>
-            {emails.map((email) => (
-              <Fragment key={email.id}>
-                <View style={[styles.separator, { backgroundColor: colors.border }]} />
-                <MessageCard email={email} expanded={expanded?.has(email.id) ?? false} isLast={email === latest} onToggle={toggle} onAction={() => undefined} />
-              </Fragment>
-            ))}
+            {items.map((item) =>
+              item.kind === 'fold' ? (
+                <Pressable
+                  key={`fold:${item.key}`}
+                  accessibilityRole="button"
+                  onPress={() => setUnfolded((current) => new Set([...current, ...item.emailIds]))}
+                  style={[styles.fold, { backgroundColor: colors.card }]}
+                >
+                  <Typography color="primary">{t('reader.moreMessages', { count: item.emailIds.length })}</Typography>
+                </Pressable>
+              ) : (
+                <MessageCard
+                  key={item.email.id}
+                  email={item.email}
+                  expanded={expandedIds?.has(item.email.id) ?? false}
+                  isLast={item.email === latest}
+                  onToggle={toggle}
+                  onAction={onMessageAction}
+                  onLayout={item.email.id === start?.scrollTarget ? scrollToCard : undefined}
+                />
+              ),
+            )}
           </ScrollView>
-          </ReanimatedSwipeable>
         )}
       </SafeAreaView>
       {NATIVE_CHROME ? null : (
@@ -300,17 +364,16 @@ export default function ThreadScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: {
-    flexGrow: 1,
-    paddingBottom: 40,
-    overflow: 'hidden',
-    ...(NATIVE_CHROME ? { borderRadius: 24 } : { borderTopLeftRadius: 24, borderTopRightRadius: 24 }),
-  },
-  titleBlock: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14 },
+  content: { paddingBottom: 40 },
+  titleBlock: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 10 },
   mailbox: { marginTop: 4, fontSize: 13 },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
-  swipeButtons: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
-  swipeButton: { alignItems: 'center', gap: 6, width: 66 },
-  swipeCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  fold: {
+    marginHorizontal: 8,
+    marginVertical: 4,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    borderRadius: NATIVE_CHROME ? 24 : 16,
+  },
   toolbar: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
 });
