@@ -197,6 +197,24 @@ describe('reader', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
+  it('trashes a message held in several mailboxes without offering undo', async () => {
+    core.moveMessages.mockResolvedValue(
+      ['mailbox-inbox', 'mailbox-archive'].map((sourceMailboxId) => ({
+        sourceMailboxId,
+        relocation: { emailIds: ['email-2'], targetMailboxId: 'mailbox-trash' },
+      })),
+    );
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    swipeableMethods.close.mockClear();
+
+    await chooseMessageAction(0, 'Delete');
+
+    expect(core.moveMessages).toHaveBeenCalledTimes(1);
+    expect(useUndoStore.getState().entry).toBeNull();
+    expect(swipeableMethods.close).not.toHaveBeenCalled();
+  });
+
   it('puts a message back and offers no undo when deleting it moves nothing', async () => {
     core.moveMessages.mockResolvedValue([]);
     renderWithProviders(<ThreadScreen />);

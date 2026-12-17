@@ -183,10 +183,9 @@ export default function ThreadScreen() {
     try {
       const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
       if (moves.length === 0) return false;
-      const undoable = moves
-        .filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0)
-        .map(({ relocation, sourceMailboxId }) => ({ relocation, sourceMailboxId }));
-      if (!forever && undoable.length > 0) useUndoStore.getState().show({ label: t('undo.trashed'), moves: undoable });
+      if (!forever && moves.length === 1 && moves[0].relocation.targetMailboxId) {
+        useUndoStore.getState().show({ label: t('undo.trashed'), moves });
+      }
       return true;
     } catch {
       return false;
