@@ -260,6 +260,24 @@ describe('reader', () => {
     expect(swipeableMethods.close).not.toHaveBeenCalled();
   });
 
+  it('puts a message back when deleting it from the trash only moves it into the trash', async () => {
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
+    core.moveMessages.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-sent', relocation: { emailIds: ['email-2'], targetMailboxId: 'mailbox-trash' } },
+    ]);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    swipeableMethods.close.mockClear();
+
+    await chooseMessageAction(0, 'Delete');
+    await act(async () => alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!());
+
+    expect(core.moveMessages).toHaveBeenCalledTimes(1);
+    expect(swipeableMethods.close).toHaveBeenCalled();
+    expect(screen.getByText('Nadia Benali')).toBeOnTheScreen();
+  });
+
   it('leaves a message in place and closes its swipe when deleting it for good is cancelled', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);

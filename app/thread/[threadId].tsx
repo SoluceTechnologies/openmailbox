@@ -183,7 +183,7 @@ export default function ThreadScreen() {
     await slideAway?.();
     try {
       const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
-      if (moves.length === 0) return false;
+      if (moves.length === 0 || moves.some(({ relocation }) => relocation.targetMailboxId === thread.mailboxId)) return false;
       if (!forever && moves.length === 1 && moves[0].relocation.targetMailboxId) {
         useUndoStore.getState().show({ label: t('undo.trashed'), moves });
       }
