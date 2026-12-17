@@ -80,7 +80,8 @@ function SwipeAction({ label, Icon, color, onPress, side, index, count, width, c
   const position = useAnimatedStyle(() => {
     const revealed = side === 'right' ? -translation.value : translation.value;
     const resting = (SWIPE_GAP + CIRCLE_SIZE / 2 + fromEdge * SLOT) * (Math.max(revealed, width) / width);
-    const centre = edge ? resting + armed.value * ((revealed + contentInset) / 2 - resting) : resting;
+    const pill = Math.max(armed.value * 2 - 1, 0);
+    const centre = edge ? resting + pill * ((revealed + contentInset) / 2 - resting) : resting;
     const offset = centre + CIRCLE_SIZE / 2;
     return { transform: [{ translateX: side === 'right' ? -offset : offset }] };
   });
@@ -88,14 +89,15 @@ function SwipeAction({ label, Icon, color, onPress, side, index, count, width, c
     const revealed = side === 'right' ? -translation.value : translation.value;
     const share = Math.min(Math.max((revealed + contentInset - SWIPE_GAP - fromEdge * SLOT) / CIRCLE_SIZE, 0), 1);
     return {
-      opacity: edge ? share : share * (1 - armed.value),
+      opacity: edge ? share : share * Math.max(1 - armed.value * 2, 0),
       transform: [{ scale: UNREVEALED_SCALE + (1 - UNREVEALED_SCALE) * share }],
     };
   });
   const stretch = useAnimatedStyle(() => {
     if (!edge) return {};
     const revealed = side === 'right' ? -translation.value : translation.value;
-    return { width: CIRCLE_SIZE + armed.value * Math.max(revealed + contentInset - 2 * SWIPE_GAP - CIRCLE_SIZE, 0) };
+    const pill = Math.max(armed.value * 2 - 1, 0);
+    return { width: CIRCLE_SIZE + pill * Math.max(revealed + contentInset - 2 * SWIPE_GAP - CIRCLE_SIZE, 0) };
   });
   return (
     <Animated.View style={[styles.layer, side === 'right' ? styles.trailing : styles.leading, position]}>
@@ -168,7 +170,7 @@ function SwipeActions({ side, items, translation, contentInset, hidden, fullSwip
       const revealed = side === 'right' ? -translation.value : translation.value;
       if (!fullSwipe || revealed <= width) return false;
       const rowWidth = measure(frame)?.width;
-      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + SLOT / 2);
+      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + SLOT);
     },
     (now, before) => {
       if (now === (before ?? false)) return;
@@ -316,6 +318,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  caption: { width: SLOT + SWIPE_GAP, fontSize: 12, lineHeight: 16 },
+  caption: { width: SLOT, fontSize: 12, lineHeight: 16 },
   swipedContent: { overflow: 'hidden' },
 });

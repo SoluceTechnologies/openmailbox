@@ -107,7 +107,7 @@ describe('SwipeableItem', () => {
     );
   });
 
-  it('arms past 55 % of the width or the circles and half a circle, whichever is further', () => {
+  it('arms past 55 % of the width or one circle beyond the open circles, whichever is further', () => {
     reanimated.measure = jest.fn(() => ({ width: 390 }));
     const armsAt = (contentInset: number | undefined, revealed: number) => {
       const reactions = recordReactions();
@@ -124,10 +124,11 @@ describe('SwipeableItem', () => {
     };
     expect(armsAt(undefined, 214)).toEqual([false, false]);
     expect(armsAt(undefined, 215)).toEqual([true, false]);
-    expect(armsAt(undefined, 220)).toEqual([true, false]);
-    expect(armsAt(undefined, 221)).toEqual([true, true]);
+    expect(armsAt(undefined, 250)).toEqual([true, false]);
+    expect(armsAt(undefined, 251)).toEqual([true, true]);
     expect(armsAt(8, 214)).toEqual([false, false]);
-    expect(armsAt(8, 215)).toEqual([true, true]);
+    expect(armsAt(8, 242)).toEqual([true, false]);
+    expect(armsAt(8, 243)).toEqual([true, true]);
   });
 
   it('captions each circle in small secondary text', () => {
@@ -135,8 +136,32 @@ describe('SwipeableItem', () => {
     startSwipe();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeOnTheScreen();
     expect(StyleSheet.flatten(screen.getByText('Delete').props.style)).toMatchObject({
+      width: 60,
       fontSize: 12,
       color: lightTheme.colors.textSecondary,
     });
+  });
+
+  it('never lets two captions overlap while the outer circle stretches into a pill', () => {
+    const updaters: (() => { opacity?: number; transform?: { translateX?: number }[] })[] = [];
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      updaters.push(updater as () => { opacity?: number; transform?: { translateX?: number }[] });
+      return {};
+    });
+    renderWithProviders(<Item items={makeItems()} />);
+    startSwipe();
+    const trailing = updaters.slice(-9);
+    const armed = screen.UNSAFE_root.findAll((node) => node.props.side === 'right' && node.props.armed !== undefined)[0].props.armed;
+    const centre = (button: number) => -(trailing[button * 3]().transform?.[0]?.translateX ?? 0) - 25;
+    const opacity = (button: number) => trailing[button * 3 + 1]().opacity ?? 0;
+    translation().value = -250;
+    for (const step of [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]) {
+      armed.value = step;
+      for (const neighbour of [0, 1]) {
+        if (opacity(neighbour) > 0) expect(Math.abs(centre(2) - centre(neighbour))).toBeGreaterThanOrEqual(60);
+      }
+    }
+    expect([opacity(0), opacity(1), centre(2)]).toEqual([0, 0, 125]);
+    translation().value = 0;
   });
 });
