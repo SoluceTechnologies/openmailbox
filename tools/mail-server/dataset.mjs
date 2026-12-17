@@ -142,6 +142,16 @@ const conversations = [
       { from: 'marco', text: 'Hi Alice,\n\nThe new mockup is much easier to read. Two remarks: the contrast of the secondary buttons and the size of the headings on mobile.' },
     ],
   },
+  {
+    key: 'roadmap',
+    subject: 'Q1 roadmap review',
+    unread: 3,
+    messages: Array.from({ length: 24 }, (_, index) => {
+      const from = ['claire', 'alice', 'thomas'][index % 3];
+      const text = index === 0 ? 'Hi Alice,\n\nLet\'s review the Q1 roadmap together. Please share your thoughts on the priorities.' : `Point ${index}: I agree with the plan, let\'s keep this item for Q1.`;
+      return from === 'alice' ? { from, to: ['claire', 'thomas'], text } : { from, to: ['alice'], text };
+    }),
+  },
 ];
 
 const notifications = [
@@ -204,10 +214,12 @@ function addConversation(mailboxes, conversation, start, random) {
     ids.push(messageId);
     const fromAlice = message.from === 'alice';
     const isLast = index === conversation.messages.length - 1;
+    const inboxAfter = conversation.messages.slice(index + 1).filter((later) => later.from !== 'alice').length;
+    const unread = !fromAlice && inboxAfter < (conversation.unread ?? 0);
     mailboxes.add(alice.email, fromAlice ? 'Sent' : 'INBOX', {
       raw,
       date,
-      flags: fromAlice || !isLast ? ['\\Seen'] : random() < 0.5 ? ['\\Seen'] : [],
+      flags: unread ? [] : fromAlice || !isLast ? ['\\Seen'] : random() < 0.5 ? ['\\Seen'] : [],
     });
   });
 }
