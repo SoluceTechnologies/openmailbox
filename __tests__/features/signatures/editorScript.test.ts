@@ -17,10 +17,17 @@ describe('sanitize', () => {
     expect(clean('<p onclick="x()">Hi<script>alert(1)</script></p>').innerHTML).toBe('<p>Hi</p>');
   });
 
-  it('keeps https images only', () => {
-    expect(clean('<img src="http://a/logo.png"><img src="https://a/logo.png" width="80">').innerHTML).toBe(
-      '<img src="https://a/logo.png" width="80">',
-    );
+  it('keeps https and base64 raster images only', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo=\n';
+    expect(
+      clean(
+        `<img src="http://a/logo.png"><img src="https://a/logo.png" width="80"><img src="${png}">` +
+          '<img src="DATA:IMAGE/JPEG;BASE64,/9j/4A==">' +
+          '<img src="data:image/svg+xml;base64,PHN2Zz4=">' +
+          '<img src="data:text/html;base64,PGI+">' +
+          '<img src="javascript:alert(1)">',
+      ).innerHTML,
+    ).toBe(`<img src="https://a/logo.png" width="80"><img src="${png}"><img src="DATA:IMAGE/JPEG;BASE64,/9j/4A==">`);
   });
 
   it('keeps only web, mail and phone links', () => {

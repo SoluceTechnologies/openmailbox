@@ -17,7 +17,7 @@ import { IconButton, ScreenHeader, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { goBack } from '@/utils/navigation';
 
-const MAX_BYTES = 32 * 1024;
+const MAX_BYTES = 128 * 1024;
 
 export default function SignatureScreen() {
   const { t } = useTranslation();
