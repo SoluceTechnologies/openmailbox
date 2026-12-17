@@ -287,7 +287,11 @@
     "unsubscribeMessage": "De afzender van de lijst wordt gevraagd deze berichten niet meer te sturen.",
     "unsubscribeTitle": "Afmelden voor deze lijst?",
     "unsubscribed": "Afgemeld voor deze lijst.",
-    "viewSource": "Bron bekijken"
+    "viewSource": "Bron bekijken",
+    "markUnreadFromHere": "Vanaf hier als ongelezen markeren",
+    "messageActions": "Berichtacties",
+    "moreMessages_one": "{{count}} bericht meer",
+    "moreMessages_other": "{{count}} berichten meer"
   },
   "reminders": {
     "action": "Herinner mij…",

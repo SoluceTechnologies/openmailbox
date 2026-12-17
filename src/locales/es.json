@@ -287,7 +287,11 @@
     "unsubscribeMessage": "Se pide al remitente de la lista que deje de enviar estos mensajes.",
     "unsubscribeTitle": "¿Darse de baja de esta lista?",
     "unsubscribed": "Te has dado de baja de esta lista.",
-    "viewSource": "Ver código fuente"
+    "viewSource": "Ver código fuente",
+    "markUnreadFromHere": "Marcar como no leído desde aquí",
+    "messageActions": "Acciones del mensaje",
+    "moreMessages_one": "{{count}} mensaje más",
+    "moreMessages_other": "{{count}} mensajes más"
   },
   "reminders": {
     "action": "Recordármelo…",

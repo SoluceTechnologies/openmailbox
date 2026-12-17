@@ -287,7 +287,11 @@
     "unsubscribeMessage": "Der Absender der Liste wird gebeten, diese Nachrichten nicht mehr zu senden.",
     "unsubscribeTitle": "Von dieser Liste abmelden?",
     "unsubscribed": "Von dieser Liste abgemeldet.",
-    "viewSource": "Quelltext anzeigen"
+    "viewSource": "Quelltext anzeigen",
+    "markUnreadFromHere": "Ab hier als ungelesen markieren",
+    "messageActions": "Nachrichtenaktionen",
+    "moreMessages_one": "{{count}} weitere Nachricht",
+    "moreMessages_other": "{{count}} weitere Nachrichten"
   },
   "reminders": {
     "action": "Erinnern…",

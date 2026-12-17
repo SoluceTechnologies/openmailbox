@@ -287,7 +287,11 @@
     "unsubscribeMessage": "L'expéditeur de la liste est prié de ne plus envoyer ces messages.",
     "unsubscribeTitle": "Se désabonner de cette liste ?",
     "unsubscribed": "Désabonné de cette liste.",
-    "viewSource": "Afficher la source"
+    "viewSource": "Afficher la source",
+    "markUnreadFromHere": "Marquer comme non lu à partir d'ici",
+    "messageActions": "Actions du message",
+    "moreMessages_one": "{{count}} message de plus",
+    "moreMessages_other": "{{count}} messages de plus"
   },
   "reminders": {
     "action": "Me rappeler…",

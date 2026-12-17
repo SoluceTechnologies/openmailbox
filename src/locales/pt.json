@@ -287,7 +287,11 @@
     "unsubscribeMessage": "O remetente da lista é solicitado a deixar de enviar estas mensagens.",
     "unsubscribeTitle": "Cancelar a subscrição desta lista?",
     "unsubscribed": "Subscrição desta lista cancelada.",
-    "viewSource": "Ver código-fonte"
+    "viewSource": "Ver código-fonte",
+    "markUnreadFromHere": "Marcar como por ler a partir daqui",
+    "messageActions": "Ações da mensagem",
+    "moreMessages_one": "mais {{count}} mensagem",
+    "moreMessages_other": "mais {{count}} mensagens"
   },
   "reminders": {
     "action": "Lembrar-me…",

@@ -287,7 +287,11 @@
     "unsubscribeMessage": "Il mittente della lista viene invitato a non inviare più questi messaggi.",
     "unsubscribeTitle": "Annullare l'iscrizione a questa lista?",
     "unsubscribed": "Iscrizione a questa lista annullata.",
-    "viewSource": "Mostra sorgente"
+    "viewSource": "Mostra sorgente",
+    "markUnreadFromHere": "Segna come da leggere da qui",
+    "messageActions": "Azioni del messaggio",
+    "moreMessages_one": "{{count}} messaggio in più",
+    "moreMessages_other": "{{count}} messaggi in più"
   },
   "reminders": {
     "action": "Ricordamelo…",

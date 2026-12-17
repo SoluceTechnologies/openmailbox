@@ -299,7 +299,13 @@
     "unsubscribeMessage": "Отправителю рассылки будет отправлен запрос прекратить отправку этих писем.",
     "unsubscribeTitle": "Отписаться от этой рассылки?",
     "unsubscribed": "Вы отписались от этой рассылки.",
-    "viewSource": "Показать исходный код"
+    "viewSource": "Показать исходный код",
+    "markUnreadFromHere": "Отметить как непрочитанное отсюда",
+    "messageActions": "Действия с сообщением",
+    "moreMessages_one": "Ещё {{count}} сообщение",
+    "moreMessages_other": "Ещё {{count}} сообщений",
+    "moreMessages_few": "Ещё {{count}} сообщения",
+    "moreMessages_many": "Ещё {{count}} сообщений"
   },
   "reminders": {
     "action": "Напомнить…",

@@ -287,7 +287,11 @@
     "unsubscribeMessage": "Lo mandaire de la lista es pregat de pas pus mandar aqueles messatges.",
     "unsubscribeTitle": "Se desabonar d'aquesta lista ?",
     "unsubscribed": "Desabonat d'aquesta lista.",
-    "viewSource": "Veire la font"
+    "viewSource": "Veire la font",
+    "markUnreadFromHere": "Marcar coma pas legit a partir d'aquí",
+    "messageActions": "Accions del messatge",
+    "moreMessages_one": "{{count}} messatge de mai",
+    "moreMessages_other": "{{count}} messatges de mai"
   },
   "reminders": {
     "action": "Me rapelar…",

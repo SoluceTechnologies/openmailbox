@@ -287,7 +287,11 @@
     "unsubscribeMessage": "将要求该列表的发件人停止发送此类邮件。",
     "unsubscribeTitle": "退订此列表？",
     "unsubscribed": "已退订此列表。",
-    "viewSource": "查看源代码"
+    "viewSource": "查看源代码",
+    "markUnreadFromHere": "从此处标记为未读",
+    "messageActions": "邮件操作",
+    "moreMessages_one": "另有 {{count}} 封邮件",
+    "moreMessages_other": "另有 {{count}} 封邮件"
   },
   "reminders": {
     "action": "提醒我…",

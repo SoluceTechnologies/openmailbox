@@ -287,7 +287,11 @@
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
     "unsubscribeTitle": "Unsubscribe from this list?",
     "unsubscribed": "Unsubscribed from this list.",
-    "viewSource": "View Source"
+    "viewSource": "View Source",
+    "markUnreadFromHere": "Mark as Unread from Here",
+    "messageActions": "Message Actions",
+    "moreMessages_one": "{{count}} more message",
+    "moreMessages_other": "{{count}} more messages"
   },
   "reminders": {
     "action": "Remind Me…",
