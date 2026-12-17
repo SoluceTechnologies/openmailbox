@@ -18,6 +18,7 @@ import type { ThreadActionId } from '../threadActions';
 
 export const ACTION_WIDTH = 80;
 export const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
+  reply: '#0a84ff',
   markRead: '#109be6',
   markUnread: '#109be6',
   flag: '#ff9500',
@@ -34,6 +35,7 @@ export const CONTENT_BACK_SWIPE_ACTIVATION = 10;
 export const BACK_SWIPE_EDGE = 20;
 const CIRCLE_SIZE = 52;
 const UNREVEALED_SCALE = 0.6;
+const CIRCLE_FRAME_HEIGHT = 160;
 
 export type Side = 'left' | 'right';
 
@@ -65,11 +67,15 @@ function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, t
   const reveal = useAnimatedStyle(() => {
     const revealed = side === 'right' ? -translation.value : translation.value;
     const share = Math.min(Math.max(revealed / ACTION_WIDTH - (count - 1 - index), 0), 1);
-    const growth = {
+    return {
       opacity: edge ? share : share * (1 - armed.value),
       transform: [{ scale: UNREVEALED_SCALE + (1 - UNREVEALED_SCALE) * share }],
     };
-    return circle && edge ? { ...growth, width: ACTION_WIDTH + armed.value * Math.max(revealed - ACTION_WIDTH, 0) } : growth;
+  });
+  const stretch = useAnimatedStyle(() => {
+    if (!circle || !edge) return {};
+    const revealed = side === 'right' ? -translation.value : translation.value;
+    return { width: ACTION_WIDTH + armed.value * Math.max(revealed - ACTION_WIDTH, 0) };
   });
   return (
     <Animated.View style={[styles.layer, side === 'right' ? styles.trailing : styles.leading, position]}>
@@ -79,7 +85,7 @@ function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, t
         onPress={onPress}
         style={[styles.action, !circle && { backgroundColor: color }, { alignItems: side === 'right' ? 'flex-start' : 'flex-end' }]}
       >
-        <Animated.View style={[circle ? styles.circleContent : styles.content, reveal]}>
+        <Animated.View style={[circle ? styles.circleContent : styles.content, reveal, stretch]}>
           {circle ? (
             <View style={[styles.circle, { backgroundColor: color }]}>
               <Icon size={24} color="#ffffff" />
@@ -125,7 +131,7 @@ export function SwipeActions({ side, items, translation, shape, hidden, fullSwip
   );
   return (
     <>
-      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && styles.circleFrame]}>
         {items.map((item, index) => (
           <SwipeAction
             key={index}
@@ -151,6 +157,7 @@ const styles = StyleSheet.create({
   action: { flex: 1, justifyContent: 'center' },
   content: { width: ACTION_WIDTH, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   circleContent: { width: ACTION_WIDTH, alignItems: 'center', gap: 6 },
+  circleFrame: { maxHeight: CIRCLE_FRAME_HEIGHT },
   circle: {
     alignSelf: 'stretch',
     height: CIRCLE_SIZE,

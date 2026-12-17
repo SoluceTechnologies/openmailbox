@@ -215,7 +215,7 @@ export default function ThreadScreen() {
             {emails.map((email) => (
               <Fragment key={email.id}>
                 <View style={[styles.separator, { backgroundColor: colors.border }]} />
-                <MessageCard email={email} expanded={expanded?.has(email.id) ?? false} onToggle={toggle} />
+                <MessageCard email={email} expanded={expanded?.has(email.id) ?? false} isLast={email === latest} onToggle={toggle} onAction={() => undefined} />
               </Fragment>
             ))}
           </ScrollView>
