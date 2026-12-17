@@ -52,7 +52,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
   const swipeable = useRef<SwipeableMethods>(null);
-  const { style: removalStyle, onLayout: onRemovalLayout, remove, restore, removing } = useRemoval(email.id);
+  const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(email.id);
   const sender = email.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
   const recipientsLine = t('reader.toRecipients', { recipients: [...email.to, ...email.cc].map(displayName).join(', ') });
@@ -96,11 +96,8 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   }, [t, readAction, flagAction, onMenuAction, removing]);
 
   const handleLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      onRemovalLayout(event);
-      onLayout?.(email.id, event.nativeEvent.layout.y);
-    },
-    [onRemovalLayout, onLayout, email.id],
+    (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y),
+    [onLayout, email.id],
   );
 
   const toggle = () => onToggle(email.id);
@@ -117,7 +114,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={44} />;
 
   return (
-    <Animated.View style={[styles.removable, removalStyle]} onLayout={handleLayout}>
+    <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>
       <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {showDetails ? (

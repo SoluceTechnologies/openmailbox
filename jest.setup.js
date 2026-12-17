@@ -147,6 +147,7 @@ jest.mock('react-native-reanimated', () => {
     useSharedValue: (value) => ({ value }),
     useAnimatedStyle: () => ({}),
     useAnimatedRef: () => ({ current: null }),
+    measure: () => null,
     useAnimatedKeyboard: () => ({ height: { value: 0 }, state: { value: 0 } }),
     useAnimatedScrollHandler: (handler) => handler,
     useAnimatedReaction: () => undefined,

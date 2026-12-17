@@ -42,7 +42,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
   const { t } = useTranslation();
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
-  const { style: removalStyle, onLayout: onRemovalLayout, remove, restore, removing } = useRemoval(thread.key);
+  const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(thread.key);
   const swipedCard = useSwipedCard();
 
   useEffect(() => {
@@ -108,7 +108,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
   }, [selecting, actions, swipedCard.style]);
 
   return (
-    <Animated.View style={[styles.removable, removalStyle]} onLayout={onRemovalLayout}>
+    <Animated.View ref={removalRef} style={[styles.removable, removalStyle]}>
       <SwipeableItem
         itemKey={thread.key}
         swipeableRef={swipeable}

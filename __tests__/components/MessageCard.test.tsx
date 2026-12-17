@@ -85,6 +85,11 @@ describe('MessageCard', () => {
   beforeEach(() => swipeableMethods.close.mockClear());
   afterEach(() => jest.restoreAllMocks());
 
+  it('asks for no layout callback unless the screen scrolls to the card', () => {
+    setup({ expanded: true });
+    expect(screen.UNSAFE_root.findAll((node) => node.props.onLayout !== undefined).length).toBe(0);
+  });
+
   it('opens a collapsed card from its header', () => {
     const { onToggle } = setup();
     fireEvent.press(screen.getByText('Claire Dubois'));

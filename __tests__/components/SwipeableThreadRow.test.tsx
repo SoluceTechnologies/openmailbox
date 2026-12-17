@@ -87,6 +87,11 @@ describe('SwipeableThreadRow', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
+  it('asks for no layout callback while the row sits in the list', () => {
+    setup();
+    expect(screen.UNSAFE_root.findAll((node) => node.props.onLayout !== undefined).length).toBe(0);
+  });
+
   it('marks an unread thread as read from the leading swipe', () => {
     const { thread, onAction } = setup();
     startSwipe();

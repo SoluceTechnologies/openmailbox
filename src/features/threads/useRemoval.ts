@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { Dimensions, type LayoutChangeEvent } from 'react-native';
-import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Dimensions } from 'react-native';
+import Animated, { measure, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Side } from './components/SwipeActions';
@@ -10,9 +10,9 @@ const SLIDE_DURATION = 180;
 const COLLAPSE_DURATION = 200;
 
 export function useRemoval(key: string) {
+  const ref = useAnimatedRef<Animated.View>();
   const offset = useSharedValue(0);
   const height = useSharedValue(AUTO_HEIGHT);
-  const measuredHeight = useRef(0);
   const removing = useRef(false);
 
   const restore = useCallback(() => {
@@ -29,15 +29,10 @@ export function useRemoval(key: string) {
     transform: [{ translateX: offset.value }],
   }));
 
-  const onLayout = useCallback((event: LayoutChangeEvent) => {
-    measuredHeight.current = event.nativeEvent.layout.height;
-  }, []);
-
   const remove = useCallback(
     (side: Side) =>
       new Promise<void>((resolve) => {
         removing.current = true;
-        const from = measuredHeight.current;
         const distance = Dimensions.get('window').width;
         const finish = () => resolve();
         offset.value = withTiming(side === 'right' ? -distance : distance, { duration: SLIDE_DURATION }, (slid) => {
@@ -45,12 +40,12 @@ export function useRemoval(key: string) {
             scheduleOnRN(finish);
             return;
           }
-          height.value = from;
+          height.value = measure(ref)?.height ?? 0;
           height.value = withTiming(0, { duration: COLLAPSE_DURATION }, () => scheduleOnRN(finish));
         });
       }),
-    [offset, height],
+    [ref, offset, height],
   );
 
-  return { style, onLayout, remove, restore, removing };
+  return { ref, style, remove, restore, removing };
 }
