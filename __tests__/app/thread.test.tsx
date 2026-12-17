@@ -20,6 +20,7 @@ const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 let mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
+let mockFocused = true;
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useRouter: () => mockRouter,
@@ -31,6 +32,7 @@ jest.mock('expo-router', () => ({
   },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
+  useIsFocused: () => mockFocused,
 }));
 
 const FIRST = makeEmail({ id: 'email-1', isSeen: true, receivedAt: NOW - 7_200_000, preview: 'Bonjour à tous.' });
@@ -69,6 +71,7 @@ describe('reader', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
+    mockFocused = true;
     useUndoStore.setState({ entry: null });
     queryClient.clear();
     queryClient.setQueryData(queryKeys.mailboxes, [
@@ -331,6 +334,27 @@ describe('reader', () => {
     core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
     await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
     expect(await screen.findByText('Paul Girard')).toBeOnTheScreen();
+    await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
+  });
+
+  it('marks a message that arrives under another screen read only once the thread is shown again', async () => {
+    const LATE = makeEmail({
+      id: 'email-3',
+      from: [{ name: 'Paul Girard', email: 'paul@example.org' }],
+      isSeen: false,
+      receivedAt: NOW - 60_000,
+    });
+    const { rerender } = renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    mockFocused = false;
+    core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    expect(await screen.findByText('Paul Girard')).toBeOnTheScreen();
+    expect(core.setKeywords).not.toHaveBeenCalled();
+
+    mockFocused = true;
+    rerender(<ThreadScreen />);
+
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });
 

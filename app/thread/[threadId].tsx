@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useFocusEffect, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
+import { Stack, useFocusEffect, useIsFocused, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react-native';
@@ -55,6 +55,7 @@ export default function ThreadScreen() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const isPreview = useIsPreview();
+  const focused = useIsFocused();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
@@ -134,12 +135,12 @@ export default function ThreadScreen() {
   );
 
   useEffect(() => {
-    if (!start || isPreview || left.current) return;
+    if (!start || isPreview || !focused || left.current) return;
     const arrived = emails
       .filter((email) => !email.isSeen && !start.emailIds.has(email.id) && !userUnread.current.has(email.id))
       .map((email) => email.id);
     if (arrived.length > 0) mailCore().setKeywords(arrived, [Keyword.Seen], []).catch(() => undefined);
-  }, [emails, start, isPreview]);
+  }, [emails, start, isPreview, focused]);
 
   const toggle = useCallback((emailId: string) => {
     setExpanded((current) => {
