@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useMemo, useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { FlashList } from '@shopify/flash-list';
@@ -11,6 +12,7 @@ import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
+import type { RowSurface } from '@/features/threads/components/ThreadRow';
 import { useThreadActions } from '@/features/threads/useThreadActions';
 import { EmptyState, Typography } from '@/ui/components';
 import { SegmentedPicker } from '@/ui/SegmentedPicker';
@@ -52,7 +54,17 @@ function Highlighted({ text, query, ...rest }: { text: string; query: string } &
   );
 }
 
-function SearchResultRow({ thread, query, onOpen }: { thread: ThreadSummary; query: string; onOpen: (thread: ThreadSummary) => void }) {
+function SearchResultRow({
+  thread,
+  query,
+  surface,
+  onOpen,
+}: {
+  thread: ThreadSummary;
+  query: string;
+  surface: RowSurface;
+  onOpen: (thread: ThreadSummary) => void;
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const email = thread.latest;
@@ -60,44 +72,48 @@ function SearchResultRow({ thread, query, onOpen }: { thread: ThreadSummary; que
   const senderName = displayName(sender) || t('threads.unknownSender');
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => onOpen(thread)}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : colors.background }]}
-    >
-      <View style={styles.indicator}>
-        {!email.isSeen ? (
-          <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
-        ) : email.isAnswered ? (
-          <Reply size={15} strokeWidth={2.5} color={colors.primary} />
-        ) : null}
-      </View>
-      <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} />
-      <View style={[styles.content, { borderBottomColor: colors.border }]}>
-        <View style={styles.line}>
+    <Animated.View style={surface.style}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onOpen(thread)}
+        accessibilityActions={surface.accessibilityActions}
+        onAccessibilityAction={surface.onAccessibilityAction}
+        style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}
+      >
+        <View style={styles.indicator}>
+          {!email.isSeen ? (
+            <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+          ) : email.isAnswered ? (
+            <Reply size={15} strokeWidth={2.5} color={colors.primary} />
+          ) : null}
+        </View>
+        <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} />
+        <View style={[styles.content, { borderBottomColor: colors.border }]}>
+          <View style={styles.line}>
+            <Highlighted
+              text={senderName}
+              query={query}
+              numberOfLines={1}
+              style={[styles.sender, { color: colors.text, fontWeight: email.isSeen ? '600' : '700' }]}
+            />
+            <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
+            <ChevronRight size={14} color={colors.textTertiary} />
+          </View>
           <Highlighted
-            text={senderName}
+            text={email.subject || t('reader.noSubject')}
             query={query}
             numberOfLines={1}
-            style={[styles.sender, { color: colors.text, fontWeight: email.isSeen ? '600' : '700' }]}
+            style={[styles.subject, { color: colors.text }]}
           />
-          <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
-          <ChevronRight size={14} color={colors.textTertiary} />
+          <Highlighted
+            text={snippetAround(email.preview ?? '', query)}
+            query={query}
+            numberOfLines={2}
+            style={[styles.preview, { color: colors.textSecondary }]}
+          />
         </View>
-        <Highlighted
-          text={email.subject || t('reader.noSubject')}
-          query={query}
-          numberOfLines={1}
-          style={[styles.subject, { color: colors.text }]}
-        />
-        <Highlighted
-          text={snippetAround(email.preview ?? '', query)}
-          query={query}
-          numberOfLines={2}
-          style={[styles.preview, { color: colors.textSecondary }]}
-        />
-      </View>
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -130,7 +146,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
       const actions = actionsOf(item);
       return (
         <SwipeableThreadRow thread={item} canArchive={actions.includes('archive')} menuActions={actions} onOpen={open} onAction={run} onMore={setSheetThread}>
-          <SearchResultRow thread={item} query={deferredQuery} onOpen={open} />
+          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={open} />}
         </SwipeableThreadRow>
       );
     },

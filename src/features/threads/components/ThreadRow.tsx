@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AlarmClock, ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
@@ -11,8 +12,17 @@ import { displayName } from '@/utils/addresses';
 import { formatListDate, formatReminderTime } from '@/utils/dates';
 import { haptic, ImpactFeedbackStyle } from '@/utils/haptics';
 
+import type { useSwipedCard } from './SwipeActions';
+
+export interface RowSurface {
+  style: ReturnType<typeof useSwipedCard>['style'];
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+}
+
 interface ThreadRowProps {
   thread: ThreadSummary;
+  surface: RowSurface;
   accountAccent?: string;
   onOpen: (thread: ThreadSummary) => void;
   onLongPress?: (thread: ThreadSummary) => void;
@@ -20,7 +30,7 @@ interface ThreadRowProps {
   showRecipients?: boolean;
 }
 
-function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, showRecipients }: ThreadRowProps) {
+function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, selected, showRecipients }: ThreadRowProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const recipients = [...thread.latest.to, ...thread.latest.cc];
@@ -32,73 +42,77 @@ function ThreadRowImpl({ thread, accountAccent, onOpen, onLongPress, selected, s
   const pendingReminder = thread.remindAt == null ? null : formatReminderTime(thread.remindAt);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, thread.reminded ? t('reminders.badge') : null, senderName, thread.latest.subject, formatListDate(thread.lastReceivedAt), pendingReminder ? t('reminders.pending', { when: pendingReminder }) : null].filter(Boolean).join(', ')}
-      onPress={() => onOpen(thread)}
-      onLongPress={
-        onLongPress
-          ? () => {
-              haptic(ImpactFeedbackStyle.Medium);
-              onLongPress(thread);
-            }
-          : undefined
-      }
-      delayLongPress={350}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : colors.background }]}
-    >
-      {selected !== undefined ? (
-        <View style={styles.checkbox}>
-          <Checkbox checked={selected} onPress={() => onOpen(thread)} accessibilityLabel={senderName} />
-        </View>
-      ) : null}
-      <View style={styles.indicator}>
-        {unread ? (
-          <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
-        ) : thread.latest.isAnswered ? (
-          <Reply size={15} strokeWidth={2.5} color={colors.primary} />
-        ) : null}
-      </View>
-      <ContactAvatar email={showRecipients ? sender?.email : (thread.latest.originalSender ?? sender?.email)} name={senderName} size={40} />
-      <View style={[styles.content, { borderBottomColor: colors.border }]}>
-        <View style={styles.line}>
-          {accountAccent ? <View style={[styles.accountDot, { backgroundColor: accountAccent }]} /> : null}
-          <View style={styles.senderLine}>
-            <Typography numberOfLines={1} style={[styles.sender, { color: colors.text, fontWeight: unread ? '700' : '600' }]}>
-              {senderName}
-            </Typography>
-            {thread.messageCount > 1 ? (
-              <Typography style={[styles.count, { color: colors.textSecondary }]}>{thread.messageCount}</Typography>
-            ) : null}
+    <Animated.View style={surface.style}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[unread ? t('threads.unread') : null, thread.latest.isAnswered ? t('threads.replied') : null, thread.reminded ? t('reminders.badge') : null, senderName, thread.latest.subject, formatListDate(thread.lastReceivedAt), pendingReminder ? t('reminders.pending', { when: pendingReminder }) : null].filter(Boolean).join(', ')}
+        onPress={() => onOpen(thread)}
+        onLongPress={
+          onLongPress
+            ? () => {
+                haptic(ImpactFeedbackStyle.Medium);
+                onLongPress(thread);
+              }
+            : undefined
+        }
+        delayLongPress={350}
+        accessibilityActions={surface.accessibilityActions}
+        onAccessibilityAction={surface.onAccessibilityAction}
+        style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}
+      >
+        {selected !== undefined ? (
+          <View style={styles.checkbox}>
+            <Checkbox checked={selected} onPress={() => onOpen(thread)} accessibilityLabel={senderName} />
           </View>
-          {thread.reminded ? (
-            <View style={styles.tag}>
-              <AlarmClock size={13} color={colors.primary} />
-              <Typography style={[styles.date, { color: colors.primary, fontWeight: '600' }]}>{t('reminders.badge')}</Typography>
+        ) : null}
+        <View style={styles.indicator}>
+          {unread ? (
+            <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+          ) : thread.latest.isAnswered ? (
+            <Reply size={15} strokeWidth={2.5} color={colors.primary} />
+          ) : null}
+        </View>
+        <ContactAvatar email={showRecipients ? sender?.email : (thread.latest.originalSender ?? sender?.email)} name={senderName} size={40} />
+        <View style={[styles.content, { borderBottomColor: colors.border }]}>
+          <View style={styles.line}>
+            {accountAccent ? <View style={[styles.accountDot, { backgroundColor: accountAccent }]} /> : null}
+            <View style={styles.senderLine}>
+              <Typography numberOfLines={1} style={[styles.sender, { color: colors.text, fontWeight: unread ? '700' : '600' }]}>
+                {senderName}
+              </Typography>
+              {thread.messageCount > 1 ? (
+                <Typography style={[styles.count, { color: colors.textSecondary }]}>{thread.messageCount}</Typography>
+              ) : null}
             </View>
-          ) : (
-            <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(thread.lastReceivedAt)}</Typography>
-          )}
-          <ChevronRight size={14} color={colors.textTertiary} />
-        </View>
-        <View style={styles.line}>
-          <Typography numberOfLines={1} style={[styles.subject, { color: colors.text, fontWeight: unread ? '600' : '400' }]}>
-            {thread.latest.subject || t('reader.noSubject')}
-          </Typography>
-          {thread.hasAttachment ? <Paperclip size={13} color={colors.textTertiary} /> : null}
-          {thread.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
-        </View>
-        <Typography numberOfLines={2} style={[styles.preview, { color: colors.textSecondary }]}>
-          {thread.latest.preview ?? ''}
-        </Typography>
-        {pendingReminder ? (
-          <View style={styles.tag}>
-            <AlarmClock size={12} color={colors.textSecondary} />
-            <Typography style={[styles.pending, { color: colors.textSecondary }]}>{pendingReminder}</Typography>
+            {thread.reminded ? (
+              <View style={styles.tag}>
+                <AlarmClock size={13} color={colors.primary} />
+                <Typography style={[styles.date, { color: colors.primary, fontWeight: '600' }]}>{t('reminders.badge')}</Typography>
+              </View>
+            ) : (
+              <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(thread.lastReceivedAt)}</Typography>
+            )}
+            <ChevronRight size={14} color={colors.textTertiary} />
           </View>
-        ) : null}
-      </View>
-    </Pressable>
+          <View style={styles.line}>
+            <Typography numberOfLines={1} style={[styles.subject, { color: colors.text, fontWeight: unread ? '600' : '400' }]}>
+              {thread.latest.subject || t('reader.noSubject')}
+            </Typography>
+            {thread.hasAttachment ? <Paperclip size={13} color={colors.textTertiary} /> : null}
+            {thread.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
+          </View>
+          <Typography numberOfLines={2} style={[styles.preview, { color: colors.textSecondary }]}>
+            {thread.latest.preview ?? ''}
+          </Typography>
+          {pendingReminder ? (
+            <View style={styles.tag}>
+              <AlarmClock size={12} color={colors.textSecondary} />
+              <Typography style={[styles.pending, { color: colors.textSecondary }]}>{pendingReminder}</Typography>
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

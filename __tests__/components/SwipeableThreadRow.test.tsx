@@ -7,6 +7,7 @@ import type { ThreadSummary } from '@openmailbox/mail-core';
 import { SWIPE_COLORS } from '@/features/threads/components/SwipeActions';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { lightTheme } from '@/theme';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, makeThread, NOW } from '../helpers/fixtures';
@@ -292,7 +293,7 @@ describe('SwipeableThreadRow', () => {
     expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
   });
 
-  it('rounds the row into a card only while it is swiped', () => {
+  it('turns the swiped row into a gray rounded card without clipping its separator', () => {
     jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
     const animatedStyles: (() => Record<string, unknown>)[] = [];
     jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
@@ -305,19 +306,19 @@ describe('SwipeableThreadRow', () => {
     });
     setup();
     const translation = screen.UNSAFE_root.findAll((node) => node.props.translation !== undefined)[0].props.translation;
-    const cornerStyle = () => animatedStyles.map((updater) => updater()).findLast((style) => 'borderRadius' in style);
+    const cardStyle = () => animatedStyles.map((updater) => updater()).findLast((style) => 'borderRadius' in style);
     const radiusAt = (offset: number) => {
       translation.value = offset;
       const radii = reactions.map(({ prepare }) => prepare()).filter((value) => typeof value === 'number');
       translation.value = 0;
       return radii.at(-1);
     };
-    const clipped = swipeable().findAll(
-      (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.overflow === 'hidden',
-    );
-    expect(clipped).toHaveLength(1);
-    expect(clipped[0].findByProps({ children: 'Lancement du projet Atlas' })).toBeTruthy();
-    expect(cornerStyle()).toEqual({ borderRadius: 0 });
+    const row = screen.getAllByRole('button').find((button) => /Lancement du projet Atlas/.test(button.props.accessibilityLabel ?? ''));
+    expect(StyleSheet.flatten(row?.props.style).backgroundColor).toBe('transparent');
+    expect(
+      swipeable().findAll((node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.overflow === 'hidden'),
+    ).toHaveLength(0);
+    expect(cardStyle()).toEqual({ borderRadius: 0, backgroundColor: lightTheme.colors.background });
     expect(radiusAt(0)).toBe(0);
     expect(radiusAt(-6)).toBe(6);
     expect(radiusAt(-120)).toBe(20);
@@ -329,7 +330,31 @@ describe('SwipeableThreadRow', () => {
       return radius === 20;
     });
     act(() => corners?.react(20, 0));
-    expect(cornerStyle()).toEqual({ borderRadius: 20 });
+    expect(cardStyle()).toEqual({ borderRadius: 20, backgroundColor: lightTheme.colors.pressed });
+  });
+
+  it('offers the swipe actions to screen readers on the row', () => {
+    const { thread, onAction, onMore } = setup();
+    const row = screen.getAllByRole('button').find((button) => /Lancement du projet Atlas/.test(button.props.accessibilityLabel ?? ''))!;
+    const actions: { name: string; label: string }[] = row.props.accessibilityActions;
+    expect(actions.map(({ label }) => label)).toEqual(['Read', 'More', 'Flag', 'Archive']);
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    for (const label of ['Read', 'More', 'Flag', 'Archive']) {
+      const actionName = actions.find((action) => action.label === label)!.name;
+      fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName } });
+    }
+    expect(onMore).toHaveBeenCalledWith(thread);
+    expect(onAction.mock.calls).toEqual([
+      ['markRead', thread],
+      ['flag', thread],
+      ['archive', thread, expect.any(Function)],
+    ]);
+  });
+
+  it('offers no swipe actions to screen readers while selecting', () => {
+    renderWithProviders(<SwipeableThreadRow thread={makeThread()} canArchive onOpen={jest.fn()} onAction={jest.fn()} onMore={jest.fn()} selected={false} />);
+    const row = screen.getAllByRole('button').find((button) => /Lancement du projet Atlas/.test(button.props.accessibilityLabel ?? ''));
+    expect(row?.props.accessibilityActions).toBeUndefined();
   });
 
   it('drops the swipe buttons of a recycled row', () => {

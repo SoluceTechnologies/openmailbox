@@ -207,10 +207,14 @@ function SwipedCornerTracker({ translation, radius }: { translation: SharedValue
   return null;
 }
 
-export function useSwipedCorners() {
+export function useSwipedCard() {
+  const { colors } = useTheme();
   const radius = useSharedValue(0);
-  const rounded = useAnimatedStyle(() => ({ borderRadius: radius.value }));
-  return { radius, style: [styles.swipedContent, rounded] };
+  const style = useAnimatedStyle(() => ({
+    borderRadius: radius.value,
+    backgroundColor: radius.value > 0 ? colors.pressed : colors.background,
+  }));
+  return { radius, style };
 }
 
 interface SwipeableItemProps {
@@ -220,11 +224,11 @@ interface SwipeableItemProps {
   hidden: boolean;
   enabled?: boolean;
   contentInset?: number;
-  swipedCorners?: ReturnType<typeof useSwipedCorners>;
+  swipeRadius?: SharedValue<number>;
   children: ReactNode;
 }
 
-export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, contentInset = 0, swipedCorners, children }: SwipeableItemProps) {
+export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, contentInset = 0, swipeRadius, children }: SwipeableItemProps) {
   const [open, setOpen] = useState<{ key: string; items: SwipeItems } | null>(null);
   const openItems = open?.key === itemKey ? open.items : null;
   const swiping = openItems !== null;
@@ -232,7 +236,6 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
   const latest = useRef({ itemKey, items, shown });
   latest.current = { itemKey, items, shown };
   const armedSide = useRef<Side | null>(null);
-  const cornerRadius = swipedCorners?.radius;
 
   const onOpenStartDrag = useCallback(() => setOpen({ key: latest.current.itemKey, items: latest.current.items }), []);
 
@@ -269,7 +272,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
   const renderRightActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => (
       <>
-        {cornerRadius ? <SwipedCornerTracker translation={translation} radius={cornerRadius} /> : null}
+        {swipeRadius ? <SwipedCornerTracker translation={translation} radius={swipeRadius} /> : null}
         <SwipeActions
           side="right"
           items={shown.right}
@@ -282,7 +285,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
         />
       </>
     ),
-    [cornerRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, onArm],
+    [swipeRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, onArm],
   );
 
   return (
@@ -300,7 +303,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
       renderLeftActions={shown.left.length > 0 ? renderLeftActions : undefined}
       renderRightActions={renderRightActions}
     >
-      {swipedCorners ? <Animated.View style={swipedCorners.style}>{children}</Animated.View> : children}
+      {children}
     </ReanimatedSwipeable>
   );
 }
@@ -319,5 +322,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   caption: { width: SLOT, fontSize: 12, lineHeight: 16 },
-  swipedContent: { overflow: 'hidden' },
 });

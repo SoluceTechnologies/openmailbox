@@ -44,6 +44,13 @@ describe('SearchResults', () => {
     expect(core.moveThread).toHaveBeenCalledWith('mailbox-inbox', 'thread-7', expect.any(Destination.Archive), expect.any(Number));
   });
 
+  it('offers the swipe actions of a result to screen readers', async () => {
+    renderWithProviders(<SearchResults query="atlas" />);
+    await screen.findByText('Claire Dubois');
+    const result = screen.getAllByRole('button').find((button) => button.props.accessibilityActions);
+    expect(result?.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual(['Read', 'More', 'Flag', 'Archive']);
+  });
+
   it('opens the other actions from More, without sorting into categories', async () => {
     renderWithProviders(<SearchResults query="atlas" />);
     await screen.findByText('Claire Dubois');

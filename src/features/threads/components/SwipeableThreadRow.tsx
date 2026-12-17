@@ -13,8 +13,8 @@ import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 import { useRemoval } from '../useRemoval';
 
-import { SWIPE_COLORS, SwipeableItem, useSwipedCorners, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
-import { ThreadRow } from './ThreadRow';
+import { SWIPE_COLORS, SwipeableItem, useSwipedCard, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
+import { ThreadRow, type RowSurface } from './ThreadRow';
 
 export { BACK_SWIPE_EDGE } from './SwipeActions';
 
@@ -35,7 +35,7 @@ interface SwipeableThreadRowProps {
   onMore: (thread: ThreadSummary) => void;
   selected?: boolean;
   showRecipients?: boolean;
-  children?: ReactNode;
+  children?: (surface: RowSurface) => ReactNode;
 }
 
 function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, children }: SwipeableThreadRowProps) {
@@ -43,7 +43,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
   const { style: removalStyle, onLayout: onRemovalLayout, remove, restore, removing } = useRemoval(thread.key);
-  const swipedCorners = useSwipedCorners();
+  const swipedCard = useSwipedCard();
 
   useEffect(() => {
     swipeable.current?.reset();
@@ -94,20 +94,35 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
     };
   }, [t, thread, canArchive, swipeLeft, swipeRight, onAction, onMore, remove, restore, removing]);
 
+  const surface = useMemo((): RowSurface => {
+    if (selecting) return { style: swipedCard.style };
+    const items = [...actions.left, ...actions.right];
+    return {
+      style: swipedCard.style,
+      accessibilityActions: items.map(({ label }) => ({ name: label, label })),
+      onAccessibilityAction: (event) => {
+        const item = items.find(({ label }) => label === event.nativeEvent.actionName);
+        if (item) (item.onFullSwipe ?? item.onPress)();
+      },
+    };
+  }, [selecting, actions, swipedCard.style]);
+
   return (
     <Animated.View style={[styles.removable, removalStyle]} onLayout={onRemovalLayout}>
       <SwipeableItem
         itemKey={thread.key}
         swipeableRef={swipeable}
         items={actions}
-        swipedCorners={swipedCorners}
+        swipeRadius={swipedCard.radius}
         hidden={selecting}
         enabled={!selecting}
       >
         {NATIVE_CHROME && menuActions ? (
           <Link href={{ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } }} asChild>
             <Link.Trigger>
-              {children ?? <ThreadRow thread={thread} accountAccent={accountAccent} onOpen={onOpen} showRecipients={showRecipients} />}
+              {children?.(surface) ?? (
+                <ThreadRow thread={thread} surface={surface} accountAccent={accountAccent} onOpen={onOpen} showRecipients={showRecipients} />
+              )}
             </Link.Trigger>
             <Link.Preview />
             <Link.Menu>
@@ -126,9 +141,10 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
             </Link.Menu>
           </Link>
         ) : (
-          children ?? (
+          children?.(surface) ?? (
             <ThreadRow
               thread={thread}
+              surface={surface}
               accountAccent={accountAccent}
               onOpen={onOpen}
               onLongPress={selecting ? undefined : onLongPress}
