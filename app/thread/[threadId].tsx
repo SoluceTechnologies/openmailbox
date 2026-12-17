@@ -182,6 +182,7 @@ export default function ThreadScreen() {
     await slideAway?.();
     try {
       const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
+      if (moves.length === 0) return false;
       const undoable = moves
         .filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0)
         .map(({ relocation, sourceMailboxId }) => ({ relocation, sourceMailboxId }));

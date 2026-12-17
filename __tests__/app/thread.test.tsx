@@ -197,13 +197,31 @@ describe('reader', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
+  it('puts a message back and offers no undo when deleting it moves nothing', async () => {
+    core.moveMessages.mockResolvedValue([]);
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    swipeableMethods.close.mockClear();
+
+    await chooseMessageAction(0, 'Delete');
+
+    expect(core.moveMessages).toHaveBeenCalledTimes(1);
+    expect(swipeableMethods.close).toHaveBeenCalled();
+    expect(useUndoStore.getState().entry).toBeNull();
+    expect(screen.getByText('Nadia Benali')).toBeOnTheScreen();
+  });
+
   it('asks before a message slides out of the trash and deletes it for good once it has', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
+    core.moveMessages.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-trash', relocation: { emailIds: ['email-2'], targetMailboxId: undefined } },
+    ]);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const timing = jest.spyOn(reanimated, 'withTiming');
     const slides = () => timing.mock.calls.filter(([target]) => target === -Dimensions.get('window').width);
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
+    swipeableMethods.close.mockClear();
 
     await chooseMessageAction(0, 'Delete');
 
@@ -218,6 +236,7 @@ describe('reader', () => {
     expect([emailIds, contextMailboxId, hold]).toEqual([['email-2'], 'mailbox-trash', 0]);
     expect(Destination.Trash.instanceOf(destination)).toBe(true);
     expect(useUndoStore.getState().entry).toBeNull();
+    expect(swipeableMethods.close).not.toHaveBeenCalled();
   });
 
   it('leaves a message in place and closes its swipe when deleting it for good is cancelled', async () => {
