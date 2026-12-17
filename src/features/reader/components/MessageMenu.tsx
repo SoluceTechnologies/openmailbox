@@ -4,6 +4,7 @@ import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Reply } from 'lucide-react-native';
 import { Button, Host, Menu } from '@expo/ui/swift-ui';
+import { labelStyle } from '@expo/ui/swift-ui/modifiers';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import {
@@ -56,7 +57,7 @@ function MessageMenuComponent({ email, isLast, onAction }: MessageMenuProps) {
 
   return (
     <Host matchContents>
-      <Menu systemImage="arrowshape.turn.up.left" label={t('reader.messageActions')}>
+      <Menu systemImage="arrowshape.turn.up.left" label={t('reader.messageActions')} modifiers={[labelStyle('iconOnly')]}>
         {actions.map((action) => {
           const { label, symbol, destructive } = MESSAGE_ACTION_PRESENTATION[action];
           return (
