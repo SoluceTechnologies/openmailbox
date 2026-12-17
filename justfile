@@ -49,7 +49,10 @@ status:
 stop:
     {{mail}} stop
 
-core *args:
+prebuild *args:
+    npx expo prebuild --platform {{args}}
+
+build *args:
     yarn core:{{args}} --release
 
 start *args:
