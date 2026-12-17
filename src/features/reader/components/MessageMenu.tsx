@@ -26,7 +26,7 @@ function MessageMenuComponent({ email, isLast, onAction }: MessageMenuProps) {
   const { isSeen, isFlagged } = email;
 
   const actions = useMemo(
-    () => availableMessageActions({ isSeen, isFlagged } as EmailSummary, isLast),
+    () => availableMessageActions({ isSeen, isFlagged }, isLast),
     [isSeen, isFlagged, isLast],
   );
 
@@ -56,7 +56,7 @@ function MessageMenuComponent({ email, isLast, onAction }: MessageMenuProps) {
 
   return (
     <Host matchContents>
-      <Menu systemImage="arrowshape.turn.up.left" label="">
+      <Menu systemImage="arrowshape.turn.up.left" label={t('reader.messageActions')}>
         {actions.map((action) => {
           const { label, symbol, destructive } = MESSAGE_ACTION_PRESENTATION[action];
           return (

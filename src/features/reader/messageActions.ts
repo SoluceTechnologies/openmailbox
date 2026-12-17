@@ -15,7 +15,7 @@ export type MessageActionId =
   | 'viewSource'
   | 'delete';
 
-export function availableMessageActions(email: EmailSummary, isLast: boolean): MessageActionId[] {
+export function availableMessageActions(email: Pick<EmailSummary, 'isSeen' | 'isFlagged'>, isLast: boolean): MessageActionId[] {
   const actions: MessageActionId[] = ['reply', 'replyAll', 'forward', email.isSeen ? 'markUnread' : 'markRead'];
   if (!isLast) actions.push('markUnreadFromHere');
   actions.push(email.isFlagged ? 'unflag' : 'flag', 'viewSource', 'delete');
