@@ -523,7 +523,7 @@ fn alternative_body(
 fn inline_data_images(html: &str, message_id: &str) -> (String, Vec<SinglePart>) {
     let mut output = String::with_capacity(html.len());
     let mut images = Vec::new();
-    let mut content_ids: HashMap<&str, String> = HashMap::new();
+    let mut content_ids: HashMap<Vec<u8>, String> = HashMap::new();
     let mut rest = html;
     while let Some(index) = rest.find("src=") {
         let value_start = index + "src=".len();
@@ -540,17 +540,15 @@ fn inline_data_images(html: &str, message_id: &str) -> (String, Vec<SinglePart>)
             continue;
         };
         let uri = &rest[1..1 + length];
-        let content_id = match content_ids.get(uri) {
-            Some(content_id) => Some(content_id.clone()),
-            None => decode_data_image(uri).map(|(content_type, bytes)| {
-                let content_id = format!("image{}.{message_id}", images.len() + 1);
-                images.push(
-                    LettreAttachment::new_inline(content_id.clone()).body(bytes, content_type),
-                );
-                content_ids.insert(uri, content_id.clone());
-                content_id
-            }),
-        };
+        let content_id = decode_data_image(uri).map(|(content_type, bytes)| {
+            if let Some(content_id) = content_ids.get(&bytes) {
+                return content_id.clone();
+            }
+            let content_id = format!("image{}.{message_id}", images.len() + 1);
+            content_ids.insert(bytes.clone(), content_id.clone());
+            images.push(LettreAttachment::new_inline(content_id.clone()).body(bytes, content_type));
+            content_id
+        });
         if let Some(content_id) = content_id {
             output.push(quote);
             output.push_str("cid:");
@@ -579,7 +577,8 @@ fn decode_data_image(uri: &str) -> Option<(ContentType, Vec<u8>)> {
         .collect();
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(compact)
-        .ok()?;
+        .ok()
+        .filter(|bytes| bytes.len() <= INLINE_IMAGE_LIMIT)?;
     let content_type = ContentType::parse(&format!("image/{subtype}")).ok()?;
     Some((content_type, bytes))
 }

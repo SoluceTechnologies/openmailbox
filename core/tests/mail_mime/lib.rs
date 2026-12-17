@@ -655,3 +655,26 @@ fn leaves_undecodable_data_images_and_plain_html_alone() {
     let plain = sent_html("<p>Hi</p>", vec![]);
     assert!(!String::from_utf8_lossy(&plain).contains("multipart/related"));
 }
+
+#[test]
+fn sends_one_part_for_a_signature_logo_and_its_quoted_copy() {
+    let raw = sent_html(
+        &format!(
+            "<img src=\"data:image/png;base64,{LOGO}\n\"><blockquote><img src=\"data:image/png;base64,{LOGO}\"></blockquote>"
+        ),
+        vec![],
+    );
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.contains("Content-ID: <image1.logo@example.com>"));
+    assert!(!text.contains("Content-ID: <image2."));
+}
+
+#[test]
+fn keeps_images_over_the_inline_limit_as_data() {
+    let large = base64::engine::general_purpose::STANDARD.encode(vec![0u8; INLINE_IMAGE_LIMIT + 1]);
+    let raw = sent_html(
+        &format!("<img src=\"data:image/png;base64,{large}\">"),
+        vec![],
+    );
+    assert!(!String::from_utf8_lossy(&raw).contains("multipart/related"));
+}
