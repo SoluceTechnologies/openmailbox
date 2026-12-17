@@ -201,18 +201,22 @@ impl Store {
         context_mailbox_id: i64,
     ) -> Result<Vec<(i64, Vec<i64>)>> {
         let context_role = self.mailbox(context_mailbox_id)?.role;
+        let outside_copies = "(m.role IS NULL OR m.role NOT IN ('trash', 'junk'))";
         let sources = if matches!(context_role, Some(MailboxRole::Trash | MailboxRole::Junk)) {
-            "em.mailbox_id = ?"
+            format!(
+                "(em.mailbox_id = ?1 OR ({outside_copies} AND NOT EXISTS (
+                   SELECT 1 FROM email_mailbox held WHERE held.email_id = em.email_id AND held.mailbox_id = ?1)))"
+            )
         } else {
-            "(em.mailbox_id = ? OR m.role IS NULL OR m.role NOT IN ('trash', 'junk'))"
+            format!("(em.mailbox_id = ?1 OR {outside_copies})")
         };
         let connection = self.read();
         let mut statement = connection
             .prepare(&format!(
                 "SELECT em.mailbox_id, em.email_id FROM email_mailbox em
                  JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE em.email_id IN ({})
-                   AND {sources}
+                 WHERE {sources}
+                   AND em.email_id IN ({})
                  ORDER BY em.mailbox_id, em.email_id",
                 placeholders(email_ids.len())
             ))
@@ -220,10 +224,7 @@ impl Store {
         let rows: Vec<(i64, i64)> = statement
             .query_map(
                 params_from_iter(
-                    email_ids
-                        .iter()
-                        .copied()
-                        .chain(std::iter::once(context_mailbox_id)),
+                    std::iter::once(context_mailbox_id).chain(email_ids.iter().copied()),
                 ),
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )

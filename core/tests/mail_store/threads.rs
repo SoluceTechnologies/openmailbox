@@ -661,3 +661,119 @@ fn groups_emails_by_the_mailboxes_that_hold_them() {
         vec![(trash, vec![email_id])]
     );
 }
+
+fn setup_with_folders() -> (Store, std::path::PathBuf, [i64; 5]) {
+    let (store, directory, _, _) = setup();
+    let folder = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                folder("INBOX", Some(MailboxRole::Inbox)),
+                folder("Trash", Some(MailboxRole::Trash)),
+                folder("Junk", Some(MailboxRole::Junk)),
+                folder("Sent", Some(MailboxRole::Sent)),
+                folder("Projects", None),
+            ],
+        )
+        .unwrap();
+    let mailboxes = store.list_mailboxes(Some("alice")).unwrap();
+    let id = |name: &str| {
+        mailboxes
+            .iter()
+            .find(|mailbox| mailbox.name == name)
+            .unwrap()
+            .id
+    };
+    let ids = [
+        id("INBOX"),
+        id("Trash"),
+        id("Junk"),
+        id("Sent"),
+        id("Projects"),
+    ];
+    (store, directory, ids)
+}
+
+fn latest_email_in(store: &Store, mailbox_id: i64) -> i64 {
+    store
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads[0]
+        .latest
+        .id
+}
+
+#[test]
+fn a_trash_context_takes_its_own_copy_and_moves_other_messages_from_their_mailbox() {
+    let (store, _directory, [inbox, trash, _, sent, _]) = setup_with_folders();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", sent, &[message(2, "b@x", &["a@x"], 2_000, true)])
+        .unwrap();
+    let held_in_trash = latest_email_in(&store, trash);
+    let sent_reply = latest_email_in(&store, sent);
+
+    assert_eq!(
+        store
+            .email_mailboxes(&[held_in_trash, sent_reply], trash)
+            .unwrap(),
+        vec![(trash, vec![held_in_trash]), (sent, vec![sent_reply])]
+    );
+}
+
+#[test]
+fn a_junk_context_takes_its_own_copy_and_moves_other_messages_from_their_mailbox() {
+    let (store, _directory, [inbox, _, junk, _, _]) = setup_with_folders();
+    store
+        .insert_messages("alice", junk, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(2, "b@x", &["a@x"], 2_000, true)])
+        .unwrap();
+    let held_in_junk = latest_email_in(&store, junk);
+    let inbox_reply = latest_email_in(&store, inbox);
+
+    assert_eq!(
+        store
+            .email_mailboxes(&[held_in_junk, inbox_reply], junk)
+            .unwrap(),
+        vec![(inbox, vec![inbox_reply]), (junk, vec![held_in_junk])]
+    );
+}
+
+#[test]
+fn a_message_in_a_mailbox_without_role_leaves_it_from_any_context() {
+    let (store, _directory, [inbox, trash, junk, _, projects]) = setup_with_folders();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    let email_id = latest_email_in(&store, projects);
+
+    for context in [inbox, trash, junk] {
+        assert_eq!(
+            store.email_mailboxes(&[email_id], context).unwrap(),
+            vec![(projects, vec![email_id])]
+        );
+    }
+}
