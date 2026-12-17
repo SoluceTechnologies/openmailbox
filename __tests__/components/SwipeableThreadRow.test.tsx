@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
+import { SWIPE_COLORS } from '@/features/threads/components/SwipeActions';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
@@ -42,6 +43,11 @@ function startSwipe() {
 function closeSwipe() {
   act(() => swipeable().props.onSwipeableClose?.(SwipeDirection.LEFT));
 }
+
+const placeholderStyles = () =>
+  screen.UNSAFE_root
+    .findAll((node) => typeof node.type === 'function' && typeof node.props.onArm === 'function')
+    .map((actions) => actions.findAll((node) => typeof node.props.style?.width === 'number')[0]?.props.style);
 
 function swipeFully(side: 'left' | 'right') {
   const actions = screen.UNSAFE_getAllByProps({ side }).find((node) => node.props.onArm);
@@ -255,6 +261,37 @@ describe('SwipeableThreadRow', () => {
       ['markRead', thread],
       ['flag', { ...thread, unreadCount: 0 }],
     ]);
+  });
+
+  it('mounts the swipe buttons only from the start of a drag until the row has closed', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    startSwipe();
+    expect(screen.getByRole('button', { name: 'Read' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeOnTheScreen();
+    closeSwipe();
+    expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+  });
+
+  it('shows the outer action colour under a drag until the buttons have mounted', () => {
+    setup();
+    expect(placeholderStyles()).toEqual([
+      { width: 80, backgroundColor: SWIPE_COLORS.markRead },
+      { width: 240, backgroundColor: SWIPE_COLORS.archive },
+    ]);
+  });
+
+  it('drops the swipe buttons of a recycled row', () => {
+    const row = (shown: ThreadSummary) => (
+      <SwipeableThreadRow thread={shown} canArchive onOpen={jest.fn()} onAction={jest.fn()} onMore={jest.fn()} />
+    );
+    const { rerender } = renderWithProviders(row(makeThread()));
+    startSwipe();
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeOnTheScreen();
+    rerender(row(makeThread({ key: 'mailbox-inbox:thread-9', threadId: 'thread-9' })));
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
   });
 
   it('shows Flag once when it is the chosen trailing action', () => {

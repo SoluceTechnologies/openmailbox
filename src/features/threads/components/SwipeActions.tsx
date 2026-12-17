@@ -113,7 +113,7 @@ function SwipeAction({ label, Icon, color, onPress, side, shape, index, count, t
   );
 }
 
-interface SwipeActionsProps {
+interface SwipeActionButtonsProps {
   side: Side;
   items: SwipeActionItem[];
   translation: SharedValue<number>;
@@ -123,7 +123,17 @@ interface SwipeActionsProps {
   onArm: (side: Side | null) => void;
 }
 
-function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionsProps) {
+function SwipeActions({ mounted, ...buttons }: SwipeActionButtonsProps & { mounted: boolean }) {
+  const { items, shape } = buttons;
+  return (
+    <>
+      <View style={{ width: items.length * ACTION_WIDTH, backgroundColor: shape === 'block' ? items.at(-1)?.color : undefined }} />
+      {mounted ? <SwipeActionButtons {...buttons} /> : null}
+    </>
+  );
+}
+
+function SwipeActionButtons({ side, items, translation, shape, hidden, fullSwipe, onArm }: SwipeActionButtonsProps) {
   const frame = useAnimatedRef<Animated.View>();
   const armed = useSharedValue(0);
   const width = items.length * ACTION_WIDTH;
@@ -135,32 +145,29 @@ function SwipeActions({ side, items, translation, shape, hidden, fullSwipe, onAr
       return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + ACTION_WIDTH / 2);
     },
     (now, before) => {
-      if (before === null || now === before) return;
+      if (now === (before ?? false)) return;
       armed.value = withTiming(now ? 1 : 0, { duration: 150 });
       scheduleOnRN(onArm, now ? side : null);
     },
   );
   return (
-    <>
-      <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && { maxHeight: Dimensions.get('window').height }]}>
-        {items.map((item, index) => (
-          <SwipeAction
-            key={index}
-            label={item.label}
-            Icon={item.Icon}
-            color={item.color}
-            onPress={item.onPress}
-            side={side}
-            shape={shape}
-            index={index}
-            count={items.length}
-            translation={translation}
-            armed={armed}
-          />
-        ))}
-      </Animated.View>
-      <View style={{ width }} />
-    </>
+    <Animated.View ref={frame} aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, shape === 'circle' && { maxHeight: Dimensions.get('window').height }]}>
+      {items.map((item, index) => (
+        <SwipeAction
+          key={index}
+          label={item.label}
+          Icon={item.Icon}
+          color={item.color}
+          onPress={item.onPress}
+          side={side}
+          shape={shape}
+          index={index}
+          count={items.length}
+          translation={translation}
+          armed={armed}
+        />
+      ))}
+    </Animated.View>
   );
 }
 
@@ -176,7 +183,9 @@ interface SwipeableItemProps {
 
 export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, enabled, children }: SwipeableItemProps) {
   const [open, setOpen] = useState<{ key: string; items: SwipeItems } | null>(null);
-  const shown = open?.key === itemKey ? open.items : items;
+  const openItems = open?.key === itemKey ? open.items : null;
+  const swiping = openItems !== null;
+  const shown = openItems ?? items;
   const latest = useRef({ itemKey, items, shown });
   latest.current = { itemKey, items, shown };
   const armedSide = useRef<Side | null>(null);
@@ -202,16 +211,25 @@ export function SwipeableItem({ itemKey, swipeableRef, items, shape, hidden, ena
 
   const renderLeftActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions side="left" items={shown.left} translation={translation} shape={shape} hidden={hidden} fullSwipe onArm={onArm} />
+      <SwipeActions side="left" items={shown.left} translation={translation} shape={shape} hidden={hidden} fullSwipe onArm={onArm} mounted={swiping} />
     ),
-    [shown.left, shape, hidden, onArm],
+    [shown.left, shape, hidden, onArm, swiping],
   );
 
   const renderRightActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions side="right" items={shown.right} translation={translation} shape={shape} hidden={hidden} fullSwipe={shown.fullRight} onArm={onArm} />
+      <SwipeActions
+        side="right"
+        items={shown.right}
+        translation={translation}
+        shape={shape}
+        hidden={hidden}
+        fullSwipe={shown.fullRight}
+        onArm={onArm}
+        mounted={swiping}
+      />
     ),
-    [shown.right, shown.fullRight, shape, hidden, onArm],
+    [shown.right, shown.fullRight, shape, hidden, onArm, swiping],
   );
 
   return (

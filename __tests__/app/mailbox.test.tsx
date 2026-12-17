@@ -19,6 +19,10 @@ const reanimated = jest.requireMock<{ withTiming: (target: number, config?: obje
 );
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+
+function swipeFirstRow() {
+  act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
 let mockParams = { id: 'unified' };
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
@@ -174,6 +178,7 @@ describe('thread list', () => {
     it('offers no category for the sender', async () => {
       renderWithProviders(<MailboxScreen />);
       await screen.findByText('Facture disponible');
+      swipeFirstRow();
       fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
       expect(await screen.findByText('Move…')).toBeOnTheScreen();
       expect(screen.queryByText(i18n.t('threads.categorize'))).toBeNull();
@@ -183,6 +188,7 @@ describe('thread list', () => {
   it('offers a category for the sender of an inbox thread', async () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Facture disponible');
+    swipeFirstRow();
     fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
     expect(await screen.findByText(i18n.t('threads.categorize'))).toBeOnTheScreen();
   });
@@ -207,7 +213,7 @@ describe('thread list', () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Lancement du projet Atlas');
     const row = screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0];
-    act(() => row.props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+    swipeFirstRow();
     act(() => screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.onArm)?.props.onArm('right'));
 
     await act(async () => row.props.onSwipeableWillOpen(SwipeDirection.LEFT));

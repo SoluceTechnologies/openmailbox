@@ -15,6 +15,7 @@ jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() =>
 jest.mock('@/features/reader/components/MessageBody', () => ({ MessageBody: () => null }));
 
 const reanimated = jest.requireMock<{
+  useAnimatedReaction: (prepare: () => unknown, react: (now: unknown, before: unknown) => void) => void;
   useSharedValue: (initial: unknown) => { value: unknown };
   useAnimatedStyle: (updater: () => object) => object;
   withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number;
@@ -62,6 +63,11 @@ function startSwipe() {
 function closeSwipe() {
   act(() => swipeable().props.onSwipeableClose?.(SwipeDirection.LEFT));
 }
+
+const placeholderStyles = () =>
+  screen.UNSAFE_root
+    .findAll((node) => typeof node.type === 'function' && typeof node.props.onArm === 'function')
+    .map((actions) => actions.findAll((node) => typeof node.props.style?.width === 'number')[0]?.props.style);
 
 function swipeFully(side: 'left' | 'right') {
   const actions = screen.UNSAFE_getAllByProps({ side }).find((node) => node.props.onArm);
@@ -229,6 +235,36 @@ describe('MessageCard', () => {
     screen.unmount();
     setup();
     expect(screen.queryByRole('button', { name: 'Message Actions' })).toBeNull();
+  });
+
+  it('mounts the swipe buttons only from the start of a drag until the card has closed', () => {
+    setup();
+    expect(screen.queryByLabelText('Unread', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByLabelText('Delete', { includeHiddenElements: true })).toBeNull();
+    expect(screen.UNSAFE_root.findAll((node) => node.props.armed !== undefined)).toHaveLength(0);
+    startSwipe();
+    expect(swipeButton('Unread')).toBeOnTheScreen();
+    expect(swipeButton('Delete')).toBeOnTheScreen();
+    closeSwipe();
+    expect(screen.queryByLabelText('Unread', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByLabelText('Delete', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('keeps room for the buttons while they are not mounted so a drag can reveal them', () => {
+    setup();
+    expect(placeholderStyles().map((style) => style.width)).toEqual([80, 240]);
+  });
+
+  it('arms a full swipe that is already past the full swipe point when the buttons mount', () => {
+    const reactions: ((now: unknown, before: unknown) => void)[] = [];
+    jest.spyOn(reanimated, 'useAnimatedReaction').mockImplementation((_prepare, react) => {
+      reactions.push(react);
+    });
+    const { onAction } = setup({ onAction: jest.fn(async () => false) });
+    startSwipe();
+    act(() => reactions.at(-1)?.(true, null));
+    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    expect(onAction).toHaveBeenCalledWith('delete', READ_EMAIL, expect.any(Function));
   });
 
   it('centres the swipe circles on the card within one screen height', () => {

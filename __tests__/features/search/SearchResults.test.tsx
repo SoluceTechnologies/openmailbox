@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
@@ -11,6 +12,10 @@ import { renderWithProviders } from '../../helpers/render';
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => ({ push: jest.fn() }) }));
 
 const hit = { email: makeEmail({ id: 'email-7', threadId: 'thread-7' }), mailboxId: 'mailbox-inbox' };
+
+function swipeResult() {
+  act(() => screen.UNSAFE_getByType(ReanimatedSwipeable).props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
 
 describe('SearchResults', () => {
   beforeAll(async () => {
@@ -30,6 +35,7 @@ describe('SearchResults', () => {
   it('swipes a result to mark it read or archive its conversation', async () => {
     renderWithProviders(<SearchResults query="atlas" />);
     await screen.findByText('Claire Dubois');
+    swipeResult();
 
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Read' })));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
@@ -41,6 +47,7 @@ describe('SearchResults', () => {
   it('opens the other actions from More, without sorting into categories', async () => {
     renderWithProviders(<SearchResults query="atlas" />);
     await screen.findByText('Claire Dubois');
+    swipeResult();
 
     fireEvent.press(screen.getByRole('button', { name: 'More' }));
 
