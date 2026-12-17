@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, ScrollView } from 'react-native';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
 import ThreadScreen from '../../app/thread/[threadId]';
@@ -206,6 +207,51 @@ describe('reader', () => {
     expect([emailIds, contextMailboxId, hold]).toEqual([['email-2'], 'mailbox-trash', 0]);
     expect(Destination.Trash.instanceOf(destination)).toBe(true);
     expect(useUndoStore.getState().entry).toBeNull();
+  });
+
+  it('frames the first unread message right under the header', async () => {
+    core.threadEmails.mockResolvedValue(conversation(8, true).map((email, index) => (index >= 5 ? { ...email, isSeen: false } : email)));
+    renderWithProviders(
+      <HeaderHeightContext.Provider value={100}>
+        <ThreadScreen />
+      </HeaderHeightContext.Provider>,
+    );
+    await screen.findByText('Sender 6');
+    const scrollTo = jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
+    fireEvent(screen.getByText('Sender 6'), 'layout', { nativeEvent: { layout: { x: 0, y: 420, width: 390, height: 300 } } });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  });
+
+  it('opens on fresh messages instead of a stale cached conversation', async () => {
+    queryClient.setQueryData(queryKeys.thread('thread-1', 'mailbox-inbox'), [FIRST]);
+    await queryClient.invalidateQueries({ queryKey: ['thread'], refetchType: 'none' });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    await waitFor(() =>
+      expect(core.setThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []),
+    );
+    expect(screen.queryByText('Jeudi me convient.')).toBeNull();
+    expect(core.setKeywords).not.toHaveBeenCalled();
+  });
+
+  it('leaves messages that arrived during the visit unread after marking the thread unread', async () => {
+    const LATE = makeEmail({ id: 'email-3', from: [{ name: 'Paul Girard', email: 'paul@example.org' }], isSeen: false });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    await waitFor(() => expect(core.setKeywords).toHaveBeenCalledTimes(1));
+
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    const threadUnread = (await screen.findAllByRole('button', { name: 'Unread' })).at(-1)!;
+    await act(async () => fireEvent.press(threadUnread));
+    expect(mockRouter.back).toHaveBeenCalled();
+    core.threadEmails.mockResolvedValue([{ ...FIRST, isSeen: false }, REPLY, LATE]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    await waitFor(() => expect(screen.getByText('Claire Dubois')).toHaveStyle({ fontWeight: '700' }));
+
+    expect(core.setThreadKeywords).toHaveBeenLastCalledWith('mailbox-inbox', 'thread-1', [], [Keyword.Seen]);
+    expect(core.setKeywords).toHaveBeenCalledTimes(1);
   });
 
   it('shows a message that arrives during the visit and marks it read', async () => {

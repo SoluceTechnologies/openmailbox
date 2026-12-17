@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react-native';
 import { Category, Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
@@ -54,12 +55,15 @@ export default function ThreadScreen() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const isPreview = useIsPreview();
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const headerOverlap = useRef(0);
+  headerOverlap.current = isPreview ? 0 : headerHeight;
   const mailboxes = useMailboxes();
   const emailsQuery = useThreadEmails(threadId, mailboxId);
   const reminder = useThreadReminder(threadId, mailboxId);
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
   const opening = useRef<ReturnType<typeof threadOpening> | null>(null);
-  if (!opening.current && emails.length > 0) opening.current = threadOpening(emails);
+  if (!opening.current && emails.length > 0 && !emailsQuery.isFetching) opening.current = threadOpening(emails);
   const start = opening.current;
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
@@ -130,7 +134,7 @@ export default function ThreadScreen() {
   );
 
   useEffect(() => {
-    if (!start || isPreview) return;
+    if (!start || isPreview || left.current) return;
     const arrived = emails
       .filter((email) => !email.isSeen && !start.emailIds.has(email.id) && !userUnread.current.has(email.id))
       .map((email) => email.id);
@@ -148,7 +152,7 @@ export default function ThreadScreen() {
   const scrollToCard = useCallback((_emailId: string, y: number) => {
     if (scrolled.current) return;
     scrolled.current = true;
-    scroll.current?.scrollTo({ y, animated: false });
+    scroll.current?.scrollTo({ y: y - headerOverlap.current, animated: false });
   }, []);
 
   const compose = (mode: ComposeMode, emailId = latest?.id) => {
@@ -242,10 +246,10 @@ export default function ThreadScreen() {
     <ViewContainer grouped>
       <SafeAreaView edges={NATIVE_CHROME ? [] : ['top']} style={styles.flex}>
         {NATIVE_CHROME ? null : <ScreenHeader onBack={goBack} />}
-        {emailsQuery.isLoading ? (
-          <EmptyState loading title="" />
-        ) : emails.length === 0 ? (
+        {gone ? (
           <EmptyState title={t('reader.threadGone')} />
+        ) : !start ? (
+          <EmptyState loading title="" />
         ) : (
           <ScrollView
             ref={scroll}
