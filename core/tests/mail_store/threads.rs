@@ -777,3 +777,24 @@ fn a_message_in_a_mailbox_without_role_leaves_it_from_any_context() {
         );
     }
 }
+
+#[test]
+fn a_message_moved_out_of_two_mailboxes_counts_once_in_the_trash() {
+    let (store, _directory, [inbox, trash, _, _, projects]) = setup_with_folders();
+    for mailbox_id in [inbox, projects] {
+        store
+            .insert_messages("alice", mailbox_id, &[message(1, "a@x", &[], 1_000, false)])
+            .unwrap();
+    }
+    let email_id = latest_email_in(&store, inbox);
+
+    for source in [inbox, projects] {
+        store.move_emails(&[email_id], source, Some(trash)).unwrap();
+    }
+
+    let trash_counts = store.mailbox(trash).unwrap();
+    assert_eq!(
+        (trash_counts.total_count, trash_counts.unread_count),
+        (1, 1)
+    );
+}

@@ -324,10 +324,14 @@ impl Store {
                              ON CONFLICT DO NOTHING",
                         )
                         .storage()?;
-                    for email_id in &moved_ids {
-                        link.execute([target, *email_id]).storage()?;
+                    let (mut linked, mut linked_unread) = (0, 0);
+                    for (location, seen) in &sources {
+                        if link.execute([target, location.email_id]).storage()? > 0 {
+                            linked += 1;
+                            linked_unread += i64::from(!seen);
+                        }
                     }
-                    adjust_counts(transaction, target, moved, moved_unread)?;
+                    adjust_counts(transaction, target, linked, linked_unread)?;
                     refresh_threads(transaction, &thread_ids_of(transaction, &moved_ids)?)?;
                 }
                 None => remove_orphans(transaction, &moved_ids)?,
