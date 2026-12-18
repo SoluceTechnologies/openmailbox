@@ -70,6 +70,18 @@ describe('visibleCentre', () => {
   it('centres on the visible part of a frame scrolled under the top bar', () => {
     expect(visibleCentre(-300, 1200, 100, 760)).toBe(730);
   });
+
+  it('keeps the band inside a short frame partly under the top bar', () => {
+    expect(visibleCentre(50, 100, 100, 800)).toBe(64);
+  });
+
+  it('keeps the band inside a short frame partly under the bottom toolbar', () => {
+    expect(visibleCentre(700, 100, 0, 760)).toBe(36);
+  });
+
+  it('centres the band on a frame shorter than the band', () => {
+    expect(visibleCentre(50, 60, 100, 800)).toBe(30);
+  });
 });
 
 describe('SwipeableItem', () => {

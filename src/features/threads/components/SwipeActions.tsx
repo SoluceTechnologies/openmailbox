@@ -54,7 +54,8 @@ export function visibleCentre(frameTop: number, frameHeight: number, visibleTop:
   'worklet';
   const top = Math.max(frameTop, visibleTop);
   const bottom = Math.min(frameTop + frameHeight, visibleBottom);
-  return (top + bottom) / 2 - frameTop;
+  const reach = Math.min(BAND_HEIGHT, frameHeight) / 2;
+  return Math.min(Math.max((top + bottom) / 2 - frameTop, reach), frameHeight - reach);
 }
 
 export type Side = 'left' | 'right';
