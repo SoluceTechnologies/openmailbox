@@ -72,15 +72,15 @@ pub fn backoff_ms(attempts: u32) -> i64 {
         .min(MAX_BACKOFF_MS)
 }
 
-pub fn enqueue_keywords(
+pub fn set_keywords(
     store: &Store,
     account_id: &str,
-    email_ids: Vec<i64>,
-    add: Vec<Keyword>,
-    remove: Vec<Keyword>,
-) -> Result<()> {
+    email_ids: &[i64],
+    add: &[Keyword],
+    remove: &[Keyword],
+) -> Result<Vec<i64>> {
     let mut rewrites = Vec::new();
-    let (mut add, mut remove) = (add, remove);
+    let (mut queued_add, mut queued_remove) = (add.to_vec(), remove.to_vec());
     for waiting in store.waiting_operations(account_id, "set_keywords")? {
         let Ok(Operation::SetKeywords {
             email_ids: previous_ids,
@@ -95,29 +95,82 @@ pub fn enqueue_keywords(
         }
         let inherited_add: Vec<Keyword> = previous_add
             .into_iter()
-            .filter(|keyword| !remove.contains(keyword) && !add.contains(keyword))
+            .filter(|keyword| untouched_by(keyword, &queued_add, &queued_remove))
             .collect();
         let inherited_remove: Vec<Keyword> = previous_remove
             .into_iter()
-            .filter(|keyword| !add.contains(keyword) && !remove.contains(keyword))
+            .filter(|keyword| untouched_by(keyword, &queued_add, &queued_remove))
             .collect();
-        add.extend(inherited_add);
-        remove.extend(inherited_remove);
+        queued_add.extend(inherited_add);
+        queued_remove.extend(inherited_remove);
         rewrites.push(OperationRewrite::Remove { id: waiting.id });
     }
     let operation = Operation::SetKeywords {
+        email_ids: email_ids.to_vec(),
+        add: queued_add,
+        remove: queued_remove,
+    };
+    store.set_keywords_and_enqueue(
         email_ids,
         add,
         remove,
-    };
-    store.enqueue_operation(
         account_id,
-        operation.kind(),
         &serialize(&operation),
         &rewrites,
-        0,
-    )?;
-    Ok(())
+    )
+}
+
+pub fn postpone(
+    store: &Store,
+    account_id: &str,
+    id: i64,
+    operation: &Operation,
+    attempts: u32,
+    next_retry_at: i64,
+    error: &str,
+) -> Result<()> {
+    let Operation::SetKeywords {
+        email_ids,
+        add,
+        remove,
+    } = operation
+    else {
+        return store.postpone_operation(id, attempts, next_retry_at, error, None);
+    };
+    let (mut add, mut remove) = (add.clone(), remove.clone());
+    for newer in store.waiting_operations(account_id, "set_keywords")? {
+        let Ok(Operation::SetKeywords {
+            email_ids: newer_ids,
+            add: newer_add,
+            remove: newer_remove,
+        }) = serde_json::from_str(&newer.payload)
+        else {
+            continue;
+        };
+        if newer.id > id && newer_ids == *email_ids {
+            add.retain(|keyword| untouched_by(keyword, &newer_add, &newer_remove));
+            remove.retain(|keyword| untouched_by(keyword, &newer_add, &newer_remove));
+        }
+    }
+    if add.is_empty() && remove.is_empty() {
+        return store.complete_operation(id);
+    }
+    let remaining = Operation::SetKeywords {
+        email_ids: email_ids.clone(),
+        add,
+        remove,
+    };
+    store.postpone_operation(
+        id,
+        attempts,
+        next_retry_at,
+        error,
+        Some(&serialize(&remaining)),
+    )
+}
+
+fn untouched_by(keyword: &Keyword, add: &[Keyword], remove: &[Keyword]) -> bool {
+    !add.contains(keyword) && !remove.contains(keyword)
 }
 
 pub fn enqueue_relocation(

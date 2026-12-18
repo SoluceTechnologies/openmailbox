@@ -75,3 +75,55 @@ fn the_idle_disconnect_counts_from_the_last_imap_exchange() {
         Duration::ZERO
     );
 }
+
+#[test]
+fn a_flag_change_the_server_refused_is_retried_for_about_a_minute() {
+    let refused = Error::Server("NO [UNAVAILABLE] Temporary System Error".into());
+    let mark_read = Operation::SetKeywords {
+        email_ids: vec![1],
+        add: vec![mail_model::Keyword::Seen],
+        remove: vec![],
+    };
+    assert!(!gives_up(&mark_read, &refused, 1));
+    assert!(!gives_up(&mark_read, &refused, 5));
+    assert!(gives_up(&mark_read, &refused, 6));
+    assert_eq!((1..6).map(operations::backoff_ms).sum::<i64>(), 62_000);
+    assert!(!gives_up(
+        &mark_read,
+        &Error::Network("connection lost".into()),
+        MAX_ATTEMPTS - 1
+    ));
+    assert!(gives_up(&mark_read, &Error::NotFound, 1));
+    assert!(gives_up(
+        &mark_read,
+        &Error::InvalidInput("no such keyword".into()),
+        1
+    ));
+    assert!(gives_up(
+        &Operation::Delete { sources: vec![] },
+        &refused,
+        1
+    ));
+    assert!(gives_up(
+        &Operation::Move {
+            sources: vec![],
+            target_mailbox_id: 2
+        },
+        &refused,
+        1
+    ));
+    assert!(gives_up(
+        &Operation::Send {
+            raw: String::new(),
+            envelope_from: "alice@example.com".into(),
+            recipients: vec!["bob@example.com".into()]
+        },
+        &refused,
+        1
+    ));
+    assert!(gives_up(
+        &Operation::AppendSent { raw: String::new() },
+        &refused,
+        1
+    ));
+}

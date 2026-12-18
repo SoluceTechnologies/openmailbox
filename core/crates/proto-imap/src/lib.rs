@@ -688,16 +688,7 @@ impl ImapConnection {
             if add { "+" } else { "-" },
             flags.join(" ")
         );
-        let set = uid_set(uids);
-        timed(async {
-            self.session
-                .uid_store(&set, &command)
-                .await?
-                .try_collect::<Vec<_>>()
-                .await
-        })
-        .await?;
-        Ok(())
+        store_complete(&mut self.session, &uid_set(uids), &command).await
     }
 
     pub async fn move_messages(&mut self, uids: &[u32], target: &str) -> Result<()> {
@@ -832,6 +823,17 @@ where
         timed_within(NOOP_TIMEOUT, session.noop()).await?;
     }
     complete(timed(session.status(remote_name, items)).await?)
+}
+
+async fn store_complete<T>(
+    session: &mut async_imap::Session<T>,
+    set: &str,
+    change: &str,
+) -> Result<()>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    timed(session.run_command_and_check_ok(format!("UID STORE {set} {change}"))).await
 }
 
 async fn search_complete<T>(

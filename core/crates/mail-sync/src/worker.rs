@@ -25,6 +25,7 @@ const FLAG_RESYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const SYNC_WINDOW_MS: i64 = 30 * ONE_DAY_MS;
 const MAX_ACTIVE_MAILBOXES: usize = 5;
+const MAX_REFUSALS: u32 = 6;
 
 pub enum Command {
     Sync {
@@ -76,6 +77,7 @@ pub struct Worker {
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
     synced_at: Option<i64>,
+    operations_paused_until: i64,
 }
 
 impl Worker {
@@ -104,6 +106,7 @@ impl Worker {
             mailbox_list_refreshed_at: None,
             failed: false,
             synced_at: None,
+            operations_paused_until: 0,
         }
     }
 
@@ -274,7 +277,8 @@ impl Worker {
             .store
             .next_operation_retry_at(&self.account.id)
             .ok()
-            .flatten()?;
+            .flatten()?
+            .max(self.operations_paused_until);
         Some(Duration::from_millis(
             retry_at.saturating_sub(now_millis()).max(0) as u64,
         ))
@@ -703,7 +707,7 @@ impl Worker {
     }
 
     pub async fn drain_operations(&mut self) -> Result<Vec<i64>> {
-        if !self.has_secret() {
+        if !self.has_secret() || now_millis() < self.operations_paused_until {
             return Ok(Vec::new());
         }
         let mut changed_mailboxes = HashSet::new();
@@ -731,8 +735,11 @@ impl Worker {
                 }
                 Err(error @ (Error::Network(_) | Error::Auth)) => {
                     let attempts = pending.attempts + 1;
-                    self.store.postpone_operation(
+                    operations::postpone(
+                        &self.store,
+                        &self.account.id,
                         pending.id,
+                        &operation,
                         attempts,
                         now_millis() + operations::backoff_ms(attempts),
                         &error.to_string(),
@@ -741,24 +748,27 @@ impl Worker {
                 }
                 Err(error) => {
                     let attempts = pending.attempts + 1;
-                    if attempts >= MAX_ATTEMPTS
-                        || matches!(
-                            error,
-                            Error::Server(_) | Error::InvalidInput(_) | Error::NotFound
-                        )
-                    {
+                    if gives_up(&operation, &error, attempts) {
                         self.store.fail_operation(pending.id, &error.to_string())?;
                         self.events.emit(CoreEvent::OpFailed {
                             account_id: self.account.id.clone(),
                             message: error.to_string(),
                         });
                     } else {
-                        self.store.postpone_operation(
+                        let retry_at = now_millis() + operations::backoff_ms(attempts);
+                        operations::postpone(
+                            &self.store,
+                            &self.account.id,
                             pending.id,
+                            &operation,
                             attempts,
-                            now_millis() + operations::backoff_ms(attempts),
+                            retry_at,
                             &error.to_string(),
                         )?;
+                        if matches!(error, Error::Server(_)) {
+                            self.operations_paused_until = retry_at;
+                            break;
+                        }
                     }
                 }
             }
@@ -977,6 +987,17 @@ fn idle_disconnect_delay(used_at: i64, now: i64) -> Duration {
 
 fn breaks_connection(error: &Error) -> bool {
     matches!(error, Error::Network(_) | Error::Auth | Error::Server(_))
+}
+
+fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
+    attempts >= MAX_ATTEMPTS
+        || match error {
+            Error::Server(_) => {
+                attempts >= MAX_REFUSALS || !matches!(operation, Operation::SetKeywords { .. })
+            }
+            Error::InvalidInput(_) | Error::NotFound => true,
+            _ => false,
+        }
 }
 
 fn retry_on_new_connection<T>(result: &Result<T>) -> bool {

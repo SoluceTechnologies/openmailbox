@@ -275,6 +275,22 @@ async fn a_refused_select_leaves_no_mailbox_selected() {
 }
 
 #[tokio::test]
+async fn a_refused_store_is_an_error() {
+    let mut session =
+        scripted_session("{tag} NO [UNAVAILABLE] Temporary System Error\r\n", false).await;
+    let result = store_complete(&mut session, "7", "+FLAGS.SILENT (\\Seen)").await;
+    assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+
+    let mut session = scripted_session(
+        "* 3 FETCH (UID 7 FLAGS (\\Seen))\r\n{tag} OK STORE completed\r\n",
+        false,
+    )
+    .await;
+    let result = store_complete(&mut session, "7", "+FLAGS.SILENT (\\Seen)").await;
+    assert!(result.is_ok(), "{result:?}");
+}
+
+#[tokio::test]
 async fn the_selected_mailbox_status_includes_mail_delivered_since_it_was_selected() {
     use tokio::io::{AsyncBufReadExt, BufReader};
 
