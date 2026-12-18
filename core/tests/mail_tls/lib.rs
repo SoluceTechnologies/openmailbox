@@ -202,6 +202,21 @@ fn an_unpinned_endpoint_shares_the_cached_config() {
     assert!(Arc::ptr_eq(&client_config_for(None), &client_config()));
 }
 
+#[test]
+fn a_pinned_config_is_reused_for_the_same_fingerprint() {
+    LazyLock::force(&DEVICE_AUTHORITY);
+    let pin = fingerprint(b"pinned");
+    let other_pin = fingerprint(b"other");
+    assert!(Arc::ptr_eq(
+        &client_config_for(Some(&pin)),
+        &client_config_for(Some(&pin))
+    ));
+    assert!(!Arc::ptr_eq(
+        &client_config_for(Some(&pin)),
+        &client_config_for(Some(&other_pin))
+    ));
+}
+
 #[tokio::test]
 async fn the_capturing_config_returns_the_leaf_and_fails() {
     let served = server::serve_certificate(

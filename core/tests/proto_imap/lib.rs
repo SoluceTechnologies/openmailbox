@@ -471,8 +471,103 @@ async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier(
         security: Security::Tls,
         trusted_certificate: None,
     };
-    let Err(Error::Network(message)) = open_tls_stream(&endpoint).await else {
+    let Err(Error::UntrustedCertificate(_)) = open_tls_stream(&endpoint).await else {
         panic!("the handshake must fail");
     };
-    assert_eq!(message, verdict);
+}
+
+fn localhost(port: u16, security: Security, trusted_certificate: Option<String>) -> ServerEndpoint {
+    ServerEndpoint {
+        host: "localhost".into(),
+        port,
+        security,
+        trusted_certificate,
+    }
+}
+
+async fn sign_in(endpoint: &ServerEndpoint) -> Result<ImapConnection> {
+    connect(endpoint, "alice", &Credential::Password("secret".into())).await
+}
+
+fn logged_in(served: &tls_server::Served) -> bool {
+    served.logged_in.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn an_untrusted_certificate_is_reported_with_its_details() {
+    let served =
+        tls_server::serve_imap_tls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let error = sign_in(&localhost(served.port, Security::Tls, None))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.host, "localhost");
+    assert_eq!(found.port, served.port);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(!found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn a_pinned_certificate_signs_in() {
+    let served =
+        tls_server::serve_imap_tls(None, &["mail.example.org"], tls_server::validity(-1, 30)).await;
+    let pin = mail_tls::fingerprint(&served.der);
+    let connection = sign_in(&localhost(served.port, Security::Tls, Some(pin))).await;
+    assert!(connection.is_ok(), "{:?}", connection.err());
+    assert!(logged_in(&served));
+}
+
+#[tokio::test]
+async fn a_changed_certificate_is_reported_as_previously_trusted() {
+    let served =
+        tls_server::serve_imap_tls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let pin = mail_tls::fingerprint(b"the certificate trusted before");
+    let error = sign_in(&localhost(served.port, Security::Tls, Some(pin)))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn starttls_reports_the_untrusted_certificate_too() {
+    let served =
+        tls_server::serve_imap_starttls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let error = sign_in(&localhost(served.port, Security::StartTls, None))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.port, served.port);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(!found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn an_untrusted_certificate_that_cannot_be_read_again_keeps_the_network_error() {
+    let (acceptor, _) = tls_server::acceptor(None, &["localhost"], tls_server::validity(-1, 30));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        drop(listener);
+        let _ = acceptor.accept(stream).await;
+    });
+    let result = open_tls_stream(&localhost(port, Security::Tls, None)).await;
+    let Err(Error::Network(message)) = &result else {
+        panic!("{:?}", result.err());
+    };
+    assert!(message.starts_with("invalid peer certificate"), "{message}");
 }

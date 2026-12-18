@@ -2,12 +2,14 @@
 
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa,
     KeyPair, KeyUsagePurpose,
 };
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::rustls::pki_types::{PrivateKeyDer, ServerName};
 use tokio_rustls::rustls::{ClientConfig, ServerConfig};
@@ -39,6 +41,14 @@ pub fn validity(from_days: i32, until_days: i32) -> Range<SystemTime> {
 pub struct Served {
     pub port: u16,
     pub der: Vec<u8>,
+    pub logged_in: Arc<AtomicBool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Dialogue {
+    Handshake,
+    ImapTls,
+    ImapStartTls,
 }
 
 pub async fn serve(authority: &Authority, validity: Range<SystemTime>) -> u16 {
@@ -52,6 +62,30 @@ pub async fn serve_certificate(
     names: &[&str],
     validity: Range<SystemTime>,
 ) -> Served {
+    serve_dialogue(Dialogue::Handshake, authority, names, validity).await
+}
+
+pub async fn serve_imap_tls(
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+) -> Served {
+    serve_dialogue(Dialogue::ImapTls, authority, names, validity).await
+}
+
+pub async fn serve_imap_starttls(
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+) -> Served {
+    serve_dialogue(Dialogue::ImapStartTls, authority, names, validity).await
+}
+
+pub fn acceptor(
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+) -> (TlsAcceptor, Vec<u8>) {
     let server_key = KeyPair::generate().unwrap();
     let names = names
         .iter()
@@ -76,21 +110,80 @@ pub async fn serve_certificate(
             PrivateKeyDer::try_from(server_key.serialize_der()).unwrap(),
         )
         .unwrap();
-    let acceptor = TlsAcceptor::from(Arc::new(config));
+    (
+        TlsAcceptor::from(Arc::new(config)),
+        certificate.der().to_vec(),
+    )
+}
+
+async fn serve_dialogue(
+    dialogue: Dialogue,
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+) -> Served {
+    let (acceptor, der) = acceptor(authority, names, validity);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    let logged_in = Arc::new(AtomicBool::new(false));
+    let session_logged_in = Arc::clone(&logged_in);
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let acceptor = acceptor.clone();
+            let logged_in = Arc::clone(&session_logged_in);
             tokio::spawn(async move {
-                let _ = acceptor.accept(stream).await;
+                let _ = converse(dialogue, acceptor, stream, logged_in).await;
             });
         }
     });
     Served {
         port,
-        der: certificate.der().to_vec(),
+        der,
+        logged_in,
     }
+}
+
+async fn converse(
+    dialogue: Dialogue,
+    acceptor: TlsAcceptor,
+    mut stream: TcpStream,
+    logged_in: Arc<AtomicBool>,
+) -> std::io::Result<()> {
+    if dialogue == Dialogue::ImapStartTls {
+        stream.write_all(b"* OK ready\r\n").await?;
+        let mut command = Vec::new();
+        while !command.ends_with(b"\r\n") {
+            command.push(stream.read_u8().await?);
+        }
+        stream.write_all(b"a0 OK begin TLS\r\n").await?;
+    }
+    let mut stream = acceptor.accept(stream).await?;
+    if dialogue == Dialogue::Handshake {
+        return Ok(());
+    }
+    if dialogue == Dialogue::ImapTls {
+        stream.write_all(b"* OK ready\r\n").await?;
+    }
+    let (reader, mut writer) = tokio::io::split(stream);
+    let mut lines = BufReader::new(reader).lines();
+    while let Some(line) = lines.next_line().await? {
+        let (tag, command) = line.split_once(' ').unwrap_or((line.as_str(), ""));
+        let verb = command
+            .split(' ')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase();
+        let reply = match verb.as_str() {
+            "LOGIN" => {
+                logged_in.store(true, Ordering::SeqCst);
+                format!("{tag} OK LOGIN completed\r\n")
+            }
+            "CAPABILITY" => format!("* CAPABILITY IMAP4rev1\r\n{tag} OK CAPABILITY completed\r\n"),
+            _ => format!("{tag} BAD unknown command\r\n"),
+        };
+        writer.write_all(reply.as_bytes()).await?;
+    }
+    Ok(())
 }
 
 pub async fn handshake(

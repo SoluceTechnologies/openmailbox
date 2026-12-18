@@ -1,4 +1,5 @@
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use mail_model::CertificateInfo;
 use rustls::client::WebPkiServerVerifier;
@@ -20,6 +21,12 @@ static VERIFIER: LazyLock<Arc<dyn ServerCertVerifier>> = LazyLock::new(shared_ve
 
 static VERIFIER_WITH_DEVICE_ROOTS: OnceLock<Arc<dyn ServerCertVerifier>> = OnceLock::new();
 
+static PINNED_CONFIGS: LazyLock<Mutex<HashMap<String, Arc<ClientConfig>>>> =
+    LazyLock::new(Default::default);
+
+static PINNED_CONFIGS_WITH_DEVICE_ROOTS: LazyLock<Mutex<HashMap<String, Arc<ClientConfig>>>> =
+    LazyLock::new(Default::default);
+
 static PLATFORM_VERIFIER_AVAILABLE: LazyLock<bool> =
     LazyLock::new(|| platform_verifier(extra_roots()).is_some());
 
@@ -33,9 +40,23 @@ pub fn client_config() -> Arc<ClientConfig> {
 
 pub fn client_config_for(trusted_certificate: Option<&str>) -> Arc<ClientConfig> {
     match trusted_certificate {
-        Some(trusted_certificate) => checking_config(Check::Pinned(trusted_certificate.to_owned())),
+        Some(trusted_certificate) => pinned_config(trusted_certificate),
         None => client_config(),
     }
+}
+
+fn pinned_config(trusted_certificate: &str) -> Arc<ClientConfig> {
+    let configs = match DEVICE_ROOTS.get() {
+        Some(_) => &PINNED_CONFIGS_WITH_DEVICE_ROOTS,
+        None => &PINNED_CONFIGS,
+    };
+    let mut configs = configs.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(config) = configs.get(trusted_certificate) {
+        return Arc::clone(config);
+    }
+    let config = checking_config(Check::Pinned(trusted_certificate.to_owned()));
+    configs.insert(trusted_certificate.to_owned(), Arc::clone(&config));
+    config
 }
 
 pub type PresentedCertificate = Arc<Mutex<Option<Vec<u8>>>>;
