@@ -270,6 +270,7 @@
     "collapseHint": "Réduit le message",
     "contactCard": "Afficher la fiche contact",
     "expandHint": "Affiche le message complet",
+    "hasAttachment": "Pièce jointe",
     "loadFailed": "Le message n'a pas pu être téléchargé.",
     "loadRemoteContent": "Charger les images",
     "mailingList": "Ce message provient d'une liste de diffusion.",

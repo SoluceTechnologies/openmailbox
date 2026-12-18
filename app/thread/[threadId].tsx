@@ -364,7 +364,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingBottom: 40 },
   fold: {
-    marginHorizontal: 8,
     marginVertical: 4,
     paddingVertical: 14,
     paddingHorizontal: 16,

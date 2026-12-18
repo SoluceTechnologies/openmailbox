@@ -270,6 +270,7 @@
     "collapseHint": "Contrae el mensaje",
     "contactCard": "Ver tarjeta de contacto",
     "expandHint": "Muestra el mensaje completo",
+    "hasAttachment": "Archivo adjunto",
     "loadFailed": "No se ha podido descargar el mensaje.",
     "loadRemoteContent": "Cargar imágenes",
     "mailingList": "Este mensaje procede de una lista de correo.",

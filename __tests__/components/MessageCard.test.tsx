@@ -361,8 +361,8 @@ describe('MessageCard', () => {
 
   it('marks attachments and answered messages', () => {
     setup({ email: makeEmail({ hasAttachment: true, isAnswered: true }) });
-    expect(screen.getByTestId('message-attachment')).toBeOnTheScreen();
-    expect(screen.getByTestId('message-answered')).toBeOnTheScreen();
+    expect(screen.getByTestId('message-attachment')).toHaveAccessibleName('Attachment');
+    expect(screen.getByTestId('message-answered')).toHaveAccessibleName('Replied');
     screen.unmount();
     setup();
     expect(screen.queryByTestId('message-attachment')).toBeNull();

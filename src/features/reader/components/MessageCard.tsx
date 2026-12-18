@@ -122,7 +122,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} business={isBusinessCategory(email.category)} />;
 
   const attachment = email.hasAttachment ? (
-    <View testID="message-attachment">
+    <View testID="message-attachment" accessibilityLabel={t('reader.hasAttachment')}>
       <Paperclip size={14} color={colors.textTertiary} />
     </View>
   ) : null;
@@ -132,7 +132,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
       <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} visibleInsets={visibleInsets} hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {email.isAnswered ? (
-            <View testID="message-answered" style={styles.answered}>
+            <View testID="message-answered" accessible accessibilityLabel={t('threads.replied')} style={styles.answered}>
               <Reply size={12} color={colors.textTertiary} />
             </View>
           ) : null}

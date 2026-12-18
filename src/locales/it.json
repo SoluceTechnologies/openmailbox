@@ -270,6 +270,7 @@
     "collapseHint": "Comprime il messaggio",
     "contactCard": "Mostra scheda contatto",
     "expandHint": "Mostra il messaggio completo",
+    "hasAttachment": "Allegato",
     "loadFailed": "Impossibile scaricare il messaggio.",
     "loadRemoteContent": "Carica immagini",
     "mailingList": "Questo messaggio proviene da una mailing list.",
@@ -293,7 +294,7 @@
     "moreMessages_one": "{{count}} messaggio in più",
     "moreMessages_other": "{{count}} messaggi in più",
     "messageCount_one": "{{count}} messaggio",
-    "toFirstAndMore_one": "A: {{first}} e altri {{count}}",
+    "toFirstAndMore_one": "A: {{first}} e un altro",
     "messageCount_other": "{{count}} messaggi",
     "toFirstAndMore_other": "A: {{first}} e altri {{count}}"
   },

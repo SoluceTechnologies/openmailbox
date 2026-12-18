@@ -270,6 +270,7 @@
     "collapseHint": "Recolhe a mensagem",
     "contactCard": "Ver cartão de contacto",
     "expandHint": "Mostra a mensagem completa",
+    "hasAttachment": "Anexo",
     "loadFailed": "Não foi possível transferir a mensagem.",
     "loadRemoteContent": "Carregar imagens",
     "mailingList": "Esta mensagem provém de uma lista de distribuição.",

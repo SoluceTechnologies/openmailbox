@@ -270,6 +270,7 @@
     "collapseHint": "Collapses the message",
     "contactCard": "View Contact Card",
     "expandHint": "Shows the full message",
+    "hasAttachment": "Attachment",
     "loadFailed": "The message couldn't be downloaded.",
     "loadRemoteContent": "Load Images",
     "mailingList": "This message is from a mailing list.",

@@ -270,6 +270,7 @@
     "collapseHint": "Klapt het bericht in",
     "contactCard": "Contactkaart tonen",
     "expandHint": "Toont het volledige bericht",
+    "hasAttachment": "Bijlage",
     "loadFailed": "Het bericht kon niet worden gedownload.",
     "loadRemoteContent": "Laad afbeeldingen",
     "mailingList": "Dit bericht komt van een mailinglijst.",

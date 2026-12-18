@@ -270,6 +270,7 @@
     "collapseHint": "Klappt die Nachricht ein",
     "contactCard": "Kontaktkarte anzeigen",
     "expandHint": "Zeigt die vollständige Nachricht",
+    "hasAttachment": "Anhang",
     "loadFailed": "Die Nachricht konnte nicht geladen werden.",
     "loadRemoteContent": "Bilder laden",
     "mailingList": "Diese Nachricht stammt von einer Mailingliste.",

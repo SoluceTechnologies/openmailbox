@@ -270,6 +270,7 @@
     "collapseHint": "折叠此邮件",
     "contactCard": "查看联系人名片",
     "expandHint": "显示完整邮件",
+    "hasAttachment": "附件",
     "loadFailed": "邮件下载失败。",
     "loadRemoteContent": "加载图片",
     "mailingList": "此邮件来自一个邮件列表。",
