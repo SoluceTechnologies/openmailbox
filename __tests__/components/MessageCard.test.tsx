@@ -449,4 +449,13 @@ describe('MessageCard', () => {
     expect(answered.props.accessible).not.toBe(true);
     expect(screen.queryByLabelText('Replied', { exact: true })).toBe(answered);
   });
+
+  it('reads the reply arrow on its own in the address details, where no header reads it', () => {
+    setup({ email: makeEmail({ isSeen: true, isAnswered: true }), expanded: true });
+    expect(within(screen.getByTestId('message-header')).getByTestId('message-answered').props.accessible).not.toBe(true);
+    fireEvent.press(screen.getByText('Alice Martin'));
+    const answered = screen.getByTestId('message-answered');
+    expect(answered).toHaveAccessibleName('Replied');
+    expect(answered.props.accessible).toBe(true);
+  });
 });

@@ -129,7 +129,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   ) : null;
 
   const answered = email.isAnswered ? (
-    <View testID="message-answered" accessibilityLabel={t('threads.replied')} style={styles.answered}>
+    <View testID="message-answered" accessible={showDetails} accessibilityLabel={t('threads.replied')} style={styles.answered}>
       <Reply size={12} color={colors.textTertiary} />
     </View>
   ) : null;
