@@ -85,6 +85,7 @@ pub struct Worker {
     pin_active_mailboxes: bool,
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
+    last_status: Option<SyncStatus>,
     synced_at: Option<i64>,
     operations_paused_until: i64,
 }
@@ -116,6 +117,7 @@ impl Worker {
             pin_active_mailboxes: true,
             mailbox_list_refreshed_at: None,
             failed: false,
+            last_status: None,
             synced_at: None,
             operations_paused_until: 0,
         }
@@ -351,7 +353,11 @@ impl Worker {
         }
     }
 
-    fn set_status(&self, status: SyncStatus) {
+    fn set_status(&mut self, status: SyncStatus) {
+        if self.last_status.as_ref() == Some(&status) {
+            return;
+        }
+        self.last_status = Some(status.clone());
         self.events.emit(CoreEvent::SyncState {
             account_id: self.account.id.clone(),
             status,

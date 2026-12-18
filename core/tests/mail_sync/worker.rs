@@ -382,3 +382,41 @@ fn the_retry_timer_still_schedules_sends_while_only_imap_is_blocked() {
     store.complete_operation(send_id).unwrap();
     assert_eq!(worker.next_retry_delay(), None);
 }
+
+#[test]
+fn a_status_identical_to_the_previous_one_is_not_sent_again() {
+    let (mut worker, _store) = worker_with_store();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = statuses.clone();
+    worker.events.set_sink(Arc::new(move |event| {
+        if let CoreEvent::SyncState { status, .. } = event {
+            recorded.lock().unwrap().push(status);
+        }
+    }));
+    let outside_coalescing = || std::thread::sleep(Duration::from_millis(150));
+
+    worker.report(Error::UntrustedCertificate(Box::new(
+        untrusted_certificate(mail_model::ServerKind::Smtp),
+    )));
+    outside_coalescing();
+    worker.report_success();
+    outside_coalescing();
+    worker.report(Error::Network("unreachable".into()));
+    outside_coalescing();
+    worker.report(Error::Network("unreachable".into()));
+    outside_coalescing();
+
+    let kinds: Vec<_> = statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|status| match status {
+            SyncStatus::Failed { kind, .. } => *kind,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [SyncErrorKind::UntrustedCertificate, SyncErrorKind::Network]
+    );
+}
