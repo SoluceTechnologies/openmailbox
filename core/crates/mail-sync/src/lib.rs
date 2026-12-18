@@ -754,15 +754,9 @@ impl Engine {
                 .push(*email_id);
         }
         for (account_id, ids) in by_account {
-            let changed_mailboxes = self.store.set_keywords(&ids, add, remove)?;
+            let changed_mailboxes =
+                operations::set_keywords(&self.store, &account_id, &ids, add, remove)?;
             self.events.mailboxes_changed(changed_mailboxes);
-            operations::enqueue_keywords(
-                &self.store,
-                &account_id,
-                ids,
-                add.to_vec(),
-                remove.to_vec(),
-            )?;
             self.dispatch(&account_id, Command::DrainOperations);
         }
         Ok(())

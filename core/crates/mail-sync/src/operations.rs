@@ -72,15 +72,15 @@ pub fn backoff_ms(attempts: u32) -> i64 {
         .min(MAX_BACKOFF_MS)
 }
 
-pub fn enqueue_keywords(
+pub fn set_keywords(
     store: &Store,
     account_id: &str,
-    email_ids: Vec<i64>,
-    add: Vec<Keyword>,
-    remove: Vec<Keyword>,
-) -> Result<()> {
+    email_ids: &[i64],
+    add: &[Keyword],
+    remove: &[Keyword],
+) -> Result<Vec<i64>> {
     let mut rewrites = Vec::new();
-    let (mut add, mut remove) = (add, remove);
+    let (mut queued_add, mut queued_remove) = (add.to_vec(), remove.to_vec());
     for waiting in store.waiting_operations(account_id, "set_keywords")? {
         let Ok(Operation::SetKeywords {
             email_ids: previous_ids,
@@ -95,29 +95,29 @@ pub fn enqueue_keywords(
         }
         let inherited_add: Vec<Keyword> = previous_add
             .into_iter()
-            .filter(|keyword| !remove.contains(keyword) && !add.contains(keyword))
+            .filter(|keyword| !queued_remove.contains(keyword) && !queued_add.contains(keyword))
             .collect();
         let inherited_remove: Vec<Keyword> = previous_remove
             .into_iter()
-            .filter(|keyword| !add.contains(keyword) && !remove.contains(keyword))
+            .filter(|keyword| !queued_add.contains(keyword) && !queued_remove.contains(keyword))
             .collect();
-        add.extend(inherited_add);
-        remove.extend(inherited_remove);
+        queued_add.extend(inherited_add);
+        queued_remove.extend(inherited_remove);
         rewrites.push(OperationRewrite::Remove { id: waiting.id });
     }
     let operation = Operation::SetKeywords {
+        email_ids: email_ids.to_vec(),
+        add: queued_add,
+        remove: queued_remove,
+    };
+    store.set_keywords_and_enqueue(
         email_ids,
         add,
         remove,
-    };
-    store.enqueue_operation(
         account_id,
-        operation.kind(),
         &serialize(&operation),
         &rewrites,
-        0,
-    )?;
-    Ok(())
+    )
 }
 
 pub fn enqueue_relocation(

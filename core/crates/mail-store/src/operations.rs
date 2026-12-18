@@ -1,5 +1,5 @@
 use mail_model::{Result, now_millis};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::{StorageResult, Store};
 
@@ -27,23 +27,7 @@ impl Store {
         not_before: i64,
     ) -> Result<i64> {
         self.write(|transaction| {
-            for rewrite in rewrites {
-                match rewrite {
-                    OperationRewrite::Replace { id, payload } => transaction
-                        .execute("UPDATE pending_op SET payload = ?2 WHERE id = ?1 AND in_flight = 0", params![id, payload]),
-                    OperationRewrite::Remove { id } => {
-                        transaction.execute("DELETE FROM pending_op WHERE id = ?1 AND in_flight = 0", [id])
-                    }
-                }
-                .storage()?;
-            }
-            transaction
-                .query_row(
-                    "INSERT INTO pending_op (account_id, kind, payload, created_at, next_retry_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
-                    params![account_id, kind, payload, now_millis(), not_before],
-                    |row| row.get(0),
-                )
-                .storage()
+            insert_operation(transaction, account_id, kind, payload, rewrites, not_before)
         })
     }
 
@@ -166,4 +150,34 @@ impl Store {
             Ok(())
         })
     }
+}
+
+pub(crate) fn insert_operation(
+    transaction: &Transaction,
+    account_id: &str,
+    kind: &str,
+    payload: &str,
+    rewrites: &[OperationRewrite],
+    not_before: i64,
+) -> Result<i64> {
+    for rewrite in rewrites {
+        match rewrite {
+            OperationRewrite::Replace { id, payload } => transaction.execute(
+                "UPDATE pending_op SET payload = ?2 WHERE id = ?1 AND in_flight = 0",
+                params![id, payload],
+            ),
+            OperationRewrite::Remove { id } => transaction.execute(
+                "DELETE FROM pending_op WHERE id = ?1 AND in_flight = 0",
+                [id],
+            ),
+        }
+        .storage()?;
+    }
+    transaction
+        .query_row(
+            "INSERT INTO pending_op (account_id, kind, payload, created_at, next_retry_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
+            params![account_id, kind, payload, now_millis(), not_before],
+            |row| row.get(0),
+        )
+        .storage()
 }

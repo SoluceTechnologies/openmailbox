@@ -348,6 +348,51 @@ fn a_read_mark_on_its_way_to_the_server_survives_flag_syncs_until_it_lands() {
 }
 
 #[test]
+fn a_flag_change_and_its_operation_are_written_together() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    store.set_mailbox_counts(inbox, 1, 1).unwrap();
+    let email_id = latest_email_in(&store, inbox);
+
+    let refused = store.set_keywords_and_enqueue(
+        &[email_id],
+        &[Keyword::Seen],
+        &[],
+        "nobody",
+        &mark_read_operation(email_id),
+        &[],
+    );
+    assert!(refused.is_err());
+    assert_eq!(thread_unread_count(&store, inbox), 1);
+    assert_eq!(store.mailbox(inbox).unwrap().unread_count, 1);
+
+    let changed_mailboxes = store
+        .set_keywords_and_enqueue(
+            &[email_id],
+            &[Keyword::Seen],
+            &[],
+            "alice",
+            &mark_read_operation(email_id),
+            &[],
+        )
+        .unwrap();
+    assert_eq!(changed_mailboxes, [inbox]);
+    assert_eq!(thread_unread_count(&store, inbox), 0);
+    assert_eq!(store.mailbox(inbox).unwrap().unread_count, 0);
+    assert_eq!(
+        store
+            .due_operations("alice", i64::MAX)
+            .unwrap()
+            .into_iter()
+            .map(|operation| operation.payload)
+            .collect::<Vec<_>>(),
+        [mark_read_operation(email_id)]
+    );
+}
+
+#[test]
 fn a_flag_set_on_any_copy_of_a_message_is_kept() {
     let (store, _directory, inbox, trash) = setup();
     store
