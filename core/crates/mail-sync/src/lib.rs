@@ -22,7 +22,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use certificates::{CertificateBlocks, trust_offered, untrusted_as_network};
+use certificates::{BlockedServers, untrusted_as_network, untrusted_as_network_for_oauth};
 use credentials::TokenCache;
 pub use events::EventSink;
 use events::Events;
@@ -68,7 +68,7 @@ struct AccountHandle {
     heartbeat: Heartbeat,
     idle: Option<JoinHandle<()>>,
     idle_refresh: Arc<Notify>,
-    blocks: Arc<CertificateBlocks>,
+    blocked_servers: Arc<BlockedServers>,
 }
 
 impl AccountHandle {
@@ -78,7 +78,7 @@ impl AccountHandle {
     }
 
     fn unblock(&self) {
-        if self.blocks.any() {
+        if !self.blocked_servers.is_empty() {
             let _ = self.commands.send(Command::Unblock);
         }
     }
@@ -148,7 +148,7 @@ impl Engine {
             Arc::new(RwLock::new(None)),
             Arc::new(tokio::sync::Mutex::new(token)),
             None,
-            CertificateBlocks::default(),
+            BlockedServers::default(),
         );
         self.accounts().insert(handle.account.id.clone(), handle);
     }
@@ -160,10 +160,10 @@ impl Engine {
         smtp_secret: Secret,
         tokens: TokenCache,
         idle: Option<JoinHandle<()>>,
-        blocks: CertificateBlocks,
+        blocked_servers: BlockedServers,
     ) -> AccountHandle {
         let (commands, receiver) = mpsc::unbounded_channel();
-        let blocks = Arc::new(blocks);
+        let blocked_servers = Arc::new(blocked_servers);
         let mut worker = Worker::new(
             account.clone(),
             secret.clone(),
@@ -173,7 +173,7 @@ impl Engine {
             self.events.clone(),
             receiver,
         );
-        worker.blocks = Arc::clone(&blocks);
+        worker.blocked_servers = Arc::clone(&blocked_servers);
         let heartbeat = worker.heartbeat.clone();
         AccountHandle {
             worker: self.runtime.spawn(worker.run()),
@@ -185,7 +185,7 @@ impl Engine {
             heartbeat,
             idle,
             idle_refresh: Arc::default(),
-            blocks,
+            blocked_servers,
         }
     }
 
@@ -209,7 +209,7 @@ impl Engine {
                 handle.smtp_secret.clone(),
                 handle.tokens.clone(),
                 None,
-                CertificateBlocks::default(),
+                BlockedServers::default(),
             );
             let _ = handle.commands.send(Command::Sync {
                 mailbox_ids: None,
@@ -626,10 +626,10 @@ impl Engine {
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = smtp_secret;
         }
-        self.restart_account(account_id, CertificateBlocks::default())
+        self.restart_account(account_id, BlockedServers::default())
     }
 
-    fn restart_account(&self, account_id: &str, blocks: CertificateBlocks) -> Result<()> {
+    fn restart_account(&self, account_id: &str, blocked_servers: BlockedServers) -> Result<()> {
         let account = self.store.account(account_id)?;
         if let Some(handle) = self.accounts().get_mut(account_id) {
             handle.worker.abort();
@@ -643,7 +643,7 @@ impl Engine {
                 handle.smtp_secret.clone(),
                 handle.tokens.clone(),
                 None,
-                blocks,
+                blocked_servers,
             );
         }
         if self.watching() {
@@ -1309,7 +1309,7 @@ impl Engine {
             return;
         }
         let watch = InboxWatch {
-            blocks: handle.blocks.clone(),
+            blocked_servers: handle.blocked_servers.clone(),
             account: handle.account.clone(),
             secret: handle.secret.clone(),
             tokens: handle.tokens.clone(),
@@ -1349,7 +1349,7 @@ fn refused_sign_in(error: Error, host: &str, email: &str) -> Error {
 }
 
 struct InboxWatch {
-    blocks: Arc<CertificateBlocks>,
+    blocked_servers: Arc<BlockedServers>,
     account: Account,
     secret: Secret,
     tokens: TokenCache,
@@ -1370,7 +1370,7 @@ impl InboxWatch {
                 .ok()
                 .flatten();
             if let Some(inbox) = inbox
-                && !self.blocks.holds(ServerKind::Imap)
+                && !self.blocked_servers.contains(ServerKind::Imap)
                 && let Ok(credential) =
                     credentials::credential(&self.account, &self.secret, &self.tokens, &self.events)
                         .await
@@ -1403,11 +1403,11 @@ impl InboxWatch {
     async fn connect(&self, credential: &Credential) -> Option<proto_imap::ImapConnection> {
         match proto_imap::connect(&self.account.imap, &self.account.username, credential)
             .await
-            .map_err(|error| trust_offered(self.account.authentication, error))
+            .map_err(|error| untrusted_as_network_for_oauth(self.account.authentication, error))
         {
             Ok(connection) => Some(connection),
             Err(Error::UntrustedCertificate(certificate)) => {
-                self.blocks.hold(*certificate);
+                self.blocked_servers.insert(*certificate);
                 None
             }
             Err(_) => None,

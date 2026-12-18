@@ -232,8 +232,8 @@ fn the_inbox_watch_stops_the_worker_at_an_untrusted_imap_server() {
     fixture.engine.set_background_watch(true);
     wait_for(|| {
         fixture.engine.accounts()["alice"]
-            .blocks
-            .holds(ServerKind::Imap)
+            .blocked_servers
+            .contains(ServerKind::Imap)
     });
     let one_attempt = connections(&imap);
     fixture.engine.dispatch(
@@ -461,14 +461,14 @@ impl Fixture {
             ServerKind::Smtp => stored.smtp.host,
         };
         self.engine.accounts()[account_id]
-            .blocks
-            .hold(untrusted_certificate(server, &host, sha256));
+            .blocked_servers
+            .insert(untrusted_certificate(server, &host, sha256));
     }
 
     fn blocked_with(&self, account_id: &str, server: ServerKind) -> Option<String> {
         self.engine.accounts()[account_id]
-            .blocks
-            .held(server)
+            .blocked_servers
+            .certificate(server)
             .map(|blocked| blocked.certificate.sha256)
     }
 
@@ -646,7 +646,11 @@ fn an_oauth_account_behind_an_untrusted_certificate_keeps_retrying_as_before() {
             .first()
             .is_some_and(|operation| operation.attempts >= 1)
     };
-    let held = || fixture.engine.accounts()["alice"].blocks.any();
+    let blocked = || {
+        !fixture.engine.accounts()["alice"]
+            .blocked_servers
+            .is_empty()
+    };
 
     fixture.engine.dispatch("alice", Command::DrainOperations);
 
@@ -660,14 +664,14 @@ fn an_oauth_account_behind_an_untrusted_certificate_keeps_retrying_as_before() {
             })
         )
     });
-    assert!(!held());
+    assert!(!blocked());
     assert!(untrusted_statuses(&events).is_empty());
 
     let before_watch = connections(&imap);
     fixture.engine.set_background_watch(true);
     wait_for(|| connections(&imap) >= before_watch + 2);
     std::thread::sleep(Duration::from_millis(300));
-    assert!(!held());
+    assert!(!blocked());
     assert!(untrusted_statuses(&events).is_empty());
 }
 

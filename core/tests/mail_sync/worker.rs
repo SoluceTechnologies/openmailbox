@@ -291,7 +291,7 @@ fn a_failed_inbox_sync_skips_the_folders_shown_in_all_inboxes() {
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
 
-fn held_certificate(server: mail_model::ServerKind) -> mail_model::UntrustedCertificate {
+fn untrusted_certificate(server: mail_model::ServerKind) -> mail_model::UntrustedCertificate {
     mail_model::UntrustedCertificate {
         server,
         host: "mail.example.org".into(),
@@ -340,19 +340,19 @@ fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
     assert!(worker.next_retry_delay().is_some());
 
     worker
-        .blocks
-        .hold(held_certificate(mail_model::ServerKind::Smtp));
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Smtp));
     assert_eq!(worker.next_retry_delay(), None);
 
     operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
     assert!(worker.next_retry_delay().is_some());
 
     worker
-        .blocks
-        .hold(held_certificate(mail_model::ServerKind::Imap));
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Imap));
     assert_eq!(worker.next_retry_delay(), None);
 
-    worker.blocks.clear();
+    worker.blocked_servers.clear();
     assert!(worker.next_retry_delay().is_some());
 }
 
@@ -371,8 +371,8 @@ fn the_retry_timer_still_schedules_sends_while_only_imap_is_blocked() {
         .unwrap();
 
     worker
-        .blocks
-        .hold(held_certificate(mail_model::ServerKind::Imap));
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Imap));
 
     let delay = worker.next_retry_delay().unwrap();
     assert!(

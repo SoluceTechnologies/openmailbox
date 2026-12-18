@@ -54,7 +54,7 @@ fn pinned_config(trusted_certificate: &str) -> Arc<ClientConfig> {
     if let Some(config) = configs.get(trusted_certificate) {
         return Arc::clone(config);
     }
-    let config = checking_config(Check::Pinned(trusted_certificate.to_owned()));
+    let config = checking_config(CertificateCheck::Pinned(trusted_certificate.to_owned()));
     configs.insert(trusted_certificate.to_owned(), Arc::clone(&config));
     config
 }
@@ -63,7 +63,7 @@ pub type PresentedCertificate = Arc<Mutex<Option<Vec<u8>>>>;
 
 pub fn capturing_config() -> (Arc<ClientConfig>, PresentedCertificate) {
     let presented = Arc::new(Mutex::new(None));
-    let config = checking_config(Check::Capture(Arc::clone(&presented)));
+    let config = checking_config(CertificateCheck::Capture(Arc::clone(&presented)));
     (config, presented)
 }
 
@@ -165,24 +165,24 @@ fn shared_verifier() -> Arc<dyn ServerCertVerifier> {
     })
 }
 
-fn checking_config(check: Check) -> Arc<ClientConfig> {
+fn checking_config(check: CertificateCheck) -> Arc<ClientConfig> {
     let verifier = Arc::new(CheckingVerifier {
         check,
-        verifier: verifier(),
+        standard_verifier: verifier(),
     });
     Arc::new(client_config_with(Some(verifier), Vec::new()))
 }
 
 #[derive(Debug)]
-enum Check {
+enum CertificateCheck {
     Pinned(String),
     Capture(PresentedCertificate),
 }
 
 #[derive(Debug)]
 struct CheckingVerifier {
-    check: Check,
-    verifier: Arc<dyn ServerCertVerifier>,
+    check: CertificateCheck,
+    standard_verifier: Arc<dyn ServerCertVerifier>,
 }
 
 impl ServerCertVerifier for CheckingVerifier {
@@ -195,19 +195,19 @@ impl ServerCertVerifier for CheckingVerifier {
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         match &self.check {
-            Check::Pinned(trusted_certificate)
+            CertificateCheck::Pinned(trusted_certificate)
                 if fingerprint(end_entity) == *trusted_certificate =>
             {
                 Ok(ServerCertVerified::assertion())
             }
-            Check::Pinned(_) => self.verifier.verify_server_cert(
+            CertificateCheck::Pinned(_) => self.standard_verifier.verify_server_cert(
                 end_entity,
                 intermediates,
                 server_name,
                 ocsp_response,
                 now,
             ),
-            Check::Capture(presented) => {
+            CertificateCheck::Capture(presented) => {
                 if let Ok(mut presented) = presented.lock() {
                     *presented = Some(end_entity.to_vec());
                 }
@@ -224,7 +224,7 @@ impl ServerCertVerifier for CheckingVerifier {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        self.verifier
+        self.standard_verifier
             .verify_tls12_signature(message, certificate, signature)
     }
 
@@ -234,12 +234,12 @@ impl ServerCertVerifier for CheckingVerifier {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        self.verifier
+        self.standard_verifier
             .verify_tls13_signature(message, certificate, signature)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.verifier.supported_verify_schemes()
+        self.standard_verifier.supported_verify_schemes()
     }
 }
 

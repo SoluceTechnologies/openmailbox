@@ -12,7 +12,9 @@ use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::certificates::{self, CertificateBlocks, server_of, untrusted_status};
+use crate::certificates::{
+    BlockedServers, server_for_operation, untrusted_as_network_for_oauth, untrusted_status,
+};
 use crate::credentials::{self, TokenCache};
 use crate::events::Events;
 use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
@@ -75,7 +77,7 @@ pub struct Worker {
     pub events: Events,
     pub receiver: mpsc::UnboundedReceiver<Command>,
     pub heartbeat: Heartbeat,
-    pub blocks: Arc<CertificateBlocks>,
+    pub blocked_servers: Arc<BlockedServers>,
     deferred: VecDeque<Command>,
     connection: Option<ImapConnection>,
     connection_used_at: i64,
@@ -106,7 +108,7 @@ impl Worker {
             events,
             receiver,
             heartbeat: Heartbeat::default(),
-            blocks: Arc::default(),
+            blocked_servers: Arc::default(),
             deferred: VecDeque::new(),
             connection: None,
             connection_used_at: 0,
@@ -254,7 +256,7 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
-            Command::Unblock => self.blocks.clear(),
+            Command::Unblock => self.blocked_servers.clear(),
             other => self.deferred.push_back(other),
         }
     }
@@ -283,8 +285,8 @@ impl Worker {
 
     fn next_retry_delay(&self) -> Option<Duration> {
         let retry_at = self
-            .blocks
-            .next_unblocked_retry_at(&self.store, &self.account.id)
+            .blocked_servers
+            .next_retry_at(&self.store, &self.account.id)
             .ok()
             .flatten()?
             .max(self.operations_paused_until);
@@ -328,13 +330,13 @@ impl Worker {
                 return Ok(connection);
             }
         }
-        if let Some(certificate) = self.blocks.held(ServerKind::Imap) {
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
             return Err(Error::UntrustedCertificate(Box::new(certificate)));
         }
         let credential = self.credential().await?;
         proto_imap::connect(&self.account.imap, &self.account.username, &credential)
             .await
-            .map_err(|error| certificates::trust_offered(self.account.authentication, error))
+            .map_err(|error| untrusted_as_network_for_oauth(self.account.authentication, error))
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
@@ -360,7 +362,7 @@ impl Worker {
         self.forget_connection_on(&error);
         let status = match error {
             Error::UntrustedCertificate(certificate) => {
-                self.blocks.hold((*certificate).clone());
+                self.blocked_servers.insert((*certificate).clone());
                 untrusted_status(certificate)
             }
             Error::Auth => {
@@ -378,7 +380,7 @@ impl Worker {
 
     fn report_success(&mut self) {
         self.failed = false;
-        let status = self.blocks.blocked_status().unwrap_or(SyncStatus::Idle {
+        let status = self.blocked_servers.status().unwrap_or(SyncStatus::Idle {
             last_synced_at: self.synced_at,
         });
         self.set_status(status);
@@ -773,7 +775,10 @@ impl Worker {
         let mut drafts_saved = false;
         let mut completed = false;
         for pending in self.store.due_operations(&self.account.id, now_millis())? {
-            if self.blocks.holds(server_of(&pending.kind)) {
+            if self
+                .blocked_servers
+                .contains(server_for_operation(&pending.kind))
+            {
                 continue;
             }
             let Some(payload) = self.store.begin_operation(pending.id)? else {
@@ -975,7 +980,9 @@ impl Worker {
                     raw.as_bytes(),
                 )
                 .await
-                .map_err(|error| certificates::trust_offered(self.account.authentication, error));
+                .map_err(|error| {
+                    untrusted_as_network_for_oauth(self.account.authentication, error)
+                });
                 let filed_by_server = match sent {
                     Ok(()) => self.account.is_gmail(),
                     Err(error) if sends_through_graph(self.account.authentication, &error) => {

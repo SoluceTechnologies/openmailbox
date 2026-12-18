@@ -117,7 +117,7 @@ async fn pinned_connection(
     Ok(Some(connection))
 }
 
-async fn refusal(
+async fn transport_error(
     endpoint: &ServerEndpoint,
     error: lettre::transport::smtp::Error,
     capture_timeout: Duration,
@@ -182,7 +182,7 @@ pub async fn verify(
             .await
         {
             Ok(connected) => connected,
-            Err(error) => return Err(refusal(endpoint, error, CAPTURE_TIMEOUT).await),
+            Err(error) => return Err(transport_error(endpoint, error, CAPTURE_TIMEOUT).await),
         },
     };
     if connected {
@@ -221,7 +221,7 @@ pub async fn send(
                 .send_raw(&envelope, raw)
                 .await
             {
-                return Err(refusal(endpoint, error, CAPTURE_TIMEOUT).await);
+                return Err(transport_error(endpoint, error, CAPTURE_TIMEOUT).await);
             }
         }
     }

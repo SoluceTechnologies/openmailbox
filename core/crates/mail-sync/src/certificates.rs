@@ -9,12 +9,12 @@ use crate::Engine;
 use crate::operations::SEND_KIND;
 
 #[derive(Default)]
-pub struct CertificateBlocks {
-    pub imap: Mutex<Option<UntrustedCertificate>>,
-    pub smtp: Mutex<Option<UntrustedCertificate>>,
+pub struct BlockedServers {
+    imap: Mutex<Option<UntrustedCertificate>>,
+    smtp: Mutex<Option<UntrustedCertificate>>,
 }
 
-impl CertificateBlocks {
+impl BlockedServers {
     fn slot(&self, server: ServerKind) -> MutexGuard<'_, Option<UntrustedCertificate>> {
         match server {
             ServerKind::Imap => &self.imap,
@@ -24,19 +24,19 @@ impl CertificateBlocks {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn held(&self, server: ServerKind) -> Option<UntrustedCertificate> {
+    pub fn certificate(&self, server: ServerKind) -> Option<UntrustedCertificate> {
         self.slot(server).clone()
     }
 
-    pub fn holds(&self, server: ServerKind) -> bool {
+    pub fn contains(&self, server: ServerKind) -> bool {
         self.slot(server).is_some()
     }
 
-    pub fn any(&self) -> bool {
-        self.holds(ServerKind::Imap) || self.holds(ServerKind::Smtp)
+    pub fn is_empty(&self) -> bool {
+        !self.contains(ServerKind::Imap) && !self.contains(ServerKind::Smtp)
     }
 
-    pub fn hold(&self, certificate: UntrustedCertificate) {
+    pub fn insert(&self, certificate: UntrustedCertificate) {
         let server = certificate.server;
         *self.slot(server) = Some(certificate);
     }
@@ -46,19 +46,21 @@ impl CertificateBlocks {
         *self.slot(ServerKind::Smtp) = None;
     }
 
-    pub fn next_unblocked_retry_at(&self, store: &Store, account_id: &str) -> Result<Option<i64>> {
-        match (self.holds(ServerKind::Imap), self.holds(ServerKind::Smtp)) {
+    pub fn next_retry_at(&self, store: &Store, account_id: &str) -> Result<Option<i64>> {
+        match (
+            self.contains(ServerKind::Imap),
+            self.contains(ServerKind::Smtp),
+        ) {
             (false, false) => store.next_operation_retry_at(account_id),
+            (true, false) => store.next_operation_retry_at_by_kind(account_id, SEND_KIND, true),
+            (false, true) => store.next_operation_retry_at_by_kind(account_id, SEND_KIND, false),
             (true, true) => Ok(None),
-            (imap_blocked, _) => {
-                store.next_operation_retry_at_by_kind(account_id, SEND_KIND, imap_blocked)
-            }
         }
     }
 
-    pub fn blocked_status(&self) -> Option<SyncStatus> {
-        self.held(ServerKind::Imap)
-            .or_else(|| self.held(ServerKind::Smtp))
+    pub fn status(&self) -> Option<SyncStatus> {
+        self.certificate(ServerKind::Imap)
+            .or_else(|| self.certificate(ServerKind::Smtp))
             .map(|certificate| untrusted_status(Box::new(certificate)))
     }
 }
@@ -76,26 +78,28 @@ impl Engine {
                 "only password accounts trust certificates".into(),
             ));
         }
-        let (trusted, other, other_server) = match server {
+        let (trusted_endpoint, other_endpoint, other_server) = match server {
             ServerKind::Imap => (&account.imap, &account.smtp, ServerKind::Smtp),
             ServerKind::Smtp => (&account.smtp, &account.imap, ServerKind::Imap),
         };
-        let other_block = self
+        let other_untrusted = self
             .accounts()
             .get(account_id)
-            .and_then(|handle| handle.blocks.held(other_server));
+            .and_then(|handle| handle.blocked_servers.certificate(other_server));
         self.store
             .set_trusted_certificate(account_id, server, Some(sha256))?;
-        let still_blocked = CertificateBlocks::default();
-        match other_block {
-            Some(block)
-                if block.certificate.sha256 == sha256
-                    && other.host.eq_ignore_ascii_case(&trusted.host) =>
+        let still_blocked = BlockedServers::default();
+        match other_untrusted {
+            Some(untrusted)
+                if untrusted.certificate.sha256 == sha256
+                    && other_endpoint
+                        .host
+                        .eq_ignore_ascii_case(&trusted_endpoint.host) =>
             {
                 self.store
                     .set_trusted_certificate(account_id, other_server, Some(sha256))?;
             }
-            Some(block) => still_blocked.hold(block),
+            Some(untrusted) => still_blocked.insert(untrusted),
             None => {}
         }
         self.restart_account(account_id, still_blocked)
@@ -109,7 +113,7 @@ pub fn untrusted_as_network(error: Error) -> Error {
     }
 }
 
-pub fn trust_offered(authentication: Authentication, error: Error) -> Error {
+pub fn untrusted_as_network_for_oauth(authentication: Authentication, error: Error) -> Error {
     if authentication == Authentication::Password {
         error
     } else {
@@ -125,7 +129,7 @@ pub fn untrusted_status(certificate: Box<UntrustedCertificate>) -> SyncStatus {
     }
 }
 
-pub fn server_of(kind: &str) -> ServerKind {
+pub fn server_for_operation(kind: &str) -> ServerKind {
     if kind == SEND_KIND {
         ServerKind::Smtp
     } else {

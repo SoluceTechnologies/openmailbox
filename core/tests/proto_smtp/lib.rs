@@ -186,7 +186,7 @@ async fn a_stalled_certificate_capture_keeps_the_network_error() {
         .unwrap_err();
     let refused = tokio::time::timeout(
         Duration::from_secs(5),
-        refusal(&endpoint, error, Duration::from_millis(200)),
+        transport_error(&endpoint, error, Duration::from_millis(200)),
     )
     .await
     .expect("the capture must give up");
