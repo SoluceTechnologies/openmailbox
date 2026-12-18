@@ -210,6 +210,25 @@ fn update_servers_replaces_the_pins() {
 }
 
 #[test]
+fn update_servers_keeps_the_submitted_pins() {
+    let (store, directory) = store();
+    store.insert_account(&account("a")).unwrap();
+    let mut servers = ServerConfig {
+        imap: account("a").imap,
+        smtp: account("a").smtp,
+        username: "a".into(),
+        smtp_username: None,
+    };
+    servers.imap.trusted_certificate = Some(IMAP_PIN.into());
+    servers.smtp.trusted_certificate = Some(SMTP_PIN.into());
+    store.update_servers("a", &servers).unwrap();
+    let stored = store.account("a").unwrap();
+    assert_eq!(stored.imap.trusted_certificate.as_deref(), Some(IMAP_PIN));
+    assert_eq!(stored.smtp.trusted_certificate.as_deref(), Some(SMTP_PIN));
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
 fn set_trusted_certificate_of_an_unknown_account_is_not_found() {
     let (store, directory) = store();
     let result = store.set_trusted_certificate("missing", ServerKind::Imap, Some(IMAP_PIN));

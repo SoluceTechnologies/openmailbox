@@ -545,6 +545,27 @@ fn trusting_copies_the_pin_to_a_port_blocked_with_the_same_certificate() {
 }
 
 #[test]
+fn trusting_leaves_the_pin_of_a_same_host_port_that_is_not_blocked() {
+    let previous = "a".repeat(64);
+    let renewed_on_imap = "c".repeat(64);
+    let fixture = Fixture::with_locked_accounts(&[account_on(
+        "alice",
+        "mail.example.org",
+        "mail.example.org",
+        Some(&previous),
+    )]);
+    fixture.block("alice", ServerKind::Imap, &renewed_on_imap);
+
+    fixture.trust("alice", ServerKind::Imap, &renewed_on_imap);
+
+    assert_eq!(
+        fixture.pins("alice"),
+        (Some(renewed_on_imap), Some(previous))
+    );
+    assert_eq!(fixture.blocked_with("alice", ServerKind::Smtp), None);
+}
+
+#[test]
 fn trusting_never_copies_to_another_host() {
     let previous = "a".repeat(64);
     let renewed = "c".repeat(64);

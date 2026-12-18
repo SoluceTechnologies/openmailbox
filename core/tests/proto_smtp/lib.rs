@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use super::*;
 
 #[test]
@@ -194,4 +196,32 @@ async fn a_stalled_certificate_capture_keeps_the_network_error() {
         panic!("{refused:?}");
     };
     assert!(message.contains("invalid peer certificate"), "{message}");
+}
+
+static DEVICE_AUTHORITY: LazyLock<tls_server::Authority> = LazyLock::new(|| {
+    let authority = tls_server::authority();
+    mail_tls::trust_device_roots(authority.pem().as_bytes());
+    authority
+});
+
+#[tokio::test]
+async fn a_valid_smtp_certificate_still_sends_despite_a_stale_pin() {
+    for security in [Security::Tls, Security::StartTls] {
+        let served = tls_server::serve_smtp(
+            Some(&DEVICE_AUTHORITY),
+            &["localhost"],
+            tls_server::validity(-1, 799),
+            security,
+        )
+        .await;
+        let stale_pin = mail_tls::fingerprint(b"stale");
+        let sent = send_hello(&localhost(served.port, security, Some(stale_pin))).await;
+        assert!(sent.is_ok(), "{security:?}: {sent:?}");
+        let commands = take_commands(&served);
+        let position = |verb: &str| commands.iter().position(|command| command == verb);
+        assert!(
+            position("AUTH").is_some() && position("AUTH") < position("DATA"),
+            "{security:?}: {commands:?}"
+        );
+    }
 }
