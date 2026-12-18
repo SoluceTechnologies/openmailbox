@@ -1364,13 +1364,10 @@ struct InboxWatch {
 impl InboxWatch {
     async fn run(self) {
         loop {
-            let inbox = self
-                .store
-                .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
-                .ok()
-                .flatten();
-            if let Some(inbox) = inbox
-                && !self.blocked_servers.contains(ServerKind::Imap)
+            if !self.blocked_servers.contains(ServerKind::Imap)
+                && let Ok(Some(inbox)) = self
+                    .store
+                    .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
                 && let Ok(credential) =
                     credentials::credential(&self.account, &self.secret, &self.tokens, &self.events)
                         .await
