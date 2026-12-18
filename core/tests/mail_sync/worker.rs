@@ -307,8 +307,7 @@ fn held_certificate(server: mail_model::ServerKind) -> mail_model::UntrustedCert
     }
 }
 
-#[test]
-fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
+fn worker_with_store() -> (Worker, Arc<Store>) {
     let store = Arc::new(crate::test_support::store());
     store
         .insert_account(&crate::test_support::account("alice"))
@@ -323,12 +322,21 @@ fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
         Events::start(),
         receiver,
     );
-    let send = Operation::Send {
+    (worker, store)
+}
+
+fn hello() -> Operation {
+    Operation::Send {
         raw: "Subject: Hello\r\n\r\nHello\r\n".into(),
         envelope_from: "alice@example.com".into(),
         recipients: vec!["bob@example.com".into()],
-    };
-    operations::enqueue(&store, "alice", &send).unwrap();
+    }
+}
+
+#[test]
+fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
+    let (worker, store) = worker_with_store();
+    operations::enqueue(&store, "alice", &hello()).unwrap();
     assert!(worker.next_retry_delay().is_some());
 
     worker
@@ -346,4 +354,31 @@ fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
 
     worker.blocks.clear();
     assert!(worker.next_retry_delay().is_some());
+}
+
+#[test]
+fn the_retry_timer_still_schedules_sends_while_only_imap_is_blocked() {
+    let (worker, store) = worker_with_store();
+    operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
+    operations::enqueue(&store, "alice", &hello()).unwrap();
+    let send_id = store
+        .waiting_operations("alice", SEND_KIND)
+        .unwrap()
+        .remove(0)
+        .id;
+    store
+        .postpone_operation(send_id, 1, now_millis() + 60_000, "network: down", None)
+        .unwrap();
+
+    worker
+        .blocks
+        .hold(held_certificate(mail_model::ServerKind::Imap));
+
+    let delay = worker.next_retry_delay().unwrap();
+    assert!(
+        delay > Duration::from_secs(50) && delay <= Duration::from_secs(60),
+        "{delay:?}"
+    );
+    store.complete_operation(send_id).unwrap();
+    assert_eq!(worker.next_retry_delay(), None);
 }

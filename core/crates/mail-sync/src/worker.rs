@@ -320,14 +320,17 @@ impl Worker {
     }
 
     fn next_retry_delay(&self) -> Option<Duration> {
-        if self.blocks.holds(ServerKind::Imap) {
-            return None;
-        }
-        let next_retry_at = if self.blocks.holds(ServerKind::Smtp) {
-            self.store
-                .next_operation_retry_at_except(&self.account.id, SEND_KIND)
-        } else {
-            self.store.next_operation_retry_at(&self.account.id)
+        let next_retry_at = match (
+            self.blocks.holds(ServerKind::Imap),
+            self.blocks.holds(ServerKind::Smtp),
+        ) {
+            (false, false) => self.store.next_operation_retry_at(&self.account.id),
+            (true, true) => return None,
+            (imap_blocked, _) => self.store.next_operation_retry_at_by_kind(
+                &self.account.id,
+                SEND_KIND,
+                imap_blocked,
+            ),
         };
         let retry_at = next_retry_at
             .ok()
