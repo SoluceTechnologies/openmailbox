@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { File } from 'expo-file-system';
 import { useTheme } from 'expo-router';
+import { Building2 } from 'lucide-react-native';
 import Typography from './Typography';
 
 const svgs = new Map<string, string | null>();
@@ -24,6 +25,8 @@ interface AvatarProps {
   name?: string;
   size?: number;
   color?: string;
+  shape?: 'circle' | 'rounded';
+  business?: boolean;
 }
 
 function initials(name?: string): string {
@@ -36,10 +39,13 @@ function initials(name?: string): string {
     .join('');
 }
 
-function Avatar({ uri, name, size = 40, color }: AvatarProps) {
+const BUSINESS_COLOR = '#8E9DB5';
+const ROUNDED_RATIO = 0.225;
+
+function Avatar({ uri, name, size = 40, color, shape = 'circle', business = false }: AvatarProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const radius = size / 2;
+  const radius = shape === 'rounded' ? size * ROUNDED_RATIO : size / 2;
 
   const svg = uri && uri !== failedUri && uri.endsWith('.svg') ? svgAt(uri) : null;
   if (svg) {
@@ -61,6 +67,17 @@ function Avatar({ uri, name, size = 40, color }: AvatarProps) {
         onError={() => setFailedUri(uri)}
         style={{ width: size, height: size, borderRadius: radius, backgroundColor: '#ffffff', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}
       />
+    );
+  }
+
+  if (business) {
+    return (
+      <View
+        testID="avatar-business"
+        style={{ width: size, height: size, borderRadius: radius, backgroundColor: BUSINESS_COLOR, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Building2 size={size * 0.5} color="#ffffff" strokeWidth={2} />
+      </View>
     );
   }
 

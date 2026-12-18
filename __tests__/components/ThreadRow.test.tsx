@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Category } from '@openmailbox/mail-core';
 
 import { loadAvatar } from '@/features/avatars/avatarCache';
 import { useSwipedCard } from '@/features/threads/components/SwipeActions';
@@ -52,6 +53,16 @@ describe('ThreadRow', () => {
     renderWithProviders(<Row thread={makeThread({ latest })} onOpen={jest.fn()} showRecipients />);
     expect(screen.getByText('Bob Martin, carol@example.org')).toBeOnTheScreen();
     expect(screen.queryByText('Claire Dubois')).toBeNull();
+  });
+
+  it('draws a business thread with a building avatar, except when showing recipients', () => {
+    const thread = makeThread({ category: Category.Promotions });
+    renderWithProviders(<Row thread={thread} onOpen={jest.fn()} />);
+    expect(screen.getByTestId('avatar-business')).toBeOnTheScreen();
+    screen.unmount();
+
+    renderWithProviders(<Row thread={thread} onOpen={jest.fn()} showRecipients />);
+    expect(screen.queryByTestId('avatar-business')).toBeNull();
   });
 
   it('says when a draft has no recipient yet', () => {

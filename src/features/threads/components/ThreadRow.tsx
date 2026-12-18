@@ -7,6 +7,7 @@ import { AlarmClock, ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-n
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
+import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { Checkbox, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 import { formatListDate, formatReminderTime } from '@/utils/dates';
@@ -72,7 +73,7 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
             <Reply size={15} strokeWidth={2.5} color={colors.primary} />
           ) : null}
         </View>
-        <ContactAvatar email={showRecipients ? sender?.email : (thread.latest.originalSender ?? sender?.email)} name={senderName} size={40} />
+        <ContactAvatar email={showRecipients ? sender?.email : (thread.latest.originalSender ?? sender?.email)} name={senderName} size={40} business={!showRecipients && isBusinessCategory(thread.category)} />
         <View style={[styles.content, { borderBottomColor: colors.border }]}>
           <View style={styles.line}>
             {accountAccent ? <View style={[styles.accountDot, { backgroundColor: accountAccent }]} /> : null}

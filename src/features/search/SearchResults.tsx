@@ -5,10 +5,11 @@ import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { FlashList } from '@shopify/flash-list';
 import { ChevronRight, Reply, Search } from 'lucide-react-native';
-import { Category, type SearchHit, type ThreadSummary } from '@openmailbox/mail-core';
+import { type SearchHit, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { useSearch } from '@/core/hooks';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
+import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
@@ -33,7 +34,7 @@ const threadOfHit = ({ email, mailboxId }: SearchHit): ThreadSummary => ({
   isFlagged: email.isFlagged,
   hasAttachment: email.hasAttachment,
   lastReceivedAt: email.receivedAt,
-  category: Category.Primary,
+  category: email.category,
   reminded: false,
 });
 
@@ -87,7 +88,7 @@ function SearchResultRow({
             <Reply size={15} strokeWidth={2.5} color={colors.primary} />
           ) : null}
         </View>
-        <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} />
+        <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} business={isBusinessCategory(email.category)} />
         <View style={[styles.content, { borderBottomColor: colors.border }]}>
           <View style={styles.line}>
             <Highlighted

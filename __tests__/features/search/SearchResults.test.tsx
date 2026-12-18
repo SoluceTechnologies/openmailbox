@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
+import { Category, Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { SearchResults } from '@/features/search/SearchResults';
@@ -42,6 +42,13 @@ describe('SearchResults', () => {
 
     expect(core.setThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-7', [Keyword.Seen], []);
     expect(core.moveThread).toHaveBeenCalledWith('mailbox-inbox', 'thread-7', expect.any(Destination.Archive), expect.any(Number));
+  });
+
+  it('draws a result from a business with a building avatar', async () => {
+    core.search.mockResolvedValue([{ ...hit, email: makeEmail({ id: 'email-8', threadId: 'thread-8', category: Category.Updates }) }]);
+    renderWithProviders(<SearchResults query="atlas" />);
+
+    expect(await screen.findByTestId('avatar-business')).toBeOnTheScreen();
   });
 
   it('offers the swipe actions of a result to screen readers', async () => {

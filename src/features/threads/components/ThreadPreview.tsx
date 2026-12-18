@@ -6,6 +6,7 @@ import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { useBody } from '@/core/hooks';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
+import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 import { formatFullDate } from '@/utils/dates';
@@ -61,7 +62,7 @@ function PreviewContent({ thread, actions, onAction, onOpen, onClose }: ThreadPr
           style={[styles.card, { backgroundColor: colors.background }]}
         >
           <View style={styles.header}>
-            <ContactAvatar email={thread.latest.originalSender ?? sender?.email} name={senderName} size={40} />
+            <ContactAvatar email={thread.latest.originalSender ?? sender?.email} name={senderName} size={40} business={isBusinessCategory(thread.category)} />
             <View style={styles.headerText}>
               <Typography weight="600" numberOfLines={1}>
                 {senderName}

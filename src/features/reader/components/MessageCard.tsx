@@ -8,6 +8,7 @@ import { ChevronRight, Flag } from 'lucide-react-native';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
+import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MESSAGE_ACTION_PRESENTATION, type MessageActionId } from '@/features/reader/messageActions';
 import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems } from '@/features/threads/components/SwipeActions';
 import type { ThreadActionId } from '@/features/threads/threadActions';
@@ -111,7 +112,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     else onMenuAction(actionName as MessageActionId);
   };
 
-  const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={44} />;
+  const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={44} business={isBusinessCategory(email.category)} />;
 
   return (
     <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>

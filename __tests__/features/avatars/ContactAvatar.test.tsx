@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { cachedAvatar, loadAvatar } from '@/features/avatars/avatarCache';
@@ -86,5 +86,30 @@ describe('ContactAvatar', () => {
     const paths = screen.UNSAFE_root.findAll((node) => typeof node.props.d === 'string');
     expect(paths.length).toBeGreaterThan(0);
     for (const path of paths) expect(path.props.d).toBe('M58.6,37.6c-0.3-3-1-5.8-2.1-8.3   s3.9,10,0.5,20.3  z');
+  });
+
+  it('draws a business without a picture as a rounded square building', () => {
+    loadAvatarMock.mockResolvedValue(null);
+    renderWithProviders(<ContactAvatar email="news@shop.example" name="Shop" size={40} business />);
+
+    expect(screen.getByTestId('avatar-business')).toHaveStyle({ borderRadius: 40 * 0.225 });
+    expect(screen.queryByText('S')).toBeNull();
+  });
+
+  it('falls back to the building when a business picture cannot load', () => {
+    cachedAvatarMock.mockReturnValue('file:///cache/avatars/shop');
+    renderWithProviders(<ContactAvatar email="news@shop.example" name="Shop" business />);
+
+    expect(screen.getByTestId('avatar-picture')).toHaveStyle({ borderRadius: 40 * 0.225 });
+    fireEvent(screen.getByTestId('avatar-picture'), 'error');
+    expect(screen.getByTestId('avatar-business')).toBeOnTheScreen();
+  });
+
+  it('keeps people in circles with their initials', () => {
+    loadAvatarMock.mockResolvedValue(null);
+    renderWithProviders(<ContactAvatar email="claire@lumen.example" name="Claire Dubois" size={40} />);
+
+    expect(screen.getByText('CD')).toBeOnTheScreen();
+    expect(screen.queryByTestId('avatar-business')).toBeNull();
   });
 });
