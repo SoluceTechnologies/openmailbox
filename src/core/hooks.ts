@@ -127,7 +127,7 @@ export function useSearch(query: string, mailboxIds: string[] = EMPTY_IDS) {
     queryKey: queryKeys.search(trimmed, mailboxIds),
     queryFn: () => mailCore().search(trimmed, SEARCH_LIMIT, mailboxIds),
     enabled: trimmed.length > 1,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous) => (trimmed.length > 1 ? previous : undefined),
   });
 }
 
