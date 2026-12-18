@@ -338,6 +338,43 @@ describe('reader', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  const openUnreadThread = async () => {
+    core.threadEmails.mockResolvedValue(conversation(8, true).map((email, index) => (index >= 5 ? { ...email, isSeen: false } : email)));
+    renderWithProviders(
+      <HeaderHeightContext.Provider value={100}>
+        <ThreadScreen />
+      </HeaderHeightContext.Provider>,
+    );
+    await screen.findByText('Sender 6');
+    return jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
+  };
+  const layoutOf = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, y, width: 390, height } } });
+
+  it('waits for the scroll view to be measured before framing a message laid out first', async () => {
+    const scrollTo = await openUnreadThread();
+    fireEvent(screen.getByText('Sender 6'), 'layout', layoutOf(420, 300));
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(0, 700));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  });
+
+  it('does not scroll once the scroll view is measured when the message laid out first is fully visible', async () => {
+    const scrollTo = await openUnreadThread();
+    fireEvent(screen.getByText('Sender 6'), 'layout', layoutOf(100, 300));
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(0, 1200));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('frames a message taller than the viewport once', async () => {
+    const scrollTo = await openUnreadThread();
+    fireEvent(screen.getByText('Sender 6'), 'layout', layoutOf(420, 2000));
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(0, 700));
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(0, 700));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  });
+
   it('centres swipe buttons on the list between the in-screen header and the bottom toolbar', async () => {
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');

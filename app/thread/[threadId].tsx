@@ -69,16 +69,10 @@ export default function ThreadScreen() {
         : { top: listTop, bottom: listBottomInset },
     [headerHeight, insets.bottom, listTop, listBottomInset],
   );
-  const viewportHeight = useRef(Dimensions.get('window').height);
+  const viewportHeight = useRef<number | null>(null);
+  const pendingTarget = useRef<{ y: number; height: number } | null>(null);
   const bottomOverlap = useRef(0);
   bottomOverlap.current = insets.bottom + BOTTOM_TOOLBAR_HEIGHT;
-  const onScrollLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      viewportHeight.current = event.nativeEvent.layout.height;
-      if (!NATIVE_CHROME) onListLayout(event);
-    },
-    [onListLayout],
-  );
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
   const emailsQuery = useThreadEmails(threadId, mailboxId);
@@ -171,13 +165,30 @@ export default function ThreadScreen() {
     });
   }, []);
 
-  const scrollToCard = useCallback((_emailId: string, y: number, height: number) => {
-    if (scrolled.current) return;
+  const settleScroll = useCallback(() => {
+    const target = pendingTarget.current;
+    const viewport = viewportHeight.current;
+    if (scrolled.current || !target || viewport === null) return;
     scrolled.current = true;
-    const visibleBottom = viewportHeight.current - (NATIVE_CHROME ? bottomOverlap.current : 0);
-    if (y + height + headerOverlap.current <= visibleBottom) return;
-    scroll.current?.scrollTo({ y: y - headerOverlap.current, animated: false });
+    const visibleBottom = viewport - (NATIVE_CHROME ? bottomOverlap.current : 0);
+    if (target.y + target.height + headerOverlap.current <= visibleBottom) return;
+    scroll.current?.scrollTo({ y: target.y - headerOverlap.current, animated: false });
   }, []);
+  const scrollToCard = useCallback(
+    (_emailId: string, y: number, height: number) => {
+      pendingTarget.current = { y, height };
+      settleScroll();
+    },
+    [settleScroll],
+  );
+  const onScrollLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      viewportHeight.current = event.nativeEvent.layout.height;
+      if (!NATIVE_CHROME) onListLayout(event);
+      settleScroll();
+    },
+    [onListLayout, settleScroll],
+  );
 
   const compose = (mode: ComposeMode, emailId = latest?.id) => {
     setReplyMenuVisible(false);
