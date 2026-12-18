@@ -152,7 +152,14 @@ impl Store {
     ) -> Result<ThreadPage> {
         let (cursor_received_at, cursor_row_id) = parse_cursor(cursor);
         let (scope_filter, scope_value) = match scope {
-            ThreadScope::Unified => ("mt.unified = 1", 0),
+            ThreadScope::Unified => (
+                "mt.unified = 1 AND ((SELECT role FROM mailbox WHERE id = mt.mailbox_id) = 'inbox'
+                   OR NOT EXISTS (
+                     SELECT 1 FROM mailbox_thread other JOIN mailbox om ON om.id = other.mailbox_id
+                     WHERE other.thread_id = mt.thread_id
+                       AND (om.role = 'inbox' OR (om.in_unified = 1 AND om.id < mt.mailbox_id))))",
+                0,
+            ),
             ThreadScope::Mailbox(mailbox_id) => ("mt.mailbox_id = ?1", mailbox_id),
         };
         let mut values: Vec<Box<dyn ToSql>> = vec![
