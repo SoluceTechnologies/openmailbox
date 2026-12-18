@@ -318,8 +318,24 @@ describe('reader', () => {
     );
     await screen.findByText('Sender 6');
     const scrollTo = jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } } });
     fireEvent(screen.getByText('Sender 6'), 'layout', { nativeEvent: { layout: { x: 0, y: 420, width: 390, height: 300 } } });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  });
+
+  it('does not scroll when the first unread message is already fully visible', async () => {
+    core.threadEmails.mockResolvedValue(conversation(8, true).map((email, index) => (index >= 5 ? { ...email, isSeen: false } : email)));
+    renderWithProviders(
+      <HeaderHeightContext.Provider value={100}>
+        <ThreadScreen />
+      </HeaderHeightContext.Provider>,
+    );
+    await screen.findByText('Sender 6');
+    const scrollTo = jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 1200 } } });
+    fireEvent(screen.getByText('Sender 6'), 'layout', { nativeEvent: { layout: { x: 0, y: 100, width: 390, height: 300 } } });
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('centres swipe buttons on the list between the in-screen header and the bottom toolbar', async () => {

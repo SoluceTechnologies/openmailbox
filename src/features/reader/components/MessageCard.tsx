@@ -32,7 +32,7 @@ interface MessageCardProps {
   isLast: boolean;
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
-  onLayout?: (emailId: string, y: number) => void;
+  onLayout?: (emailId: string, y: number, height: number) => void;
   visibleInsets?: VisibleInsets;
 }
 
@@ -104,7 +104,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   }, [t, readAction, flagAction, onMenuAction, removing]);
 
   const handleLayout = useCallback(
-    (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y),
+    (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height),
     [onLayout, email.id],
   );
 

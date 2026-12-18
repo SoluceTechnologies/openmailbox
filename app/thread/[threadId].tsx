@@ -69,6 +69,16 @@ export default function ThreadScreen() {
         : { top: listTop, bottom: listBottomInset },
     [headerHeight, insets.bottom, listTop, listBottomInset],
   );
+  const viewportHeight = useRef(Dimensions.get('window').height);
+  const bottomOverlap = useRef(0);
+  bottomOverlap.current = insets.bottom + BOTTOM_TOOLBAR_HEIGHT;
+  const onScrollLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      viewportHeight.current = event.nativeEvent.layout.height;
+      if (!NATIVE_CHROME) onListLayout(event);
+    },
+    [onListLayout],
+  );
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
   const emailsQuery = useThreadEmails(threadId, mailboxId);
@@ -161,9 +171,11 @@ export default function ThreadScreen() {
     });
   }, []);
 
-  const scrollToCard = useCallback((_emailId: string, y: number) => {
+  const scrollToCard = useCallback((_emailId: string, y: number, height: number) => {
     if (scrolled.current) return;
     scrolled.current = true;
+    const visibleBottom = viewportHeight.current - (NATIVE_CHROME ? bottomOverlap.current : 0);
+    if (y + height + headerOverlap.current <= visibleBottom) return;
     scroll.current?.scrollTo({ y: y - headerOverlap.current, animated: false });
   }, []);
 
@@ -269,7 +281,7 @@ export default function ThreadScreen() {
             style={styles.flex}
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={styles.content}
-            onLayout={NATIVE_CHROME ? undefined : onListLayout}
+            onLayout={onScrollLayout}
           >
             {items.map((item) =>
               item.kind === 'fold' ? (
