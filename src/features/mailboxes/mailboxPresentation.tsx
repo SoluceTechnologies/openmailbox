@@ -40,11 +40,35 @@ export interface FolderRow {
 export function visibleFolders(mailboxes: Mailbox[], collapsedIds: string[]): FolderRow[] {
   const byId = new Map(mailboxes.map((mailbox) => [mailbox.id, mailbox]));
   const parentIds = new Set(mailboxes.flatMap((mailbox) => (mailbox.parentId ? [mailbox.parentId] : [])));
+  const children = new Map<string, Mailbox[]>();
+  for (const mailbox of mailboxes) {
+    if (!mailbox.parentId) continue;
+    const siblings = children.get(mailbox.parentId) ?? [];
+    siblings.push(mailbox);
+    children.set(mailbox.parentId, siblings);
+  }
   const folded = (mailbox: Mailbox): boolean => {
     const parent = mailbox.parentId ? byId.get(mailbox.parentId) : undefined;
     return parent !== undefined && (collapsedIds.includes(parent.id) || folded(parent));
   };
-  return mailboxes.filter((mailbox) => !folded(mailbox)).map((mailbox) => ({ mailbox, parent: parentIds.has(mailbox.id) }));
+  // The store sorts folders by role, which can place a folder's subfolders far away from it
+  // (an archive's years after the trash). Re-walk the tree so each folder is directly
+  // followed by its visible subtree. The walk starts at the folders whose parent is not in
+  // the list, in the store's order; the rest are emitted from their parent's walk.
+  const emitted = new Set<string>();
+  const rows: FolderRow[] = [];
+  const emit = (mailbox: Mailbox): void => {
+    emitted.add(mailbox.id);
+    rows.push({ mailbox, parent: parentIds.has(mailbox.id) });
+    for (const child of children.get(mailbox.id) ?? []) {
+      if (!emitted.has(child.id) && !folded(child)) emit(child);
+    }
+  };
+  for (const mailbox of mailboxes) {
+    const parentInList = mailbox.parentId !== undefined && byId.has(mailbox.parentId);
+    if (!emitted.has(mailbox.id) && !folded(mailbox) && !parentInList) emit(mailbox);
+  }
+  return rows;
 }
 
 export function mailboxBadge(mailbox: Mailbox): number {
