@@ -272,6 +272,81 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
     );
 }
 
+fn mark_read_operation(email_id: i64) -> String {
+    format!(r#"{{"kind":"set_keywords","email_ids":[{email_id}],"add":["Seen"],"remove":[]}}"#)
+}
+
+fn thread_unread_count(store: &Store, mailbox_id: i64) -> u32 {
+    store
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            1,
+        )
+        .unwrap()
+        .threads[0]
+        .unread_count
+}
+
+#[test]
+fn a_read_mark_the_server_refused_survives_the_next_flag_sync() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    let email_id = latest_email_in(&store, inbox);
+    store
+        .set_keywords(&[email_id], &[Keyword::Seen], &[])
+        .unwrap();
+    let operation_id = store
+        .enqueue_operation(
+            "alice",
+            "set_keywords",
+            &mark_read_operation(email_id),
+            &[],
+            0,
+        )
+        .unwrap();
+    store.begin_operation(operation_id).unwrap();
+    store
+        .fail_operation(operation_id, "NO [UNAVAILABLE] Temporary System Error")
+        .unwrap();
+
+    store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
+
+    assert_eq!(thread_unread_count(&store, inbox), 0);
+}
+
+#[test]
+fn a_read_mark_on_its_way_to_the_server_survives_flag_syncs_until_it_lands() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    let email_id = latest_email_in(&store, inbox);
+    store
+        .set_keywords(&[email_id], &[Keyword::Seen], &[])
+        .unwrap();
+    let operation_id = store
+        .enqueue_operation(
+            "alice",
+            "set_keywords",
+            &mark_read_operation(email_id),
+            &[],
+            0,
+        )
+        .unwrap();
+
+    store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
+    assert_eq!(thread_unread_count(&store, inbox), 0);
+
+    store.complete_operation(operation_id).unwrap();
+    store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
+    assert_eq!(thread_unread_count(&store, inbox), 1);
+}
+
 #[test]
 fn a_flag_set_on_any_copy_of_a_message_is_kept() {
     let (store, _directory, inbox, trash) = setup();
