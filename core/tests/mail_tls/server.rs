@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -43,6 +41,7 @@ pub type Commands = Arc<Mutex<Vec<String>>>;
 pub struct Served {
     pub port: u16,
     pub der: Vec<u8>,
+    #[allow(dead_code)]
     pub commands: Commands,
 }
 
@@ -68,6 +67,7 @@ pub async fn serve_certificate(
     serve_dialogue(Dialogue::Handshake, authority, names, validity).await
 }
 
+#[allow(dead_code)]
 pub async fn serve_imap_tls(
     authority: Option<&Authority>,
     names: &[&str],
@@ -76,6 +76,7 @@ pub async fn serve_imap_tls(
     serve_dialogue(Dialogue::ImapTls, authority, names, validity).await
 }
 
+#[allow(dead_code)]
 pub async fn serve_imap_starttls(
     authority: Option<&Authority>,
     names: &[&str],
@@ -84,6 +85,7 @@ pub async fn serve_imap_starttls(
     serve_dialogue(Dialogue::ImapStartTls, authority, names, validity).await
 }
 
+#[allow(dead_code)]
 pub async fn serve_smtp(
     authority: Option<&Authority>,
     names: &[&str],
@@ -180,7 +182,11 @@ async fn converse(
     }
     if dialogue == Dialogue::ImapStartTls {
         stream.write_all(b"* OK ready\r\n").await?;
-        read_line(&mut stream).await?;
+        let line = read_line(&mut stream).await?;
+        let verb = record(&commands, line.split(' ').nth(1).unwrap_or_default());
+        if verb != "STARTTLS" {
+            return Err(std::io::Error::other(format!("{verb} before STARTTLS")));
+        }
         stream.write_all(b"a0 OK begin TLS\r\n").await?;
     }
     let mut stream = acceptor.accept(stream).await?;

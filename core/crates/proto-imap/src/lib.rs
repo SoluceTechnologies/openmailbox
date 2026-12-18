@@ -18,6 +18,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(45);
 const NOOP_TIMEOUT: Duration = Duration::from_secs(10);
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 const SLOW_UPLINK_BYTES_PER_SECOND: u64 = 32 * 1024;
 const SUMMARY_HEADER_FIELDS: &str = "DATE FROM TO CC REPLY-TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES \
      CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION \
@@ -289,15 +290,19 @@ async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStrea
     match handshake(endpoint, config).await? {
         Ok(stream) => Ok(stream),
         Err(error) if mail_tls::is_untrusted(&error) => {
-            Err(untrusted_certificate(endpoint, error).await)
+            Err(untrusted_certificate(endpoint, error, CAPTURE_TIMEOUT).await)
         }
         Err(error) => Err(network(error)),
     }
 }
 
-async fn untrusted_certificate(endpoint: &ServerEndpoint, refusal: std::io::Error) -> Error {
+async fn untrusted_certificate(
+    endpoint: &ServerEndpoint,
+    refusal: std::io::Error,
+    capture_timeout: Duration,
+) -> Error {
     let (config, presented) = mail_tls::capturing_config();
-    let _ = handshake(endpoint, config).await;
+    let _ = tokio::time::timeout(capture_timeout, handshake(endpoint, config)).await;
     let presented = presented
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

@@ -457,7 +457,7 @@ async fn a_refused_preview_fetch_is_a_server_error() {
 mod tls_server;
 
 #[tokio::test]
-async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier() {
+async fn a_server_signed_by_an_unknown_authority_is_reported_as_untrusted() {
     let authority = tls_server::authority();
     let port = tls_server::serve(&authority, tls_server::validity(-1, 3649)).await;
     let verdict = tls_server::handshake(mail_tls::client_config(), port, "localhost")
@@ -573,6 +573,33 @@ async fn an_untrusted_certificate_that_cannot_be_read_again_keeps_the_network_er
     let result = open_tls_stream(&localhost(port, Security::Tls, None)).await;
     let Err(Error::Network(message)) = &result else {
         panic!("{:?}", result.err());
+    };
+    assert!(message.starts_with("invalid peer certificate"), "{message}");
+}
+
+#[tokio::test]
+async fn a_stalled_certificate_capture_keeps_the_network_error() {
+    let (acceptor, _) = tls_server::acceptor(None, &["localhost"], tls_server::validity(-1, 30));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (refused, _) = listener.accept().await.unwrap();
+        let _ = acceptor.accept(refused).await;
+        let (_stalled, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+    });
+    let endpoint = localhost(port, Security::Tls, None);
+    let Ok(Err(error)) = handshake(&endpoint, mail_tls::client_config()).await else {
+        panic!("the handshake must fail");
+    };
+    let refused = tokio::time::timeout(
+        Duration::from_secs(5),
+        untrusted_certificate(&endpoint, error, Duration::from_millis(200)),
+    )
+    .await
+    .expect("the capture must give up");
+    let Error::Network(message) = &refused else {
+        panic!("{refused:?}");
     };
     assert!(message.starts_with("invalid peer certificate"), "{message}");
 }
