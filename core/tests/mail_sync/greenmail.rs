@@ -127,6 +127,17 @@ async fn eventually<T>(engine: &Engine, mut probe: impl FnMut() -> Option<T>) ->
     }
 }
 
+async fn within_30_seconds<T>(mut probe: impl FnMut() -> Option<T>) -> Option<T> {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(30) {
+        if let Some(value) = probe() {
+            return Some(value);
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    None
+}
+
 fn thread_with(engine: &Engine, token: &str) -> Option<ThreadSummary> {
     engine
         .list_threads(
@@ -2153,6 +2164,19 @@ async fn folder_shown_in_all_inboxes(folder: String, token: String) {
     connection.append(&folder, raw.as_bytes()).await.unwrap();
     let reply = raw.replace(&format!("Message-ID: <{token}@example.com>"), &format!("Message-ID: <r{token}@example.com>\r\nIn-Reply-To: <{token}@example.com>\r\nReferences: <{token}@example.com>"));
     connection.append(&folder, reply.as_bytes()).await.unwrap();
+    let folder_only = raw
+        .replace(
+            &format!("Subject: Folder {token}"),
+            &format!("Subject: Only {token}"),
+        )
+        .replace(
+            &format!("Message-ID: <{token}@"),
+            &format!("Message-ID: <only{token}@"),
+        );
+    connection
+        .append(&folder, folder_only.as_bytes())
+        .await
+        .unwrap();
 
     let directory =
         std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
@@ -2180,27 +2204,23 @@ async fn folder_shown_in_all_inboxes(folder: String, token: String) {
         )
         .await
         .unwrap();
-    let mailbox = eventually(&engine, || {
+    let mailbox = within_30_seconds(|| {
         engine
             .list_mailboxes(Some(&account.id))
             .unwrap()
             .into_iter()
             .find(|mailbox| mailbox.name == folder)
     })
-    .await;
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    .await
+    .expect("the folder list was never fetched");
     engine.set_mailbox_in_unified(mailbox.id, true).unwrap();
-    engine.sync_now(None);
-    engine.sync_now(Some(&account.id));
-    let started = Instant::now();
-    while thread_with(&engine, &token).is_none() {
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the folder never reached the unified list: {:?}",
-            statuses.lock().unwrap().last()
-        );
-        tokio::time::sleep(Duration::from_millis(300)).await;
-    }
+    assert!(
+        within_30_seconds(|| thread_with(&engine, &format!("Only {token}")))
+            .await
+            .is_some(),
+        "the folder never reached the unified list: {:?}",
+        statuses.lock().unwrap().last()
+    );
     let second = uuid::Uuid::new_v4().simple().to_string();
     let raw = format!(
         "From: bob@example.com\r\nTo: alice@example.com\r\nSubject: Folder {second}\r\nMessage-ID: <{second}@example.com>\r\nDate: Thu, 01 Jan 2026 11:00:00 +0000\r\n\r\nBody\r\n"
