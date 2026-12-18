@@ -22,6 +22,8 @@ pub enum Error {
     Cancelled,
     #[error("account already added")]
     AccountExists,
+    #[error("untrusted certificate for {}:{}", .0.host, .0.port)]
+    UntrustedCertificate(Box<UntrustedCertificate>),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -97,6 +99,32 @@ pub struct ServerEndpoint {
     pub host: String,
     pub port: u16,
     pub security: Security,
+    #[serde(default)]
+    pub trusted_certificate: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerKind {
+    Imap,
+    Smtp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CertificateInfo {
+    pub sha256: String,
+    pub subject: String,
+    pub issuer: String,
+    pub not_before: Option<i64>,
+    pub not_after: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UntrustedCertificate {
+    pub server: ServerKind,
+    pub host: String,
+    pub port: u16,
+    pub certificate: CertificateInfo,
+    pub previously_trusted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

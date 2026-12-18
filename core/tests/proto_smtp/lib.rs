@@ -27,6 +27,7 @@ async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier(
         host: "localhost".into(),
         port,
         security: Security::Tls,
+        trusted_certificate: None,
     };
     let credential = Credential::Password("secret".into());
     let Err(Error::Network(message)) = verify(&endpoint, "alice@example.com", &credential).await

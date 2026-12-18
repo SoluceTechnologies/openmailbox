@@ -16,7 +16,8 @@ fn autoconfig_prefers_implicit_tls_and_expands_username() {
         ServerEndpoint {
             host: "smtp.example.org".into(),
             port: 587,
-            security: Security::StartTls
+            security: Security::StartTls,
+            trusted_certificate: None,
         }
     );
     assert_eq!(config.username, "jane");

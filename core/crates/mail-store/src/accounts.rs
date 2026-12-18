@@ -57,11 +57,13 @@ fn account_from_row(row: &Row) -> rusqlite::Result<Account> {
             host: row.get(4)?,
             port: row.get(5)?,
             security: Security::parse(&row.get::<_, String>(6)?),
+            trusted_certificate: None,
         },
         smtp: ServerEndpoint {
             host: row.get(7)?,
             port: row.get(8)?,
             security: Security::parse(&row.get::<_, String>(9)?),
+            trusted_certificate: None,
         },
         color: row.get(10)?,
         created_at: row.get(11)?,

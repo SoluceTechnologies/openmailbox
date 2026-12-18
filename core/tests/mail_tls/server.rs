@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -34,13 +36,35 @@ pub fn validity(from_days: i32, until_days: i32) -> Range<SystemTime> {
     at(from_days)..at(until_days)
 }
 
+pub struct Served {
+    pub port: u16,
+    pub der: Vec<u8>,
+}
+
 pub async fn serve(authority: &Authority, validity: Range<SystemTime>) -> u16 {
+    serve_certificate(Some(authority), &["localhost"], validity)
+        .await
+        .port
+}
+
+pub async fn serve_certificate(
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+) -> Served {
     let server_key = KeyPair::generate().unwrap();
-    let mut server_params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+    let names = names
+        .iter()
+        .map(|name| name.to_string())
+        .collect::<Vec<_>>();
+    let mut server_params = CertificateParams::new(names).unwrap();
     server_params.not_before = validity.start.into();
     server_params.not_after = validity.end.into();
     server_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let certificate = server_params.signed_by(&server_key, authority).unwrap();
+    let certificate = match authority {
+        Some(authority) => server_params.signed_by(&server_key, authority).unwrap(),
+        None => server_params.self_signed(&server_key).unwrap(),
+    };
 
     let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
     let config = ServerConfig::builder_with_provider(provider)
@@ -63,7 +87,10 @@ pub async fn serve(authority: &Authority, validity: Range<SystemTime>) -> u16 {
             });
         }
     });
-    port
+    Served {
+        port,
+        der: certificate.der().to_vec(),
+    }
 }
 
 pub async fn handshake(

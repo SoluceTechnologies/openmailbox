@@ -53,6 +53,7 @@ fn stalwart() -> ServerEndpoint {
         host: "mail.example.org".into(),
         port: 993,
         security: Security::Tls,
+        trusted_certificate: None,
     }
 }
 
@@ -468,6 +469,7 @@ async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier(
         host: "localhost".into(),
         port,
         security: Security::Tls,
+        trusted_certificate: None,
     };
     let Err(Error::Network(message)) = open_tls_stream(&endpoint).await else {
         panic!("the handshake must fail");

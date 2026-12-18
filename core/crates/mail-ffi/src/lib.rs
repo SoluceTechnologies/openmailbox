@@ -39,6 +39,9 @@ impl From<mail_model::Error> for CoreError {
             Error::InvalidInput(message) => CoreError::InvalidInput { message },
             Error::Cancelled => CoreError::Cancelled,
             Error::AccountExists => CoreError::AccountExists,
+            untrusted @ Error::UntrustedCertificate(_) => CoreError::Network {
+                message: untrusted.to_string(),
+            },
         }
     }
 }
@@ -486,6 +489,7 @@ impl From<ServerEndpoint> for mail_model::ServerEndpoint {
             host: endpoint.host,
             port: endpoint.port,
             security: endpoint.security.into(),
+            trusted_certificate: None,
         }
     }
 }

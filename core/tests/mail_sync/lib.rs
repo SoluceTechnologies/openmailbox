@@ -1232,6 +1232,7 @@ fn an_unreachable_account_does_not_hide_the_others() {
             host: "127.0.0.1".into(),
             port: 9,
             security: mail_model::Security::Tls,
+            trusted_certificate: None,
         };
         store.insert_account(&unreachable).unwrap();
         store.insert_account(&account("alice")).unwrap();
@@ -1290,6 +1291,7 @@ fn an_address_already_added_is_refused_before_connecting() {
         host: "unreachable.invalid".into(),
         port: 993,
         security: mail_model::Security::Tls,
+        trusted_certificate: None,
     };
     let config = AccountConfig {
         email: " Carol@Example.com ".into(),

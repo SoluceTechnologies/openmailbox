@@ -122,11 +122,13 @@ fn an_account_takes_new_server_settings() {
             host: "mail.example.org".into(),
             port: 143,
             security: Security::StartTls,
+            trusted_certificate: None,
         },
         smtp: ServerEndpoint {
             host: "smtp.example.org".into(),
             port: 587,
             security: Security::StartTls,
+            trusted_certificate: None,
         },
         username: "a@example.org".into(),
         smtp_username: Some("a-smtp".into()),
