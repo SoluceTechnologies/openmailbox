@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Picatz una adreça electronica valida.",
     "identityExists": "Aqueste compte manda ja dempuèi aquesta adreça.",
     "syncNow": "Relevar los messatges",
+    "reviewCertificate": "Verificar lo certificat",
     "serverSettings": "Paramètres dels servidors",
     "unchanged": "Sens cambiament",
     "saveServers": "Enregistrar"
@@ -110,6 +111,20 @@
     "promotions": "Promocions",
     "transactions": "Transaccions",
     "updates": "Actualitats"
+  },
+  "certificateTrust": {
+    "title": "Impossible de verificar l'identitat del servidor",
+    "changedTitle": "Certificat modificat",
+    "body": "Open Mailbox pòt pas verificar l'identitat de {{host}}.",
+    "changedBody": "Lo certificat de {{host}} es diferent d'aquel qu'avètz aprovat. Aquò arriba quand lo servidor renovèla son certificat, o quand qualqu'un intercèpta la connexion.",
+    "fingerprint": "Emprenta SHA-256",
+    "issuedTo": "Liurat a",
+    "issuedBy": "Liurat per",
+    "validFrom": "Valid a partir del",
+    "validUntil": "Valid fins al",
+    "warning": "Contunhatz pas que se aquesta emprenta correspond a la que vos donèt l'administrator de vòstre servidor.",
+    "trust": "Se fisar",
+    "cancel": "Anullar"
   },
   "colors": {
     "black": "Negre",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Senhal requerit",
+    "certificateChanged": "Certificat modificat",
+    "certificateUntrusted": "Impossible de verificar lo servidor",
     "failed": "Connexion al servidor impossibla",
     "offline": "Fòra linha",
     "syncing": "Relèva en cors…",

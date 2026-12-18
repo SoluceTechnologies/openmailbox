@@ -5,6 +5,8 @@ import { useIsSyncing, useSyncFailureMessage, useSyncLabel } from '@/features/sy
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
 
+import { makeUntrustedCertificate } from '../../helpers/fixtures';
+
 let mockOnline = true;
 jest.mock('@/services/shared/network', () => ({ useIsOnline: () => mockOnline }));
 
@@ -59,6 +61,19 @@ describe('sync label', () => {
     useSyncStore.setState({ statuses: { 'account-1': failed(SyncErrorKind.Network) } });
     expect(label(['account-1'])).toBe(i18n.t('sync.failed'));
     expect(current(() => useSyncFailureMessage('account-1'))).toBe('details');
+  });
+
+  it('says the certificate changed only when another one was trusted before', () => {
+    const untrustedStatus = (previouslyTrusted: boolean) =>
+      new SyncStatus.Failed({
+        kind: SyncErrorKind.UntrustedCertificate,
+        message: 'untrusted',
+        certificate: makeUntrustedCertificate({ previouslyTrusted }),
+      });
+    useSyncStore.setState({ statuses: { 'account-1': untrustedStatus(true) } });
+    expect(label(['account-1'])).toBe('Certificate changed');
+    useSyncStore.setState({ statuses: { 'account-1': untrustedStatus(false) } });
+    expect(label(['account-1'])).toBe("Can't verify server");
   });
 
   it('says the device is offline before anything else', () => {

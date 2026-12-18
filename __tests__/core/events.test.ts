@@ -10,7 +10,7 @@ import { queryClient, queryKeys } from '@/core/queryClient';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 
-import { core, makeNewMessage } from '../helpers/fixtures';
+import { core, makeNewMessage, makeUntrustedCertificate } from '../helpers/fixtures';
 
 const listener = new CoreEventListener();
 
@@ -95,6 +95,18 @@ describe('core events', () => {
       }),
     );
     expect(useSyncStore.getState().authRequired['account-1']).toBeUndefined();
+  });
+
+  it('keeps the certificate to review without asking for the password', () => {
+    const untrusted = makeUntrustedCertificate();
+    listener.onEvent(
+      new CoreEvent.SyncState({
+        accountId: 'account-1',
+        status: new SyncStatus.Failed({ kind: SyncErrorKind.UntrustedCertificate, message: 'untrusted', certificate: untrusted }),
+      }),
+    );
+    expect(useSyncStore.getState().authRequired['account-1']).toBeUndefined();
+    expect(useSyncStore.getState().untrustedCertificates['account-1']).toEqual(untrusted);
   });
 
   it('tells the user when a queued change was refused by the server', () => {

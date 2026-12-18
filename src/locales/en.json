@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Enter a valid email address.",
     "identityExists": "This account already sends from this address.",
     "syncNow": "Check for New Mail",
+    "reviewCertificate": "Review Certificate",
     "serverSettings": "Server Settings",
     "unchanged": "Unchanged",
     "saveServers": "Save"
@@ -110,6 +111,20 @@
     "promotions": "Promotions",
     "transactions": "Transactions",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Cannot Verify Server Identity",
+    "changedTitle": "Certificate Changed",
+    "body": "Open Mailbox can't verify the identity of {{host}}.",
+    "changedBody": "The certificate of {{host}} is different from the one you trusted. This happens when the server renews its certificate, or when someone intercepts the connection.",
+    "fingerprint": "SHA-256 Fingerprint",
+    "issuedTo": "Issued To",
+    "issuedBy": "Issued By",
+    "validFrom": "Valid From",
+    "validUntil": "Valid Until",
+    "warning": "Only continue if this fingerprint matches the one your server administrator gave you.",
+    "trust": "Trust",
+    "cancel": "Cancel"
   },
   "colors": {
     "black": "Black",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Password required",
+    "certificateChanged": "Certificate changed",
+    "certificateUntrusted": "Can't verify server",
     "failed": "Couldn't connect to the server",
     "offline": "Offline",
     "syncing": "Checking for mail…",

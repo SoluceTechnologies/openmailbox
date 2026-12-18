@@ -13,6 +13,7 @@ import { deleteSecret, smtpSecretId } from '@/core/secrets';
 import { accountName } from '@/features/accounts/accountName';
 import { describeCoreError } from '@/features/accounts/coreErrors';
 import { AccountColorRow } from '@/features/accounts/components/AccountColorRow';
+import { CertificateReviewRow } from '@/features/accounts/components/CertificateReviewRow';
 import { ProviderMark } from '@/features/accounts/components/ProviderMark';
 import { providerForAccount, providerName } from '@/features/accounts/providers';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
@@ -36,6 +37,7 @@ export default function AccountSettingsScreen() {
   const router = useRouter();
   const account = useAccounts().find((candidate) => candidate.id === id);
   const authRequired = useSyncStore((state) => state.authRequired[id] === true);
+  const untrustedCertificate = useSyncStore((state) => state.untrustedCertificates[id]);
   const syncLabel = useSyncLabel([id]);
   const syncFailure = useSyncFailureMessage(id);
   const [displayName, setDisplayName] = useState(account?.displayName ?? '');
@@ -90,6 +92,7 @@ export default function AccountSettingsScreen() {
         style: 'destructive',
         onPress: async () => {
           await mailCore().removeAccount(account.id);
+          useSyncStore.getState().forgetUntrustedCertificate(account.id);
           await deleteSecret(account.id);
           await deleteSecret(smtpSecretId(account.id));
           useSettingsStore.getState().forgetAccount(account.id);
@@ -167,6 +170,13 @@ export default function AccountSettingsScreen() {
               onPress={openServers}
             />
           )}
+          {!oauth && untrustedCertificate ? (
+            <CertificateReviewRow
+              accountId={account.id}
+              untrusted={untrustedCertificate}
+              onError={(text) => setSignInMessage({ text, failed: true })}
+            />
+          ) : null}
         </FormSection>
         {signInMessage ? (
           <Typography variant="caption" color={signInMessage.failed ? colors.danger : colors.textSecondary} style={styles.message}>

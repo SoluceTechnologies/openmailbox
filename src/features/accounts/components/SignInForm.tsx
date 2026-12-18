@@ -11,6 +11,7 @@ import { LIQUID_GLASS } from '@/ui/nativeChrome';
 import type { MailProvider } from '../providers';
 import { useAccountSetup } from '../useAccountSetup';
 import { useOAuthSignIn } from '../useOAuthSignIn';
+import { CertificateSheet } from './CertificateSheet';
 import { EndpointSection } from './EndpointSection';
 import { ProviderMark } from './ProviderMark';
 import { SignInError } from './SignInError';
@@ -298,6 +299,12 @@ export function SignInForm({ provider, nativeChrome = false, onDone }: SignInFor
       <Typography variant="caption" color={colors.textSecondary} align="center" style={styles.privacy}>
         {t('accounts.setup.privacy')}
       </Typography>
+
+      <CertificateSheet
+        untrusted={setup.certificateTrust.untrusted}
+        onTrust={setup.certificateTrust.trust}
+        onCancel={setup.certificateTrust.cancel}
+      />
     </View>
   );
 }

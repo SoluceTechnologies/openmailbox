@@ -9,6 +9,7 @@ import { isEmail } from '@/utils/addresses';
 
 import { describeCoreError } from './coreErrors';
 import type { MailProvider } from './providers';
+import { useCertificateTrust } from './useCertificateTrust';
 
 export type SetupPhase = 'idle' | 'discovering' | 'connecting';
 
@@ -40,6 +41,7 @@ export function useAccountSetup(provider: MailProvider, onDone: (account: Accoun
   const [oauth, setOauth] = useState<ServerOAuth | null>(null);
   const [probing, setProbing] = useState(false);
   const submitting = useRef(false);
+  const certificateTrust = useCertificateTrust({ savedEndpoints: null, editedEndpoints: servers, retry: () => submit() });
   const probeHost = servers?.imap.host;
   const probePort = servers?.imap.port;
 
@@ -95,14 +97,15 @@ export function useAccountSetup(provider: MailProvider, onDone: (account: Accoun
       const username = configuration.username || email;
       const separate = !!configuration.smtpUsername || smtpPassword.length > 0;
       const smtpSecret = smtpPassword || undefined;
+      const { imap, smtp } = certificateTrust.withTrustedCertificates(configuration);
       const account = await mailCore().addAccount(
         {
           email,
           displayName: displayName.trim() || email,
           username,
           smtpUsername: separate ? configuration.smtpUsername || username : undefined,
-          imap: configuration.imap,
-          smtp: configuration.smtp,
+          imap,
+          smtp,
         },
         password,
         smtpSecret,
@@ -112,7 +115,7 @@ export function useAccountSetup(provider: MailProvider, onDone: (account: Accoun
       queryClient.setQueryData(queryKeys.accounts, await mailCore().listAccounts());
       onDone(account);
     } catch (failure) {
-      setError(describeCoreError(failure, t));
+      if (!certificateTrust.reviewFailure(failure)) setError(describeCoreError(failure, t));
       if (!CoreError.Auth.instanceOf(failure)) {
         setServers((current) => current ?? emptyServers(email));
         setManual(true);
@@ -129,6 +132,7 @@ export function useAccountSetup(provider: MailProvider, onDone: (account: Accoun
     smtpPassword,
     displayName,
     oauth,
+    certificateTrust,
     canUseOAuth: oauth !== null && !probing && isEmail(email),
     servers,
     manual,

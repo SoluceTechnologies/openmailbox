@@ -3,12 +3,14 @@ import {
   Category,
   MailboxRole,
   Security,
+  ServerKind,
   type Account,
   type EmailSummary,
   type Mailbox,
   type MailCoreLike,
   type NewMessage,
   type ThreadSummary,
+  type UntrustedCertificate,
 } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
@@ -28,6 +30,23 @@ export function makeAccount(overrides: Partial<Account> = {}): Account {
     smtp: { host: 'smtp.example.com', port: 465, security: Security.Tls },
     color: 0,
     authentication: Authentication.Password,
+    ...overrides,
+  };
+}
+
+export function makeUntrustedCertificate(overrides: Partial<UntrustedCertificate> = {}): UntrustedCertificate {
+  return {
+    server: ServerKind.Imap,
+    host: 'imap.example.com',
+    port: 993,
+    certificate: {
+      sha256: 'ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01',
+      subject: 'CN=mail-front.internal.svc',
+      issuer: 'CN=internal-service-signer',
+      notBefore: Date.UTC(2026, 0, 5, 9, 0),
+      notAfter: Date.UTC(2028, 0, 5, 9, 0),
+    },
+    previouslyTrusted: false,
     ...overrides,
   };
 }
