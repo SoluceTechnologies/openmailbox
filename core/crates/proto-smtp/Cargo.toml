@@ -5,8 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-test-ca = []
+test-ca = ["mail-tls/test-ca"]
 
 [dependencies]
 mail-model.workspace = true
+mail-tls.workspace = true
 lettre.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
