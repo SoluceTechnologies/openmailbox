@@ -213,9 +213,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
 
 export const MessageCard = memo(MessageCardImpl);
 
+export const MESSAGE_CARD_RADIUS = 10;
+
 const styles = StyleSheet.create({
   removable: { overflow: 'hidden' },
-  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: 10 },
+  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: MESSAGE_CARD_RADIUS },
   headerPressable: { paddingHorizontal: 16 },
   answered: { position: 'absolute', left: 2, top: 18 },
   subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },

@@ -1,12 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert, Dimensions, Linking, ScrollView } from 'react-native';
+import { Alert, Dimensions, Linking, ScrollView, StyleSheet } from 'react-native';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
 import ThreadScreen from '../../app/thread/[threadId]';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { MessageBody } from '@/features/reader/components/MessageBody';
-import { MessageCard } from '@/features/reader/components/MessageCard';
+import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
@@ -147,6 +147,15 @@ describe('reader', () => {
       expect(screen.getByText(sender)).toBeOnTheScreen();
     }
     expect(screen.queryByText('6 more messages')).toBeNull();
+  });
+
+  it('rounds the fold row exactly like the message cards', async () => {
+    core.threadEmails.mockResolvedValue(conversation(10, true));
+    renderWithProviders(<ThreadScreen />);
+    const fold = await screen.findByRole('button', { name: '6 more messages' });
+    const [card] = screen.getAllByTestId('message-card');
+    expect(StyleSheet.flatten(fold.props.style).borderRadius).toBe(MESSAGE_CARD_RADIUS);
+    expect(StyleSheet.flatten(card.props.style).borderRadius).toBe(MESSAGE_CARD_RADIUS);
   });
 
   it('mounts only the first unread and the latest body of a long unread thread', async () => {

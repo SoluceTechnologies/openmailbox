@@ -14,7 +14,7 @@ import { queryClient, queryKeys } from '@/core/queryClient';
 import { openSource } from '@/features/attachments/openAttachment';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
-import { MessageCard } from '@/features/reader/components/MessageCard';
+import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
 import type { MessageActionId } from '@/features/reader/messageActions';
 import { layoutThread, openingState } from '@/features/reader/threadLayout';
 import type { ComposeMode } from '@/features/composer/prefill';
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     alignItems: 'center',
-    borderRadius: NATIVE_CHROME ? 24 : 16,
+    borderRadius: MESSAGE_CARD_RADIUS,
   },
   toolbar: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
 });
