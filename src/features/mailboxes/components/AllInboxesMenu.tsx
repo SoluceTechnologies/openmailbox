@@ -16,8 +16,7 @@ function toggleInAllInboxes(mailbox: Mailbox) {
     .then(() => invalidateMailboxes(new Set()));
 }
 
-export function AllInboxesMenu({ mailbox, children }: { mailbox: Mailbox; children: ReactNode }) {
-  const { t } = useTranslation();
+export function AllInboxesMenu({ mailbox, title, children }: { mailbox: Mailbox; title: string; children: ReactNode }) {
   return (
     <Link href={`/mailbox/${mailbox.id}`} asChild>
       <Link.Trigger>
@@ -25,7 +24,7 @@ export function AllInboxesMenu({ mailbox, children }: { mailbox: Mailbox; childr
       </Link.Trigger>
       <Link.Menu>
         <Link.MenuAction
-          title={t('mailboxes.showInAllInboxes')}
+          title={title}
           icon="tray.2"
           isOn={mailbox.inUnified}
           onPress={() => toggleInAllInboxes(mailbox)}

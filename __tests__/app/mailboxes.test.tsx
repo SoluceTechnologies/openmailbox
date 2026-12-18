@@ -20,22 +20,46 @@ jest.mock('@/ui/nativeChrome', () => ({
   LIQUID_GLASS: false,
   translucentHeader: () => ({}),
 }));
+const mockListRowRenders: string[] = [];
+jest.mock('@/ui/components/ListRow', () => {
+  const { createElement, memo } = jest.requireActual('react');
+  const ActualListRow = jest.requireActual('@/ui/components/ListRow').default;
+  return {
+    __esModule: true,
+    default: memo((props: { title: string }) => {
+      mockListRowRenders.push(props.title);
+      return createElement(ActualListRow, props);
+    }),
+  };
+});
 jest.mock('expo-router', () => {
-  const { createElement } = jest.requireActual('react');
+  const { cloneElement, createContext, createElement, useContext } = jest.requireActual('react');
   const { Pressable, Text } = jest.requireActual('react-native');
+  const LinkHref = createContext('');
+  const Link = ({ href, children }: { href: string; children?: unknown }) => createElement(LinkHref.Provider, { value: href }, children);
+  const Trigger = ({ children }: { children: { props: { onPress?: (...args: unknown[]) => void } } }) => {
+    const href = useContext(LinkHref);
+    return cloneElement(children, {
+      onPress: (...args: unknown[]) => {
+        children.props.onPress?.(...args);
+        mockRouter.push(href);
+      },
+    });
+  };
   const passThrough = ({ children }: { children?: unknown }) => children;
   const MenuAction = ({ title, isOn, onPress }: { title: string; isOn?: boolean; onPress: () => void }) =>
     createElement(Pressable, { accessibilityRole: 'menuitem', accessibilityLabel: title, accessibilityState: { checked: isOn === true }, onPress });
   return {
     ...jest.requireActual('expo-router'),
     Stack: { Screen: () => null, SearchBar: () => null, Toolbar: () => null },
-    Link: Object.assign(passThrough, { Trigger: passThrough, Preview: () => createElement(Text, null, 'link preview'), Menu: passThrough, MenuAction }),
+    Link: Object.assign(Link, { Trigger, Preview: () => createElement(Text, null, 'link preview'), Menu: passThrough, MenuAction }),
     useRouter: () => mockRouter,
     router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true },
     Redirect: ({ href }: { href: string }) => createElement(Text, null, `redirect ${href}`),
   };
 });
 
+const MAILBOX_ROW_TITLES = ['alice@example.com', 'Personal', 'Inbox', 'Archive', 'Clients'];
 const ALICE = makeAccount();
 const BOB = makeAccount({ id: 'account-2', email: 'bob@example.org', displayName: 'Bob', color: 1 });
 
@@ -173,6 +197,29 @@ describe('mailboxes', () => {
         expect(screen.getByRole('button', { name: showInAllInboxes }).props.accessibilityState).toEqual({ checked: true });
         fireEvent.press(screen.getByRole('button', { name: showInAllInboxes }));
         expect(core.setMailboxInUnified).toHaveBeenLastCalledWith('alice-clients', false);
+      });
+
+      it('draws no mailbox row again when the option opens and closes', () => {
+        renderWithProviders(<MailboxesScreen />);
+        mockListRowRenders.length = 0;
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByText(showInAllInboxes)).toBeNull();
+        expect(mockListRowRenders.filter((title) => MAILBOX_ROW_TITLES.includes(title))).toEqual([]);
+      });
+
+      it('draws only the changed folder again once it is added', async () => {
+        core.listMailboxes.mockImplementation(async () =>
+          (queryClient.getQueryData<Mailbox[]>(queryKeys.mailboxes) ?? []).map((mailbox) =>
+            mailbox.id === 'alice-clients' ? { ...mailbox, inUnified: true } : { ...mailbox },
+          ),
+        );
+        renderWithProviders(<MailboxesScreen />);
+        mockListRowRenders.length = 0;
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        fireEvent.press(screen.getByRole('button', { name: showInAllInboxes }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'All Inboxes' })).toHaveTextContent(/9/));
+        expect(mockListRowRenders.filter((title) => MAILBOX_ROW_TITLES.includes(title))).toEqual(['Clients']);
       });
 
       it('shows the folders as they are when the option cannot be changed', async () => {
