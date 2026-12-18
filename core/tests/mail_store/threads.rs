@@ -1,6 +1,6 @@
 use mail_model::{
-    Address, FetchedMessage, Flags, Keyword, MailboxRole, ParsedHeaders, RemoteMailbox,
-    RenderedBody, ThreadFilter,
+    Address, Category, FetchedMessage, Flags, Keyword, MailboxRole, ParsedHeaders, RemoteMailbox,
+    RenderedBody, SendingSignals, ThreadFilter,
 };
 
 use super::*;
@@ -124,6 +124,44 @@ fn replies_are_grouped_in_one_thread_and_pages_follow_the_cursor() {
         )
         .unwrap();
     assert!(third_page.threads.is_empty());
+}
+
+#[test]
+fn thread_emails_carry_each_senders_category() {
+    let (store, _directory, inbox, _) = setup();
+    let mut newsletter = message(1, "news@x", &[], 1_000, false);
+    newsletter.headers.signals = SendingSignals {
+        bulk: true,
+        ..SendingSignals::default()
+    };
+    newsletter.headers.from = vec![Address {
+        name: None,
+        email: "deals@brand.example".into(),
+    }];
+    newsletter.headers.subject = Some("Black Friday: -40%".into());
+    let mut reply = message(2, "reply@x", &["news@x"], 2_000, true);
+    reply.headers.from = vec![Address {
+        name: None,
+        email: "alice@example.com".into(),
+    }];
+    store
+        .insert_messages("alice", inbox, &[newsletter, reply])
+        .unwrap();
+
+    let threads = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads;
+    assert_eq!(threads.len(), 1);
+    let emails = store.thread_emails(threads[0].thread_id, None).unwrap();
+    assert_eq!(emails[0].category, Category::Promotions);
+    assert_eq!(emails[1].category, Category::Primary);
 }
 
 #[test]

@@ -28,15 +28,16 @@ const NEW_MAIL: &str = "FROM email e
 fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
     let mut statement = connection
         .prepare_cached(&format!(
-            "SELECT {EMAIL_COLUMNS}, m.id, COALESCE(e.category, 0) {NEW_MAIL} ORDER BY e.received_at, e.id"
+            "SELECT {EMAIL_COLUMNS}, m.id {NEW_MAIL} ORDER BY e.received_at, e.id"
         ))
         .storage()?;
     statement
         .query_map([account_id], |row| {
+            let email = email_from_row(row, 0)?;
             Ok(NewMessage {
-                email: email_from_row(row, 0)?,
-                mailbox_id: row.get(15)?,
-                category: Category::from_code(row.get(16)?),
+                category: email.category,
+                email,
+                mailbox_id: row.get(16)?,
             })
         })
         .storage()?
@@ -568,7 +569,7 @@ impl Store {
             .query_map(params![match_expression, limit, scope, candidates], |row| {
                 Ok(SearchHit {
                     email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(16)?,
+                    mailbox_id: row.get(17)?,
                 })
             })
             .storage()?

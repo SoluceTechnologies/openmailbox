@@ -62,6 +62,7 @@ export function makeEmail(overrides: Partial<EmailSummary> = {}): EmailSummary {
     isFlagged: false,
     isAnswered: false,
     hasAttachment: false,
+    category: Category.Primary,
     ...overrides,
   };
 }

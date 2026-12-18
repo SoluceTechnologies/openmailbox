@@ -1,4 +1,4 @@
-import type { EmailSummary } from '@openmailbox/mail-core';
+import { Category, type EmailSummary } from '@openmailbox/mail-core';
 
 import { draftParts, htmlText, linkedHtml, linkedParagraphs, parseMailto, prefill, quoteBlock, quoteHtml, signatureBlock } from '@/features/composer/prefill';
 
@@ -26,6 +26,7 @@ const email = {
   isFlagged: false,
   isAnswered: false,
   hasAttachment: false,
+  category: Category.Primary,
 } as EmailSummary;
 
 describe('prefill', () => {

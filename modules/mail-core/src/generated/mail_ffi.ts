@@ -534,6 +534,40 @@ const FfiConverterTypeDraft = (() => {
     return new FFIConverter();
 })();
 
+export enum Category {
+    Primary,
+    Transactions,
+    Updates,
+    Promotions
+}
+
+const FfiConverterTypeCategory = (() => {
+    type TypeName = Category;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            switch (c.readI32()) {
+                case 1: return Category.Primary;
+                case 2: return Category.Transactions;
+                case 3: return Category.Updates;
+                case 4: return Category.Promotions;
+                default: throw new UniffiInternalError.UnexpectedEnumCase();
+            }
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            switch (value) {
+                case Category.Primary: return c.writeI32(1);
+                case Category.Transactions: return c.writeI32(2);
+                case Category.Updates: return c.writeI32(3);
+                case Category.Promotions: return c.writeI32(4);
+            }
+        }
+        allocationSize(value: TypeName): number {
+            return 4;
+        }
+    }
+    return new FFIConverter();
+})();
+
 export type EmailSummary = {
     id: string,
     accountId: string,
@@ -549,7 +583,8 @@ export type EmailSummary = {
     isFlagged: boolean,
     isAnswered: boolean,
     hasAttachment: boolean,
-    originalSender?: string
+    originalSender?: string,
+    category: Category
 }
 
 /**
@@ -587,7 +622,8 @@ const FfiConverterTypeEmailSummary = (() => {
                 isFlagged: FfiConverterBool.readFromCursor(c), 
                 isAnswered: FfiConverterBool.readFromCursor(c), 
                 hasAttachment: FfiConverterBool.readFromCursor(c), 
-                originalSender: FfiConverterOptionalString.readFromCursor(c)
+                originalSender: FfiConverterOptionalString.readFromCursor(c), 
+                category: FfiConverterTypeCategory.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
@@ -606,6 +642,7 @@ const FfiConverterTypeEmailSummary = (() => {
             FfiConverterBool.writeIntoCursor(value.isAnswered, c);
             FfiConverterBool.writeIntoCursor(value.hasAttachment, c);
             FfiConverterOptionalString.writeIntoCursor(value.originalSender, c);
+            FfiConverterTypeCategory.writeIntoCursor(value.category, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.id) +
@@ -622,7 +659,8 @@ const FfiConverterTypeEmailSummary = (() => {
              FfiConverterBool.allocationSize(value.isFlagged) +
              FfiConverterBool.allocationSize(value.isAnswered) +
              FfiConverterBool.allocationSize(value.hasAttachment) +
-             FfiConverterOptionalString.allocationSize(value.originalSender);
+             FfiConverterOptionalString.allocationSize(value.originalSender) +
+             FfiConverterTypeCategory.allocationSize(value.category);
             
         }
     };
@@ -829,40 +867,6 @@ const FfiConverterTypeMessageMove = (() => {
             
         }
     };
-    return new FFIConverter();
-})();
-
-export enum Category {
-    Primary,
-    Transactions,
-    Updates,
-    Promotions
-}
-
-const FfiConverterTypeCategory = (() => {
-    type TypeName = Category;
-    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
-        readFromCursor(c: Cursor): TypeName {
-            switch (c.readI32()) {
-                case 1: return Category.Primary;
-                case 2: return Category.Transactions;
-                case 3: return Category.Updates;
-                case 4: return Category.Promotions;
-                default: throw new UniffiInternalError.UnexpectedEnumCase();
-            }
-        }
-        writeIntoCursor(value: TypeName, c: Cursor): void {
-            switch (value) {
-                case Category.Primary: return c.writeI32(1);
-                case Category.Transactions: return c.writeI32(2);
-                case Category.Updates: return c.writeI32(3);
-                case Category.Promotions: return c.writeI32(4);
-            }
-        }
-        allocationSize(value: TypeName): number {
-            return 4;
-        }
-    }
     return new FFIConverter();
 })();
 
