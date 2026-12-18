@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import type { SharedValue } from 'react-native-reanimated';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
@@ -35,7 +36,7 @@ function setup({
   isLast = false,
   onAction = jest.fn(),
   visibleInsets,
-}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock; visibleInsets?: VisibleInsets } = {}) {
+}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock; visibleInsets?: SharedValue<VisibleInsets> } = {}) {
   const onToggle = jest.fn();
   const card = (shown: EmailSummary) => (
     <MessageCard email={shown} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} visibleInsets={visibleInsets} />
@@ -264,7 +265,7 @@ describe('MessageCard', () => {
   });
 
   it('centres the swipe circles on the part of the card the screen shows', () => {
-    const visibleInsets = { top: 100, bottom: 90 };
+    const visibleInsets = { value: { top: 100, bottom: 90 } } as SharedValue<VisibleInsets>;
     setup({ visibleInsets });
     expect(screen.UNSAFE_getByType(SwipeableItem).props.visibleInsets).toBe(visibleInsets);
   });

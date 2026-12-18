@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Dimensions, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useIsFocused, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
@@ -18,6 +19,7 @@ import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/M
 import type { MessageActionId } from '@/features/reader/messageActions';
 import { layoutThread, openingState } from '@/features/reader/threadLayout';
 import type { ComposeMode } from '@/features/composer/prefill';
+import type { VisibleInsets } from '@/features/threads/components/SwipeActions';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { THREAD_ACTION_PRESENTATION, type ThreadActionId } from '@/features/threads/threadActions';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
@@ -56,19 +58,10 @@ export default function ThreadScreen() {
   const isPreview = useIsPreview();
   const focused = useIsFocused();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
-  const [listTop, setListTop] = useState(0);
-  const [listBottomInset, setListBottomInset] = useState(0);
-  const onListLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-    setListTop(layout.y);
-    setListBottomInset(Dimensions.get('window').height - layout.y - layout.height);
-  }, []);
-  const visibleInsets = useMemo(
-    () =>
-      NATIVE_CHROME
-        ? { top: headerHeight, bottom: insets.bottom + BOTTOM_TOOLBAR_HEIGHT }
-        : { top: listTop, bottom: listBottomInset },
-    [headerHeight, insets.bottom, listTop, listBottomInset],
-  );
+  const visibleInsets = useSharedValue<VisibleInsets>({ top: 0, bottom: 0 });
+  useEffect(() => {
+    if (NATIVE_CHROME) visibleInsets.value = { top: headerHeight, bottom: insets.bottom + BOTTOM_TOOLBAR_HEIGHT };
+  }, [visibleInsets, headerHeight, insets.bottom]);
   const viewportHeight = useRef<number | null>(null);
   const pendingTarget = useRef<{ y: number; height: number } | null>(null);
   const bottomOverlap = useRef(0);
@@ -182,12 +175,12 @@ export default function ThreadScreen() {
     [settleScroll],
   );
   const onScrollLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      viewportHeight.current = event.nativeEvent.layout.height;
-      if (!NATIVE_CHROME) onListLayout(event);
+    ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+      viewportHeight.current = layout.height;
+      if (!NATIVE_CHROME) visibleInsets.value = { top: layout.y, bottom: Dimensions.get('window').height - layout.y - layout.height };
       settleScroll();
     },
-    [onListLayout, settleScroll],
+    [visibleInsets, settleScroll],
   );
 
   const compose = (mode: ComposeMode, emailId = latest?.id) => {

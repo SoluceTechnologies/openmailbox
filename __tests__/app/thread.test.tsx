@@ -398,14 +398,19 @@ describe('reader', () => {
   it('centres swipe buttons on the list between the in-screen header and the bottom toolbar', async () => {
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
-    const layout = { nativeEvent: { layout: { x: 0, y: 120, width: 390, height: 600 } } };
-    const cardInsets = () => screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
-    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layout);
-    const [first, second] = cardInsets();
-    expect(first).toEqual({ top: 120, bottom: Dimensions.get('window').height - 720 });
+    const [first, second] = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
     expect(second).toBe(first);
-    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layout);
-    expect(cardInsets()[0]).toBe(first);
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(120, 600));
+    expect(first.value).toEqual({ top: 120, bottom: Dimensions.get('window').height - 720 });
+  });
+
+  it('measures the list without re-rendering a card', async () => {
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const cardProps = () => screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props);
+    const before = cardProps();
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(120, 600));
+    cardProps().forEach((props, index) => expect(props).toBe(before[index]));
   });
 
   it('opens on fresh messages instead of a stale cached conversation', async () => {

@@ -176,7 +176,7 @@ interface SwipeActionsProps {
   hidden: boolean;
   fullSwipe: boolean;
   mounted: boolean;
-  visibleInsets?: VisibleInsets;
+  visibleInsets?: SharedValue<VisibleInsets>;
   onArm: (side: Side | null) => void;
 }
 
@@ -185,14 +185,15 @@ function SwipeActions({ side, items, translation, contentInset, hidden, fullSwip
   const armed = useSharedValue(0);
   const offset = useSharedValue(0);
   const width = revealWidth(items.length, contentInset);
-  const visibleTop = visibleInsets?.top ?? 0;
-  const visibleBottom = Dimensions.get('window').height - (visibleInsets?.bottom ?? 0);
+  const windowHeight = Dimensions.get('window').height;
   useAnimatedReaction(
     () => (side === 'right' ? -translation.value : translation.value) > 0,
     (dragging, before) => {
       if (!dragging || before) return;
       const layout = measure(frame);
-      if (layout) offset.value = visibleCentre(layout.pageY, layout.height, visibleTop, visibleBottom) - layout.height / 2;
+      if (!layout) return;
+      const insets = visibleInsets?.value;
+      offset.value = visibleCentre(layout.pageY, layout.height, insets?.top ?? 0, windowHeight - (insets?.bottom ?? 0)) - layout.height / 2;
     },
   );
   useAnimatedReaction(
@@ -255,7 +256,7 @@ interface SwipeableItemProps {
   hidden: boolean;
   enabled?: boolean;
   contentInset?: number;
-  visibleInsets?: VisibleInsets;
+  visibleInsets?: SharedValue<VisibleInsets>;
   swipeRadius?: SharedValue<number>;
   children: ReactNode;
 }

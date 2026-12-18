@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated from 'react-native-reanimated';
+import Animated, { type SharedValue } from 'react-native-reanimated';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
@@ -33,7 +33,7 @@ interface MessageCardProps {
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number, height: number) => void;
-  visibleInsets?: VisibleInsets;
+  visibleInsets?: SharedValue<VisibleInsets>;
 }
 
 export function AddressLine({ label, addresses }: { label: string; addresses: MailAddress[] }) {

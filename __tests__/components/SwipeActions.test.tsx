@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Dimensions, StyleSheet } from 'react-native';
 import { act, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import type { SharedValue } from 'react-native-reanimated';
 import { Flag, Mail, Reply, Trash2 } from 'lucide-react-native';
 
 import { SwipeableItem, visibleCentre, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
@@ -29,7 +30,7 @@ function makeItems(): SwipeItems {
   };
 }
 
-function Item({ items, contentInset, visibleInsets }: { items: SwipeItems; contentInset?: number; visibleInsets?: VisibleInsets }) {
+function Item({ items, contentInset, visibleInsets }: { items: SwipeItems; contentInset?: number; visibleInsets?: SharedValue<VisibleInsets> }) {
   const swipeable = useRef<SwipeableMethods>(null);
   return (
     <SwipeableItem itemKey="item-1" swipeableRef={swipeable} items={items} hidden={false} contentInset={contentInset} visibleInsets={visibleInsets}>
@@ -205,7 +206,7 @@ describe('SwipeableItem', () => {
     }
   });
 
-  function bandOffsetAfterDrag(frame: { pageY: number; height: number }, visibleInsets?: VisibleInsets) {
+  function bandOffsetAfterDrag(frame: { pageY: number; height: number }, insetsAtDrag?: VisibleInsets) {
     reanimated.measure = jest.fn(() => ({ ...frame, width: 390 }));
     const reactions = recordReactions();
     const updaters: (() => { transform?: { translateY?: number }[] })[] = [];
@@ -213,7 +214,9 @@ describe('SwipeableItem', () => {
       updaters.push(updater as () => { transform?: { translateY?: number }[] });
       return {};
     });
+    const visibleInsets = insetsAtDrag ? ({ value: { top: 0, bottom: 0 } } as SharedValue<VisibleInsets>) : undefined;
     renderWithProviders(<Item items={makeItems()} visibleInsets={visibleInsets} />);
+    if (visibleInsets && insetsAtDrag) visibleInsets.value = insetsAtDrag;
     startSwipe();
     const [, , trailingCentre] = reactions.slice(-4);
     translation().value = -30;
@@ -224,7 +227,7 @@ describe('SwipeableItem', () => {
     return { offset: offsets.at(-1), measures: (reanimated.measure as jest.Mock).mock.calls.length };
   }
 
-  it('centres the buttons on the visible part of a tall item, measured once when the drag leaves rest', () => {
+  it('centres the buttons on the visible part of a tall item from the insets of the moment the drag leaves rest, measured once', () => {
     const windowHeight = Dimensions.get('window').height;
     const { offset, measures } = bandOffsetAfterDrag({ pageY: -300, height: 1200 }, { top: 100, bottom: windowHeight - 760 });
     expect(offset).toBe(130);
