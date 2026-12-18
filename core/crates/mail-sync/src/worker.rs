@@ -192,7 +192,7 @@ impl Worker {
             Command::SyncInboxes { reply } => {
                 self.pin_active_mailboxes = false;
                 for (ids, force) in self.inbox_syncs() {
-                    self.sync(Some(ids), force).await;
+                    self.sync(ids, force).await;
                 }
                 self.pin_active_mailboxes = true;
                 let _ = reply.send(());
@@ -420,14 +420,14 @@ impl Worker {
         Ok(())
     }
 
-    fn inbox_syncs(&self) -> Vec<(Vec<i64>, bool)> {
-        let mut syncs = Vec::new();
-        if let Ok(Some(inbox)) = self
+    fn inbox_syncs(&self) -> Vec<(Option<Vec<i64>>, bool)> {
+        let Ok(Some(inbox)) = self
             .store
             .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
-        {
-            syncs.push((vec![inbox.id], true));
-        }
+        else {
+            return vec![(None, true)];
+        };
+        let mut syncs = vec![(Some(vec![inbox.id]), true)];
         let folder_ids: Vec<i64> = self
             .store
             .list_mailboxes(Some(&self.account.id))
@@ -437,7 +437,7 @@ impl Worker {
             .map(|mailbox| mailbox.id)
             .collect();
         if !folder_ids.is_empty() {
-            syncs.push((folder_ids, false));
+            syncs.push((Some(folder_ids), false));
         }
         syncs
     }
