@@ -35,7 +35,7 @@ async fn stalwart_sends_message_previews() {
     };
     let mut connection = proto_imap::connect(
         &imap,
-        "carol@example.com",
+        "alice@example.com",
         &mail_model::Credential::Password("secret-password".into()),
     )
     .await
