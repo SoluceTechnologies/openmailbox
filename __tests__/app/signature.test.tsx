@@ -44,10 +44,18 @@ describe('signature editor', () => {
     expect(mockRouter.back).toHaveBeenCalled();
   });
 
-  it('refuses a signature over 32 KB', () => {
+  it('keeps a signature with a base64 logo under 128 KB', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     renderWithProviders(<SignatureScreen />);
-    finish(`<p>${'a'.repeat(33 * 1024)}</p>`, 'a');
+    finish(`<img src="data:image/png;base64,${'A'.repeat(100 * 1024)}">`, '');
+    expect(alert).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('refuses a signature over 128 KB', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    renderWithProviders(<SignatureScreen />);
+    finish(`<p>${'a'.repeat(129 * 1024)}</p>`, 'a');
     expect(alert).toHaveBeenCalledWith(i18n.t('signature.tooLarge'));
     expect(onDone).not.toHaveBeenCalled();
     expect(mockRouter.back).not.toHaveBeenCalled();

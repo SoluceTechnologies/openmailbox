@@ -273,6 +273,7 @@ pub struct EmailSummary {
     pub is_answered: bool,
     pub has_attachment: bool,
     pub original_sender: Option<String>,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone)]

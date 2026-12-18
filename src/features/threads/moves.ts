@@ -41,7 +41,7 @@ export async function moveWithUndo(threads: ThreadReference[], destination: Dest
   }
 }
 
-export function deleteThreadsForever(threads: ThreadReference[]): Promise<boolean> {
+export function deleteThreadsForever(threads: ThreadReference[], slideAway?: () => Promise<void>): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(i18n.t('threads.deleteForeverTitle'), i18n.t('threads.deleteForeverMessage'), [
       { text: i18n.t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
@@ -49,11 +49,14 @@ export function deleteThreadsForever(threads: ThreadReference[]): Promise<boolea
         text: i18n.t('threads.deleteForever'),
         style: 'destructive',
         onPress: () => {
-          haptic();
-          hideFromLists(threads);
-          Promise.all(
-            threads.map((thread) => mailCore().moveThread(thread.mailboxId, thread.threadId, new Destination.Trash(), 0)),
-          )
+          Promise.resolve(slideAway?.())
+            .then(() => {
+              haptic();
+              hideFromLists(threads);
+              return Promise.all(
+                threads.map((thread) => mailCore().moveThread(thread.mailboxId, thread.threadId, new Destination.Trash(), 0)),
+              );
+            })
             .then(() => resolve(true))
             .catch(() => {
               queryClient.invalidateQueries({ queryKey: ['threads'] });

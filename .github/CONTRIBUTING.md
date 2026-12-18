@@ -75,9 +75,11 @@ docs: explain the test server
 
 ## Pull requests
 
-1. Branch from `main` (`feat/<name>`, `fix/<name>`) and open the pull request against `main`.
+1. Branch from `dev` (`feat/<name>`, `fix/<name>`) and open the pull request against `dev`.
+   Maintainers release `dev` through a pull request into `main`.
 2. Typecheck and tests pass locally.
-3. Say which platform you tested on, on a real development build, not only in Jest.
+3. Fill the pull request template. Say which platform you tested on, on a real development build,
+   not only in Jest.
 4. Explain what changed and why; link the issue (`Closes #123`).
 5. Say so when you add a native dependency or change `core/`: reviewers need to rebuild.
 6. Do not commit generated native code (`android/`, `ios/`), the built core

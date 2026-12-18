@@ -1,0 +1,27 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
+index 1aa651d..3dc1e5f 100644
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
+@@ -223,6 +223,22 @@ export class RecyclerViewManager {
+     }
+     processDataUpdate() {
+         var _a, _b;
++        const previousDataKeys = this.dataKeys;
++        const data = this.propsRef.data;
++        this.dataKeys = this.propsRef.keyExtractor && data ? data.map((item, index) => this.propsRef.keyExtractor(item, index)) : undefined;
++        if (this.hasLayout() && previousDataKeys && this.dataKeys) {
++            const remainingKeys = new Set(this.dataKeys);
++            const removedIndices = [];
++            const layoutCount = this.layoutManager.getLayoutCount();
++            previousDataKeys.forEach((key, index) => {
++                if (index < layoutCount && !remainingKeys.has(key)) {
++                    removedIndices.push(index);
++                }
++            });
++            if (removedIndices.length > 0 && removedIndices.length < layoutCount) {
++                this.layoutManager.deleteLayout(removedIndices);
++            }
++        }
+         if (this.hasLayout()) {
+             this.modifyChildrenLayout([], (_b = (_a = this.propsRef.data) === null || _a === void 0 ? void 0 : _a.length) !== null && _b !== void 0 ? _b : 0);
+             if (this.hasRenderedProgressively && !this.recomputeEngagedIndices()) {

@@ -1,4 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
+import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Category, Destination, MailboxRole } from '@openmailbox/mail-core';
 
 import MailboxScreen from '../../app/mailbox/[id]';
@@ -12,7 +14,15 @@ import i18n from '@/utils/i18n';
 import { core, makeAccount, makeEmail, makeMailbox, makeThread, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
+const reanimated = jest.requireMock<{ withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number }>(
+  'react-native-reanimated',
+);
+
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+
+function swipeFirstRow() {
+  act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
 let mockParams = { id: 'unified' };
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
@@ -168,6 +178,7 @@ describe('thread list', () => {
     it('offers no category for the sender', async () => {
       renderWithProviders(<MailboxScreen />);
       await screen.findByText('Facture disponible');
+      swipeFirstRow();
       fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
       expect(await screen.findByText('Move…')).toBeOnTheScreen();
       expect(screen.queryByText(i18n.t('threads.categorize'))).toBeNull();
@@ -177,6 +188,7 @@ describe('thread list', () => {
   it('offers a category for the sender of an inbox thread', async () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Facture disponible');
+    swipeFirstRow();
     fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
     expect(await screen.findByText(i18n.t('threads.categorize'))).toBeOnTheScreen();
   });
@@ -188,6 +200,30 @@ describe('thread list', () => {
     await screen.findByText('Facture disponible');
     expect(screen.queryByRole('tab', { name: 'Promotions' })).toBeNull();
     expect(core.listThreads).toHaveBeenCalledWith(expect.anything(), EMPTY_THREAD_FILTER, undefined, undefined, 50);
+  });
+
+  it('slides a row away before a full swipe archives its thread', async () => {
+    useSettingsStore.setState({ swipeLeft: 'archive' });
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
+    ]);
+    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-archive' });
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    const row = screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0];
+    swipeFirstRow();
+    act(() => screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.onArm)?.props.onArm('right'));
+
+    await act(async () => row.props.onSwipeableWillOpen(SwipeDirection.LEFT));
+
+    const slide = timing.mock.calls.findIndex(([target]) => target === -Dimensions.get('window').width);
+    expect(slide).toBeGreaterThanOrEqual(0);
+    expect(timing.mock.invocationCallOrder[slide]).toBeLessThan(core.moveThread.mock.invocationCallOrder[0]);
+    expect(core.moveThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
+    expect(Destination.Archive.instanceOf(core.moveThread.mock.calls[0][2])).toBe(true);
+    timing.mockRestore();
   });
 
   it('opens a thread in the mailbox it was listed from', async () => {

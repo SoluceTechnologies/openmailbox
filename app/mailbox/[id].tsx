@@ -157,9 +157,9 @@ export default function MailboxScreen() {
   const { run, actionsFor } = threadActions;
   const { toggle } = selection;
   const runThreadAction = useCallback(
-    (action: ThreadActionId, thread: ThreadSummary) => {
+    (action: ThreadActionId, thread: ThreadSummary, slideAway?: () => Promise<void>) => {
       markKept([thread.threadId]);
-      run(action, thread);
+      return run(action, thread, slideAway);
     },
     [markKept, run],
   );

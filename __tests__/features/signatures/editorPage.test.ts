@@ -157,4 +157,9 @@ describe('editorDocument', () => {
     expect(document).toContain('--page: #ffffff; --text: #0e0e0e');
     expect(document).toContain('<div id="rich" class="empty"');
   });
+
+  it('lets data images load', () => {
+    const document = editorDocument('', { dark: false, light, darkColors, placeholder: 'Write', codePlaceholder: 'Type HTML' });
+    expect(document).toContain('img-src https: data:;');
+  });
 });

@@ -34,13 +34,16 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
   );
 
   const run = useCallback(
-    (action: ThreadActionId, thread: ThreadSummary) => {
+    (action: ThreadActionId, thread: ThreadSummary, slideAway?: () => Promise<void>) => {
       const compose = (mode: ComposeMode) =>
         router.push({
           pathname: '/compose',
           params: { mode, emailId: thread.latest.id, threadId: thread.threadId, mailboxId: thread.mailboxId },
         });
-      const move = (destination: Destination, label: string) => moveWithUndo([thread], destination, label);
+      const move = async (destination: Destination, label: string) => {
+        await slideAway?.();
+        return moveWithUndo([thread], destination, label);
+      };
       const work: Promise<unknown> | void = (() => {
         switch (action) {
           case 'reply':
@@ -75,7 +78,7 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
             return move(new Destination.Junk(), t('undo.movedToJunk'));
           case 'delete':
             return deletesForGood(threadActionContext(thread, index))
-              ? deleteThreadsForever([thread])
+              ? deleteThreadsForever([thread], slideAway)
               : move(new Destination.Trash(), t('undo.trashed'));
         }
       })();

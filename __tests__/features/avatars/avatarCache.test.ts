@@ -1,5 +1,6 @@
 import { fetch } from 'expo/fetch';
 
+import { storage } from '@/storage';
 import { bimiLogoLocation, cachedAvatar, loadAvatar } from '@/features/avatars/avatarCache';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
@@ -39,6 +40,19 @@ jest.mock('expo-file-system', () => {
 });
 
 const fetchMock = fetch as jest.Mock;
+function icoBytes(side: number) {
+  const bytes = new Uint8Array(22);
+  bytes.set([0, 0, 1, 0, 1, 0, side, side]);
+  return bytes;
+}
+function pngBytes(side: number) {
+  const bytes = new Uint8Array(24);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(bytes.buffer).setUint32(16, side);
+  new DataView(bytes.buffer).setUint32(20, side);
+  return bytes;
+}
+
 const ICON = new Uint8Array([0, 0, 1, 0, 1]);
 
 function respond(status: number, contentType = 'image/png', bytes = ICON) {
@@ -151,5 +165,110 @@ describe('avatar cache', () => {
     expect(bimiLogoLocation(['"v=BIMI1; l=; a=;"'])).toBeNull();
     expect(bimiLogoLocation(['"v=BIMI1; l=http://brand.example/logo.svg"'])).toBeNull();
     expect(bimiLogoLocation(['"v=spf1 include:_spf.example ~all"'])).toBeNull();
+  });
+
+  it('skips a picture too small to stay sharp and uses the next source', async () => {
+    const sharp = pngBytes(180);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://lumen.example/apple-touch-icon.png': respond(200, 'image/png', sharp),
+      'https://lumen.example/favicon.ico': respond(200, 'image/png', pngBytes(16)),
+    });
+
+    const uri = await loadAvatar('a@lumen.example');
+
+    expect(mockFiles.get(uri!)).toEqual(sharp);
+  });
+
+  it('skips a tiny touch icon for the next source', async () => {
+    const sharp = pngBytes(96);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://tiny.example/apple-touch-icon.png': respond(200, 'image/png', pngBytes(16)),
+      'https://tiny.example/favicon.ico': respond(200, 'image/png', sharp),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@tiny.example'))!)).toEqual(sharp);
+  });
+
+  it('keeps a 32 pixel favicon when it is the only logo', async () => {
+    const favicon = pngBytes(32);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://medium.example/apple-touch-icon.png': respond(403),
+      'https://medium.example/favicon.ico': respond(200, 'image/png', favicon),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@medium.example'))!)).toEqual(favicon);
+  });
+
+  it('keeps a 57 pixel touch icon', async () => {
+    const touchIcon = pngBytes(57);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://seloger.example/apple-touch-icon.png': respond(200, 'image/png', touchIcon),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@seloger.example'))!)).toEqual(touchIcon);
+  });
+
+  it('skips a 24 pixel icon for the next source', async () => {
+    const sharp = pngBytes(48);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://ico.example/apple-touch-icon.png': respond(200, 'image/x-icon', icoBytes(24)),
+      'https://ico.example/favicon.ico': respond(200, 'image/png', sharp),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@ico.example'))!)).toEqual(sharp);
+  });
+
+  it('has no picture when every raster is under 32 pixels', async () => {
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://small.example/apple-touch-icon.png': respond(200, 'image/png', pngBytes(24)),
+      'https://small.example/favicon.ico': respond(200, 'image/png', pngBytes(16)),
+    });
+
+    expect(await loadAvatar('a@small.example')).toBeNull();
+  });
+
+  it('keeps a vector BIMI logo whatever its size', async () => {
+    const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://cloudflare-dns.com/dns-query?name=default._bimi.vector.example&': dns(['"v=BIMI1; l=https://vector.example/logo.svg"']),
+      'https://vector.example/logo.svg': respond(200, 'image/svg+xml', SVG),
+    });
+
+    expect(await loadAvatar('a@vector.example')).toMatch(/\.svg$/);
+  });
+
+  it('drops the entries of older avatar caches on first use and never scans again', () => {
+    jest.isolateModules(() => {
+      const { storage: firstLaunch } = jest.requireActual<typeof import('@/storage')>('@/storage');
+      for (const key of ['avatar:old@gmail.com', 'avatar2:old@gmail.com', 'avatar3:old@gmail.com', 'avatar4:kept@gmail.com', 'accounts']) {
+        firstLaunch.set(key, '{"uri":null,"expiresAt":0}');
+      }
+      jest.requireActual<typeof import('@/features/avatars/avatarCache')>('@/features/avatars/avatarCache').cachedAvatar('kept@gmail.com');
+      expect(firstLaunch.getAllKeys().sort()).toEqual(['accounts', 'avatar4:kept@gmail.com', 'avatarCacheVersion']);
+    });
+    jest.isolateModules(() => {
+      const { storage: laterLaunch } = jest.requireActual<typeof import('@/storage')>('@/storage');
+      laterLaunch.set('avatarCacheVersion', 4);
+      laterLaunch.set('avatar3:old@gmail.com', '{"uri":null,"expiresAt":0}');
+      const getAllKeys = jest.spyOn(laterLaunch, 'getAllKeys');
+      jest.requireActual<typeof import('@/features/avatars/avatarCache')>('@/features/avatars/avatarCache').cachedAvatar('kept@gmail.com');
+      expect(getAllKeys).not.toHaveBeenCalled();
+      expect(laterLaunch.contains('avatar3:old@gmail.com')).toBe(true);
+    });
+  });
+
+  it('stores the result under the avatar4 key', async () => {
+    serve({});
+    await loadAvatar('key@gmail.com');
+
+    expect(storage.getString('avatar4:key@gmail.com')).toBeDefined();
+    expect(storage.getString('avatar3:key@gmail.com')).toBeUndefined();
   });
 });

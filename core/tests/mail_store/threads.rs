@@ -1,6 +1,6 @@
 use mail_model::{
-    Address, FetchedMessage, Flags, Keyword, MailboxRole, ParsedHeaders, RemoteMailbox,
-    RenderedBody, ThreadFilter,
+    Address, Category, FetchedMessage, Flags, Keyword, MailboxRole, ParsedHeaders, RemoteMailbox,
+    RenderedBody, SendingSignals, ThreadFilter,
 };
 
 use super::*;
@@ -124,6 +124,44 @@ fn replies_are_grouped_in_one_thread_and_pages_follow_the_cursor() {
         )
         .unwrap();
     assert!(third_page.threads.is_empty());
+}
+
+#[test]
+fn thread_emails_carry_each_senders_category() {
+    let (store, _directory, inbox, _) = setup();
+    let mut newsletter = message(1, "news@x", &[], 1_000, false);
+    newsletter.headers.signals = SendingSignals {
+        bulk: true,
+        ..SendingSignals::default()
+    };
+    newsletter.headers.from = vec![Address {
+        name: None,
+        email: "deals@brand.example".into(),
+    }];
+    newsletter.headers.subject = Some("Black Friday: -40%".into());
+    let mut reply = message(2, "reply@x", &["news@x"], 2_000, true);
+    reply.headers.from = vec![Address {
+        name: None,
+        email: "alice@example.com".into(),
+    }];
+    store
+        .insert_messages("alice", inbox, &[newsletter, reply])
+        .unwrap();
+
+    let threads = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads;
+    assert_eq!(threads.len(), 1);
+    let emails = store.thread_emails(threads[0].thread_id, None).unwrap();
+    assert_eq!(emails[0].category, Category::Promotions);
+    assert_eq!(emails[1].category, Category::Primary);
 }
 
 #[test]
@@ -629,4 +667,172 @@ fn kept_threads_page_in_date_order() {
         }
     }
     assert_eq!(seen, ["Subject 1", "Subject 2", "Subject 3"]);
+}
+
+#[test]
+fn groups_emails_by_the_mailboxes_that_hold_them() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    let email_id = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads[0]
+        .latest
+        .id;
+    assert_eq!(
+        store.email_mailboxes(&[email_id], inbox).unwrap(),
+        vec![(inbox, vec![email_id])]
+    );
+    assert_eq!(
+        store.email_mailboxes(&[email_id], trash).unwrap(),
+        vec![(trash, vec![email_id])]
+    );
+}
+
+fn setup_with_folders() -> (Store, std::path::PathBuf, [i64; 5]) {
+    let (store, directory, _, _) = setup();
+    let folder = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                folder("INBOX", Some(MailboxRole::Inbox)),
+                folder("Trash", Some(MailboxRole::Trash)),
+                folder("Junk", Some(MailboxRole::Junk)),
+                folder("Sent", Some(MailboxRole::Sent)),
+                folder("Projects", None),
+            ],
+        )
+        .unwrap();
+    let mailboxes = store.list_mailboxes(Some("alice")).unwrap();
+    let id = |name: &str| {
+        mailboxes
+            .iter()
+            .find(|mailbox| mailbox.name == name)
+            .unwrap()
+            .id
+    };
+    let ids = [
+        id("INBOX"),
+        id("Trash"),
+        id("Junk"),
+        id("Sent"),
+        id("Projects"),
+    ];
+    (store, directory, ids)
+}
+
+fn latest_email_in(store: &Store, mailbox_id: i64) -> i64 {
+    store
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads[0]
+        .latest
+        .id
+}
+
+#[test]
+fn a_trash_context_takes_its_own_copy_and_moves_other_messages_from_their_mailbox() {
+    let (store, _directory, [inbox, trash, _, sent, _]) = setup_with_folders();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", sent, &[message(2, "b@x", &["a@x"], 2_000, true)])
+        .unwrap();
+    let held_in_trash = latest_email_in(&store, trash);
+    let sent_reply = latest_email_in(&store, sent);
+
+    assert_eq!(
+        store
+            .email_mailboxes(&[held_in_trash, sent_reply], trash)
+            .unwrap(),
+        vec![(trash, vec![held_in_trash]), (sent, vec![sent_reply])]
+    );
+}
+
+#[test]
+fn a_junk_context_takes_its_own_copy_and_moves_other_messages_from_their_mailbox() {
+    let (store, _directory, [inbox, _, junk, _, _]) = setup_with_folders();
+    store
+        .insert_messages("alice", junk, &[message(9, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(2, "b@x", &["a@x"], 2_000, true)])
+        .unwrap();
+    let held_in_junk = latest_email_in(&store, junk);
+    let inbox_reply = latest_email_in(&store, inbox);
+
+    assert_eq!(
+        store
+            .email_mailboxes(&[held_in_junk, inbox_reply], junk)
+            .unwrap(),
+        vec![(inbox, vec![inbox_reply]), (junk, vec![held_in_junk])]
+    );
+}
+
+#[test]
+fn a_message_in_a_mailbox_without_role_leaves_it_from_any_context() {
+    let (store, _directory, [inbox, trash, junk, _, projects]) = setup_with_folders();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    let email_id = latest_email_in(&store, projects);
+
+    for context in [inbox, trash, junk] {
+        assert_eq!(
+            store.email_mailboxes(&[email_id], context).unwrap(),
+            vec![(projects, vec![email_id])]
+        );
+    }
+}
+
+#[test]
+fn a_message_moved_out_of_two_mailboxes_counts_once_in_the_trash() {
+    let (store, _directory, [inbox, trash, _, _, projects]) = setup_with_folders();
+    for mailbox_id in [inbox, projects] {
+        store
+            .insert_messages("alice", mailbox_id, &[message(1, "a@x", &[], 1_000, false)])
+            .unwrap();
+    }
+    let email_id = latest_email_in(&store, inbox);
+
+    for source in [inbox, projects] {
+        store.move_emails(&[email_id], source, Some(trash)).unwrap();
+    }
+
+    let trash_counts = store.mailbox(trash).unwrap();
+    assert_eq!(
+        (trash_counts.total_count, trash_counts.unread_count),
+        (1, 1)
+    );
 }

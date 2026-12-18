@@ -827,6 +827,23 @@ impl Engine {
         )
     }
 
+    pub fn move_messages(
+        &self,
+        email_ids: &[i64],
+        context_mailbox_id: i64,
+        destination: Destination,
+        hold: Duration,
+    ) -> Result<Vec<(i64, Relocation)>> {
+        self.store
+            .email_mailboxes(email_ids, context_mailbox_id)?
+            .into_iter()
+            .map(|(source_mailbox_id, source_email_ids)| {
+                self.move_emails(&source_email_ids, source_mailbox_id, destination, hold)
+                    .map(|relocation| (source_mailbox_id, relocation))
+            })
+            .collect()
+    }
+
     pub fn move_emails(
         &self,
         email_ids: &[i64],

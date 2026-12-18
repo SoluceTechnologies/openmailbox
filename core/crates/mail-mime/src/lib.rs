@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use base64::Engine;
@@ -482,11 +482,25 @@ fn alternative_body(
     text: &str,
     html: Option<&str>,
     calendar: Option<&str>,
+    message_id: &str,
 ) -> Result<Option<MultiPart>> {
+    if html.is_none() && calendar.is_none() {
+        return Ok(None);
+    }
+    let mut alternative = MultiPart::alternative().singlepart(SinglePart::plain(text.to_owned()));
+    if let Some(html) = html {
+        let (html, images) = inline_data_images(html, message_id);
+        alternative = if images.is_empty() {
+            alternative.singlepart(SinglePart::html(html))
+        } else {
+            alternative.multipart(images.into_iter().fold(
+                MultiPart::related().singlepart(SinglePart::html(html)),
+                MultiPart::singlepart,
+            ))
+        };
+    }
     let Some(calendar) = calendar else {
-        return Ok(
-            html.map(|html| MultiPart::alternative_plain_html(text.to_owned(), html.to_owned()))
-        );
+        return Ok(Some(alternative));
     };
     let method = calendar
         .lines()
@@ -497,10 +511,6 @@ fn alternative_body(
     let content_type =
         ContentType::parse(&format!("text/calendar; charset=UTF-8; method={method}"))
             .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let mut alternative = MultiPart::alternative().singlepart(SinglePart::plain(text.to_owned()));
-    if let Some(html) = html {
-        alternative = alternative.singlepart(SinglePart::html(html.to_owned()));
-    }
     Ok(Some(
         alternative.singlepart(
             SinglePart::builder()
@@ -508,6 +518,69 @@ fn alternative_body(
                 .body(calendar.to_owned()),
         ),
     ))
+}
+
+fn inline_data_images(html: &str, message_id: &str) -> (String, Vec<SinglePart>) {
+    let mut output = String::with_capacity(html.len());
+    let mut images = Vec::new();
+    let mut content_ids: HashMap<Vec<u8>, String> = HashMap::new();
+    let mut rest = html;
+    while let Some(index) = rest.find("src=") {
+        let value_start = index + "src=".len();
+        output.push_str(&rest[..value_start]);
+        rest = &rest[value_start..];
+        let Some(quote) = rest
+            .chars()
+            .next()
+            .filter(|quote| matches!(quote, '"' | '\''))
+        else {
+            continue;
+        };
+        let Some(length) = rest[1..].find(quote) else {
+            continue;
+        };
+        let uri = &rest[1..1 + length];
+        let content_id = decode_data_image(uri).map(|(content_type, bytes)| {
+            if let Some(content_id) = content_ids.get(&bytes) {
+                return content_id.clone();
+            }
+            let content_id = format!("image{}.{message_id}", images.len() + 1);
+            content_ids.insert(bytes.clone(), content_id.clone());
+            images.push(LettreAttachment::new_inline(content_id.clone()).body(bytes, content_type));
+            content_id
+        });
+        if let Some(content_id) = content_id {
+            output.push(quote);
+            output.push_str("cid:");
+            output.push_str(&content_id);
+            rest = &rest[1 + length..];
+        }
+    }
+    output.push_str(rest);
+    (output, images)
+}
+
+fn decode_data_image(uri: &str) -> Option<(ContentType, Vec<u8>)> {
+    let (header, payload) = uri.split_once(',')?;
+    let header = header.to_ascii_lowercase();
+    let subtype = header
+        .strip_prefix("data:image/")?
+        .strip_suffix(";base64")?;
+    let subtype = match subtype {
+        "png" | "jpeg" | "gif" | "webp" => subtype,
+        "jpg" => "jpeg",
+        _ => return None,
+    };
+    let compact: Vec<u8> = payload
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(compact)
+        .ok()
+        .filter(|bytes| bytes.len() <= INLINE_IMAGE_LIMIT)?;
+    let content_type = ContentType::parse(&format!("image/{subtype}")).ok()?;
+    Some((content_type, bytes))
 }
 
 pub fn build_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
@@ -544,7 +617,12 @@ pub fn build_message(outgoing: OutgoingMessage) -> Result<BuiltMessage> {
         builder = builder.references(references);
     }
     let text = outgoing.body_text.to_owned();
-    let alternative = alternative_body(&text, outgoing.body_html, outgoing.calendar)?;
+    let alternative = alternative_body(
+        &text,
+        outgoing.body_html,
+        outgoing.calendar,
+        outgoing.message_id,
+    )?;
     let message = if outgoing.attachments.is_empty() {
         match alternative {
             Some(alternative) => builder.multipart(alternative),

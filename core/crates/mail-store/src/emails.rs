@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mail_model::{
-    Address, Category, Error, FetchedMessage, Flags, Keyword, NewMessage, RenderedBody, Result,
-    SearchHit, now_millis,
+    Address, Category, Error, FetchedMessage, Flags, Keyword, MailboxRole, NewMessage,
+    RenderedBody, Result, SearchHit, now_millis,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
@@ -28,15 +28,16 @@ const NEW_MAIL: &str = "FROM email e
 fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
     let mut statement = connection
         .prepare_cached(&format!(
-            "SELECT {EMAIL_COLUMNS}, m.id, COALESCE(e.category, 0) {NEW_MAIL} ORDER BY e.received_at, e.id"
+            "SELECT {EMAIL_COLUMNS}, m.id {NEW_MAIL} ORDER BY e.received_at, e.id"
         ))
         .storage()?;
     statement
         .query_map([account_id], |row| {
+            let email = email_from_row(row, 0)?;
             Ok(NewMessage {
-                email: email_from_row(row, 0)?,
-                mailbox_id: row.get(15)?,
-                category: Category::from_code(row.get(16)?),
+                category: email.category,
+                email,
+                mailbox_id: row.get(16)?,
             })
         })
         .storage()?
@@ -195,6 +196,52 @@ impl Store {
             .storage()
     }
 
+    pub fn email_mailboxes(
+        &self,
+        email_ids: &[i64],
+        context_mailbox_id: i64,
+    ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let context_role = self.mailbox(context_mailbox_id)?.role;
+        let outside_copies = "(m.role IS NULL OR m.role NOT IN ('trash', 'junk'))";
+        let sources = if matches!(context_role, Some(MailboxRole::Trash | MailboxRole::Junk)) {
+            format!(
+                "(em.mailbox_id = ?1 OR ({outside_copies} AND NOT EXISTS (
+                   SELECT 1 FROM email_mailbox held WHERE held.email_id = em.email_id AND held.mailbox_id = ?1)))"
+            )
+        } else {
+            format!("(em.mailbox_id = ?1 OR {outside_copies})")
+        };
+        let connection = self.read();
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT em.mailbox_id, em.email_id FROM email_mailbox em
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE {sources}
+                   AND em.email_id IN ({})
+                 ORDER BY em.mailbox_id, em.email_id",
+                placeholders(email_ids.len())
+            ))
+            .storage()?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map(
+                params_from_iter(
+                    std::iter::once(context_mailbox_id).chain(email_ids.iter().copied()),
+                ),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
+        for (mailbox_id, email_id) in rows {
+            match groups.last_mut() {
+                Some((last, ids)) if *last == mailbox_id => ids.push(email_id),
+                _ => groups.push((mailbox_id, vec![email_id])),
+            }
+        }
+        Ok(groups)
+    }
+
     pub fn set_keywords(
         &self,
         email_ids: &[i64],
@@ -278,10 +325,14 @@ impl Store {
                              ON CONFLICT DO NOTHING",
                         )
                         .storage()?;
-                    for email_id in &moved_ids {
-                        link.execute([target, *email_id]).storage()?;
+                    let (mut linked, mut linked_unread) = (0, 0);
+                    for (location, seen) in &sources {
+                        if link.execute([target, location.email_id]).storage()? > 0 {
+                            linked += 1;
+                            linked_unread += i64::from(!seen);
+                        }
                     }
-                    adjust_counts(transaction, target, moved, moved_unread)?;
+                    adjust_counts(transaction, target, linked, linked_unread)?;
                     refresh_threads(transaction, &thread_ids_of(transaction, &moved_ids)?)?;
                 }
                 None => remove_orphans(transaction, &moved_ids)?,
@@ -518,7 +569,7 @@ impl Store {
             .query_map(params![match_expression, limit, scope, candidates], |row| {
                 Ok(SearchHit {
                     email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(16)?,
+                    mailbox_id: row.get(17)?,
                 })
             })
             .storage()?

@@ -161,6 +161,7 @@ pub struct EmailSummary {
     pub is_answered: bool,
     pub has_attachment: bool,
     pub original_sender: Option<String>,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -347,6 +348,12 @@ impl Destination {
 pub struct Relocation {
     pub email_ids: Vec<String>,
     pub target_mailbox_id: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MessageMove {
+    pub source_mailbox_id: String,
+    pub relocation: Relocation,
 }
 
 impl From<mail_sync::Relocation> for Relocation {
@@ -618,6 +625,7 @@ impl From<mail_model::EmailSummary> for EmailSummary {
             is_answered: email.is_answered,
             has_attachment: email.has_attachment,
             original_sender: email.original_sender,
+            category: email.category.into(),
         }
     }
 }
@@ -1204,6 +1212,33 @@ impl MailCore {
             engine
                 .move_thread(mailbox_id, thread_id, destination, hold)
                 .map(Relocation::from)
+        })
+        .await
+    }
+
+    pub async fn move_messages(
+        &self,
+        email_ids: Vec<String>,
+        context_mailbox_id: String,
+        destination: Destination,
+        hold_ms: u32,
+    ) -> CoreResult<Vec<MessageMove>> {
+        let (email_ids, context_mailbox_id) =
+            (parse_ids(&email_ids)?, parse_id(&context_mailbox_id)?);
+        let destination = destination.into_engine()?;
+        let hold = Duration::from_millis(hold_ms.into());
+        self.blocking(move |engine| {
+            engine
+                .move_messages(&email_ids, context_mailbox_id, destination, hold)
+                .map(|moves| {
+                    moves
+                        .into_iter()
+                        .map(|(source_mailbox_id, relocation)| MessageMove {
+                            source_mailbox_id: source_mailbox_id.to_string(),
+                            relocation: Relocation::from(relocation),
+                        })
+                        .collect()
+                })
         })
         .await
     }
