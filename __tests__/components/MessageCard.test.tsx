@@ -362,6 +362,27 @@ describe('MessageCard', () => {
     expect(screen.getByText('Clément Roy')).toBeOnTheScreen();
   });
 
+  it('writes the To line the way Chinese and Dutch readers count the other recipients', async () => {
+    const clement = { name: 'Clément Roy', email: 'clement@example.com' };
+    const charlotte = { name: 'Charlotte Vial', email: 'charlotte@example.com' };
+    const kilian = { name: 'Kilian Noel', email: 'kilian@example.com' };
+    const toLine = async (language: string, cc: EmailSummary['cc']) => {
+      await i18n.changeLanguage(language);
+      setup({ email: makeEmail({ to: [clement], cc }), expanded: true });
+      const detailsLabel = screen.getByHintText(i18n.t('reader.collapseHint')).props.accessibilityActions[0].label;
+      expect(screen.getByText(detailsLabel)).toBeOnTheScreen();
+      screen.unmount();
+      return detailsLabel;
+    };
+    try {
+      expect(await toLine('zh', [charlotte, kilian])).toBe('收件人：Clément Roy 和另外 2 人');
+      expect(await toLine('nl', [charlotte, kilian])).toBe('Aan: Clément Roy en 2 anderen');
+      expect(await toLine('nl', [charlotte])).toBe('Aan: Clément Roy en 1 ander');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('styles the To label apart from the recipients', () => {
     setup({ expanded: true });
     expect(screen.getByText('To:')).toHaveStyle({ color: lightTheme.colors.text });

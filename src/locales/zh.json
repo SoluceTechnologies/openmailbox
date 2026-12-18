@@ -293,9 +293,9 @@
     "moreMessages_one": "另有 {{count}} 封邮件",
     "moreMessages_other": "另有 {{count}} 封邮件",
     "messageCount_one": "{{count}} 封邮件",
-    "toFirstAndMore_one": "{{first}} 等 {{count}} 人",
+    "toFirstAndMore_one": "{{first}} 和另外 {{count}} 人",
     "messageCount_other": "{{count}} 封邮件",
-    "toFirstAndMore_other": "{{first}} 等 {{count}} 人"
+    "toFirstAndMore_other": "{{first}} 和另外 {{count}} 人"
   },
   "reminders": {
     "action": "提醒我…",

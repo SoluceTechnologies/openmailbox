@@ -64,6 +64,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
       ? t('reader.toFirstAndMore', { first: displayName(recipients[0]), count: otherRecipients })
       : recipients.map(displayName).join(', ');
   const toLabel = t('compose.headerTo');
+  const toLabelGap = toLabel.endsWith('：') ? '' : ' ';
   const showDetails = expanded && details;
   const readAction = email.isSeen ? 'markUnread' : 'markRead';
   const flagAction = email.isFlagged ? 'unflag' : 'flag';
@@ -155,7 +156,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
               accessibilityRole="button"
               accessibilityHint={expanded ? t('reader.collapseHint') : t('reader.expandHint')}
               accessibilityActions={
-                expanded ? [{ name: DETAILS_ACTION, label: `${toLabel} ${recipientNames}` }, ...swipeAccessibilityActions] : swipeAccessibilityActions
+                expanded ? [{ name: DETAILS_ACTION, label: `${toLabel}${toLabelGap}${recipientNames}` }, ...swipeAccessibilityActions] : swipeAccessibilityActions
               }
               onAccessibilityAction={onHeaderAccessibilityAction}
               onAccessibilityTap={toggle}
@@ -180,7 +181,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                     {expanded ? (
                       <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={[styles.line, styles.fill]}>
                         <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
-                          <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
+                          <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{toLabelGap}
                           <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
                         </Typography>
                         <ChevronRight size={14} color={colors.textTertiary} />

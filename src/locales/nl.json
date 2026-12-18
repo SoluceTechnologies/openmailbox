@@ -293,9 +293,9 @@
     "moreMessages_one": "{{count}} bericht meer",
     "moreMessages_other": "{{count}} berichten meer",
     "messageCount_one": "{{count}} bericht",
-    "toFirstAndMore_one": "{{first}} en {{count}} meer",
+    "toFirstAndMore_one": "{{first}} en {{count}} ander",
     "messageCount_other": "{{count}} berichten",
-    "toFirstAndMore_other": "{{first}} en {{count}} meer"
+    "toFirstAndMore_other": "{{first}} en {{count}} anderen"
   },
   "reminders": {
     "action": "Herinner mij…",
