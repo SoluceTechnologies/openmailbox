@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { act, Profiler, type ComponentProps } from 'react';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { Category } from '@openmailbox/mail-core';
 
@@ -24,6 +24,8 @@ describe('ThreadRow', () => {
     await i18n.changeLanguage('en');
   });
 
+  beforeEach(() => useSettingsStore.setState({ previewLines: 2 }));
+
   afterAll(() => jest.useRealTimers());
 
   it('shows the sender, subject and preview of the latest message', () => {
@@ -31,6 +33,33 @@ describe('ThreadRow', () => {
     expect(screen.getByText('Claire Dubois')).toBeOnTheScreen();
     expect(screen.getByText('Lancement du projet Atlas')).toBeOnTheScreen();
     expect(screen.getByText("Voici l'ordre du jour de jeudi.")).toBeOnTheScreen();
+  });
+
+  it.each([[2, 2], [1, 1], [3, 3]] as const)('limits the preview to the chosen lines (%s)', (previewLines, expectedLines) => {
+    useSettingsStore.setState({ previewLines });
+    renderWithProviders(<Row thread={makeThread()} onOpen={jest.fn()} />);
+    expect(screen.getByText("Voici l'ordre du jour de jeudi.").props.numberOfLines).toBe(expectedLines);
+  });
+
+  it('does not render again when an unrelated setting changes', () => {
+    const onRender = jest.fn();
+    renderWithProviders(
+      <Profiler id="row" onRender={onRender}>
+        <Row thread={makeThread()} onOpen={jest.fn()} />
+      </Profiler>,
+    );
+    const rendersBefore = onRender.mock.calls.length;
+    act(() => useSettingsStore.setState({ hapticsEnabled: false }));
+    expect(onRender).toHaveBeenCalledTimes(rendersBefore);
+    act(() => useSettingsStore.setState({ previewLines: 3 }));
+    expect(onRender.mock.calls.length).toBeGreaterThan(rendersBefore);
+  });
+
+  it('shows no preview when the preview is none', () => {
+    useSettingsStore.setState({ previewLines: 0 });
+    renderWithProviders(<Row thread={makeThread()} onOpen={jest.fn()} />);
+    expect(screen.getByText('Lancement du projet Atlas')).toBeOnTheScreen();
+    expect(screen.queryByText("Voici l'ordre du jour de jeudi.")).toBeNull();
   });
 
   it('shows a due reminder in place of the date and reads it out', () => {

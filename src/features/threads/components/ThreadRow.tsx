@@ -11,6 +11,7 @@ import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { Checkbox, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 import { formatListDate, formatReminderTime } from '@/utils/dates';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { haptic, ImpactFeedbackStyle } from '@/utils/haptics';
 
 import type { useSwipedCard } from './SwipeActions';
@@ -34,6 +35,7 @@ interface ThreadRowProps {
 function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, selected, showRecipients }: ThreadRowProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const previewLines = useSettingsStore((state) => state.previewLines);
   const recipients = [...thread.latest.to, ...thread.latest.cc];
   const sender = showRecipients ? recipients[0] : thread.latest.from[0];
   const senderName = showRecipients
@@ -102,9 +104,11 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
             {thread.hasAttachment ? <Paperclip size={13} color={colors.textTertiary} /> : null}
             {thread.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
           </View>
-          <Typography numberOfLines={2} style={[styles.preview, { color: colors.textSecondary }]}>
-            {thread.latest.preview ?? ''}
-          </Typography>
+          {previewLines > 0 ? (
+            <Typography numberOfLines={previewLines} style={[styles.preview, { color: colors.textSecondary }]}>
+              {thread.latest.preview ?? ''}
+            </Typography>
+          ) : null}
           {pendingReminder ? (
             <View style={styles.tag}>
               <AlarmClock size={12} color={colors.textSecondary} />
