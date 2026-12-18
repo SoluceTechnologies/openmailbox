@@ -208,12 +208,12 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 />
               </View>
             ) : null}
-            {threads.length > 0 ? (
+            {threads.length > 0 || selecting ? (
               <View style={[styles.section, { borderBottomColor: colors.border }]}>
                 <Typography weight="600" numberOfLines={1} style={[styles.sectionTitle, { color: colors.textSecondary }]}>
                   {selecting ? t('threads.selectedCount', { count: selectedThreads.length }) : t('search.topResults')}
                 </Typography>
-                {selecting ? (
+                {selecting && threads.length > 0 ? (
                   <Button
                     variant="link"
                     inline

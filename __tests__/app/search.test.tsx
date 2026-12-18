@@ -198,6 +198,25 @@ describe('search screen', () => {
       expect(movedEmails()).toEqual([[['email-9'], 'bob-inbox']]);
     });
 
+    it('keeps a way out of selection when the edited query finds nothing', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      core.search.mockResolvedValue([]);
+      fireEvent.changeText(screen.getByLabelText('Search'), 'claire zzz');
+      await screen.findByText('No Results');
+      expect(screen.getByText('0 selected')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Select All' })).toBeNull();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+      expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+      expect(core.moveEmails).not.toHaveBeenCalled();
+    });
+
     it('goes back to the results when done', async () => {
       renderWithProviders(<SearchScreen />);
       await screen.findByText('Relance facture');
