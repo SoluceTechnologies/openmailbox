@@ -15,6 +15,7 @@ import i18n from '@/utils/i18n';
 
 import { core, makeEmail, makeMailbox, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
+import { runAnimatedReactions, trailingBandOffsetAfterDrag } from '../helpers/swipeReactions';
 
 const reanimated = jest.requireMock<{ withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number }>(
   'react-native-reanimated',
@@ -395,13 +396,18 @@ describe('reader', () => {
     expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
   });
 
-  it('centres swipe buttons on the list between the in-screen header and the bottom toolbar', async () => {
-    renderWithProviders(<ThreadScreen />);
-    await screen.findByText('Nadia Benali');
-    const [first, second] = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
-    expect(second).toBe(first);
-    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(120, 600));
-    expect(first.value).toEqual({ top: 120, bottom: Dimensions.get('window').height - 720 });
+  describe('swipe buttons', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('centres those of every card on the list between the in-screen header and the bottom toolbar', async () => {
+      const flushReactions = runAnimatedReactions();
+      renderWithProviders(<ThreadScreen />);
+      await screen.findByText('Nadia Benali');
+      fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(120, 600));
+      const tallCard = { pageY: -300, height: 1200 };
+      const offsets = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => trailingBandOffsetAfterDrag(card, tallCard, flushReactions));
+      expect(offsets).toEqual([120, 120]);
+    });
   });
 
   it('measures the list without re-rendering a card', async () => {

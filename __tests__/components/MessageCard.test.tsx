@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SharedValue } from 'react-native-reanimated';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
-import { SwipeableItem, type VisibleInsets } from '@/features/threads/components/SwipeActions';
+import type { VisibleInsets } from '@/features/threads/components/SwipeActions';
 import { lightTheme } from '@/theme';
 import { formatListDate } from '@/utils/dates';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
+import { runAnimatedReactions, trailingBandOffsetAfterDrag } from '../helpers/swipeReactions';
 
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/features/avatars/avatarCache', () => ({ cachedAvatar: jest.fn(() => null), loadAvatar: jest.fn(async () => null) }));
@@ -264,10 +265,13 @@ describe('MessageCard', () => {
     expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
   });
 
-  it('centres the swipe circles on the part of the card the screen shows', () => {
-    const visibleInsets = { value: { top: 100, bottom: 90 } } as SharedValue<VisibleInsets>;
+  it('centres the swipe circles on the part of a tall card the screen shows when the drag starts', () => {
+    const flushReactions = runAnimatedReactions();
+    const visibleInsets = { value: { top: 0, bottom: 0 } } as SharedValue<VisibleInsets>;
     setup({ visibleInsets });
-    expect(screen.UNSAFE_getByType(SwipeableItem).props.visibleInsets).toBe(visibleInsets);
+    visibleInsets.value = { top: 100, bottom: Dimensions.get('window').height - 760 };
+    const offset = trailingBandOffsetAfterDrag(screen.UNSAFE_root, { pageY: -300, height: 1200 }, flushReactions);
+    expect(offset).toBe(130);
   });
 
   it('offers the swipe actions to screen readers on the card header', () => {
