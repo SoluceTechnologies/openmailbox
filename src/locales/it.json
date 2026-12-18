@@ -120,8 +120,8 @@
     "fingerprint": "Impronta SHA-256",
     "issuedTo": "Rilasciato a",
     "issuedBy": "Rilasciato da",
-    "validFrom": "Valido dal",
-    "validUntil": "Valido fino al",
+    "validFrom": "Inizio validità",
+    "validUntil": "Fine validità",
     "warning": "Continua solo se questa impronta corrisponde a quella fornita dall'amministratore del server.",
     "trust": "Fidati",
     "cancel": "Annulla"

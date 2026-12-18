@@ -120,8 +120,8 @@
     "fingerprint": "Emprenta SHA-256",
     "issuedTo": "Liurat a",
     "issuedBy": "Liurat per",
-    "validFrom": "Valid a partir del",
-    "validUntil": "Valid fins al",
+    "validFrom": "Començament de validitat",
+    "validUntil": "Fin de validitat",
     "warning": "Contunhatz pas que se aquesta emprenta correspond a la que vos donèt l'administrator de vòstre servidor.",
     "trust": "Se fisar",
     "cancel": "Anullar"
