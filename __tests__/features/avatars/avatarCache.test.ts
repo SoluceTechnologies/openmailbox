@@ -40,6 +40,11 @@ jest.mock('expo-file-system', () => {
 });
 
 const fetchMock = fetch as jest.Mock;
+function icoBytes(side: number) {
+  const bytes = new Uint8Array(22);
+  bytes.set([0, 0, 1, 0, 1, 0, side, side]);
+  return bytes;
+}
 function pngBytes(side: number) {
   const bytes = new Uint8Array(24);
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
@@ -186,10 +191,42 @@ describe('avatar cache', () => {
     expect(mockFiles.get((await loadAvatar('a@tiny.example'))!)).toEqual(sharp);
   });
 
-  it('has no picture when every raster is under 64 pixels', async () => {
+  it('keeps a 32 pixel favicon when it is the only logo', async () => {
+    const favicon = pngBytes(32);
     serve({
       'https://gravatar.com/': respond(404),
-      'https://small.example/apple-touch-icon.png': respond(200, 'image/png', pngBytes(32)),
+      'https://medium.example/apple-touch-icon.png': respond(403),
+      'https://medium.example/favicon.ico': respond(200, 'image/png', favicon),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@medium.example'))!)).toEqual(favicon);
+  });
+
+  it('keeps a 57 pixel touch icon', async () => {
+    const touchIcon = pngBytes(57);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://seloger.example/apple-touch-icon.png': respond(200, 'image/png', touchIcon),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@seloger.example'))!)).toEqual(touchIcon);
+  });
+
+  it('skips a 24 pixel icon for the next source', async () => {
+    const sharp = pngBytes(48);
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://ico.example/apple-touch-icon.png': respond(200, 'image/x-icon', icoBytes(24)),
+      'https://ico.example/favicon.ico': respond(200, 'image/png', sharp),
+    });
+
+    expect(mockFiles.get((await loadAvatar('a@ico.example'))!)).toEqual(sharp);
+  });
+
+  it('has no picture when every raster is under 32 pixels', async () => {
+    serve({
+      'https://gravatar.com/': respond(404),
+      'https://small.example/apple-touch-icon.png': respond(200, 'image/png', pngBytes(24)),
       'https://small.example/favicon.ico': respond(200, 'image/png', pngBytes(16)),
     });
 
@@ -207,11 +244,11 @@ describe('avatar cache', () => {
     expect(await loadAvatar('a@vector.example')).toMatch(/\.svg$/);
   });
 
-  it('stores the result under the avatar3 key', async () => {
+  it('stores the result under the avatar4 key', async () => {
     serve({});
     await loadAvatar('key@gmail.com');
 
-    expect(storage.getString('avatar3:key@gmail.com')).toBeDefined();
-    expect(storage.getString('avatar2:key@gmail.com')).toBeUndefined();
+    expect(storage.getString('avatar4:key@gmail.com')).toBeDefined();
+    expect(storage.getString('avatar3:key@gmail.com')).toBeUndefined();
   });
 });

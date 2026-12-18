@@ -12,7 +12,7 @@ const RECHECK_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const OFFLINE_RETRY_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 512 * 1024;
-const MIN_PIXELS = 64;
+const MIN_RASTER_SIDE_PIXELS = 32;
 const DNS_RESOLVER = 'https://cloudflare-dns.com/dns-query';
 const TXT = 16;
 
@@ -25,7 +25,7 @@ const resolved = new Map<string, Entry>();
 const pending = new Map<string, Promise<string | null>>();
 
 const normalize = (email: string) => email.trim().toLowerCase();
-const storageKey = (address: string) => `avatar3:${address}`;
+const storageKey = (address: string) => `avatar4:${address}`;
 
 export function cachedAvatar(email: string): string | null | undefined {
   const address = normalize(email);
@@ -73,7 +73,7 @@ async function lookUp(address: string): Promise<string | null> {
 
 function isSharp(bytes: Uint8Array): boolean {
   const size = imagePixelSize(bytes);
-  return !size || Math.min(size.width, size.height) >= MIN_PIXELS;
+  return !size || Math.min(size.width, size.height) >= MIN_RASTER_SIDE_PIXELS;
 }
 
 function remember(address: string, uri: string | null): string | null {
