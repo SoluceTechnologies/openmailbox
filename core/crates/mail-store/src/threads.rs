@@ -67,11 +67,11 @@ fn parse_cursor(cursor: Option<&str>) -> (i64, i64) {
         .unwrap_or((i64::MAX, i64::MAX))
 }
 
-fn addressed_to_account(column: &str) -> String {
+fn addressed_to_account(row: &str, column: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM email x JOIN email_mailbox xm ON xm.email_id = x.id
            JOIN account a ON a.id = x.account_id, json_each(x.{column}) j
-           WHERE x.thread_id = mt.thread_id AND xm.mailbox_id = mt.mailbox_id
+           WHERE x.thread_id = {row}.thread_id AND xm.mailbox_id = {row}.mailbox_id
              AND lower(json_extract(j.value, '$.email')) = lower(a.email))"
     )
 }
@@ -89,26 +89,26 @@ fn bound_list<T: ToSql + Clone + 'static>(items: &[T], values: &mut Vec<Box<dyn 
         .join(", ")
 }
 
-fn filter_sql(filter: &ThreadFilter, values: &mut Vec<Box<dyn ToSql>>) -> String {
+fn filter_sql(filter: &ThreadFilter, row: &str, values: &mut Vec<Box<dyn ToSql>>) -> String {
     let any =
         |clauses: Vec<String>| (!clauses.is_empty()).then(|| format!("({})", clauses.join(" OR ")));
     let include = any([
-        filter.unread.then(|| "mt.unread_count > 0".to_owned()),
-        filter.flagged.then(|| "mt.is_flagged".to_owned()),
+        filter.unread.then(|| format!("{row}.unread_count > 0")),
+        filter.flagged.then(|| format!("{row}.is_flagged")),
     ]
     .into_iter()
     .flatten()
     .collect());
     let addressed = any([
-        filter.to_me.then(|| addressed_to_account("to_json")),
-        filter.cc_me.then(|| addressed_to_account("cc_json")),
+        filter.to_me.then(|| addressed_to_account(row, "to_json")),
+        filter.cc_me.then(|| addressed_to_account(row, "cc_json")),
     ]
     .into_iter()
     .flatten()
     .collect());
     let accounts = (!filter.account_ids.is_empty()).then(|| {
         format!(
-            "mt.account_id IN ({})",
+            "{row}.account_id IN ({})",
             bound_list(&filter.account_ids, values)
         )
     });
@@ -117,10 +117,10 @@ fn filter_sql(filter: &ThreadFilter, values: &mut Vec<Box<dyn ToSql>>) -> String
         addressed,
         filter
             .with_attachment
-            .then(|| "mt.has_attachment".to_owned()),
+            .then(|| format!("{row}.has_attachment")),
         filter
             .since
-            .map(|since| format!("mt.last_received_at >= {}", bound_list(&[since], values))),
+            .map(|since| format!("{row}.last_received_at >= {}", bound_list(&[since], values))),
         accounts,
     ]
     .into_iter()
@@ -135,7 +135,7 @@ fn filter_sql(filter: &ThreadFilter, values: &mut Vec<Box<dyn ToSql>>) -> String
         format!("({criteria})")
     } else {
         format!(
-            "(mt.thread_id IN ({}) OR ({criteria}))",
+            "({row}.thread_id IN ({}) OR ({criteria}))",
             bound_list(&filter.keep_thread_ids, values)
         )
     }
@@ -151,16 +151,9 @@ impl Store {
         limit: u32,
     ) -> Result<ThreadPage> {
         let (cursor_received_at, cursor_row_id) = parse_cursor(cursor);
-        let (scope_filter, scope_value) = match scope {
-            ThreadScope::Unified => (
-                "mt.unified = 1 AND ((SELECT role FROM mailbox WHERE id = mt.mailbox_id) = 'inbox'
-                   OR NOT EXISTS (
-                     SELECT 1 FROM mailbox_thread other JOIN mailbox om ON om.id = other.mailbox_id
-                     WHERE other.thread_id = mt.thread_id
-                       AND (om.role = 'inbox' OR (om.in_unified = 1 AND om.id < mt.mailbox_id))))",
-                0,
-            ),
-            ThreadScope::Mailbox(mailbox_id) => ("mt.mailbox_id = ?1", mailbox_id),
+        let scope_value = match scope {
+            ThreadScope::Unified => 0,
+            ThreadScope::Mailbox(mailbox_id) => mailbox_id,
         };
         let mut values: Vec<Box<dyn ToSql>> = vec![
             Box::new(scope_value),
@@ -169,7 +162,23 @@ impl Store {
             Box::new(limit),
             Box::new(category.map(Category::code)),
         ];
-        let filter_sql = filter_sql(filter, &mut values);
+        let row_filter = filter_sql(filter, "mt", &mut values);
+        let scope_filter = match scope {
+            ThreadScope::Unified => format!(
+                "mt.unified = 1 AND NOT EXISTS (
+                   SELECT 1 FROM mailbox_thread other INDEXED BY mailbox_thread_by_thread
+                   WHERE other.thread_id = mt.thread_id AND other.unified = 1
+                     AND {other_filter} AND (?5 IS NULL OR other.category = ?5)
+                     AND (other.last_received_at,
+                          (SELECT role FROM mailbox WHERE id = other.mailbox_id) IS 'inbox',
+                          -other.mailbox_id)
+                       > (mt.last_received_at,
+                          (SELECT role FROM mailbox WHERE id = mt.mailbox_id) IS 'inbox',
+                          -mt.mailbox_id))",
+                other_filter = filter_sql(filter, "other", &mut values),
+            ),
+            ThreadScope::Mailbox(_) => "mt.mailbox_id = ?1".to_owned(),
+        };
         let connection = self.read();
         let mut statement = connection
             .prepare_cached(&format!(
@@ -177,7 +186,7 @@ impl Store {
                    mt.has_attachment, mt.last_received_at, mt.category, mt.remind_at, mt.reminded, {EMAIL_COLUMNS}
                  FROM mailbox_thread mt JOIN email e ON e.id = mt.latest_email_id
                  WHERE {scope_filter}
-                   AND {filter_sql}
+                   AND {row_filter}
                    AND (?5 IS NULL OR mt.category = ?5)
                    AND (mt.last_received_at < ?2 OR (mt.last_received_at = ?2 AND mt.rowid < ?3))
                  ORDER BY mt.last_received_at DESC, mt.rowid DESC
