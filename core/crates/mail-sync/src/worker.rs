@@ -77,6 +77,7 @@ pub struct Worker {
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
     synced_at: Option<i64>,
+    operations_paused_until: i64,
 }
 
 impl Worker {
@@ -105,6 +106,7 @@ impl Worker {
             mailbox_list_refreshed_at: None,
             failed: false,
             synced_at: None,
+            operations_paused_until: 0,
         }
     }
 
@@ -275,7 +277,8 @@ impl Worker {
             .store
             .next_operation_retry_at(&self.account.id)
             .ok()
-            .flatten()?;
+            .flatten()?
+            .max(self.operations_paused_until);
         Some(Duration::from_millis(
             retry_at.saturating_sub(now_millis()).max(0) as u64,
         ))
@@ -704,7 +707,7 @@ impl Worker {
     }
 
     pub async fn drain_operations(&mut self) -> Result<Vec<i64>> {
-        if !self.has_secret() {
+        if !self.has_secret() || now_millis() < self.operations_paused_until {
             return Ok(Vec::new());
         }
         let mut changed_mailboxes = HashSet::new();
@@ -752,15 +755,20 @@ impl Worker {
                             message: error.to_string(),
                         });
                     } else {
+                        let retry_at = now_millis() + operations::backoff_ms(attempts);
                         operations::postpone(
                             &self.store,
                             &self.account.id,
                             pending.id,
                             &operation,
                             attempts,
-                            now_millis() + operations::backoff_ms(attempts),
+                            retry_at,
                             &error.to_string(),
                         )?;
+                        if matches!(error, Error::Server(_)) {
+                            self.operations_paused_until = retry_at;
+                            break;
+                        }
                     }
                 }
             }

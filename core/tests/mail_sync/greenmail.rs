@@ -1715,6 +1715,7 @@ async fn a_change_that_goes_through_later_clears_the_failure() {
 struct Refusing {
     port: u16,
     generation: Arc<std::sync::atomic::AtomicU64>,
+    everywhere: Arc<std::sync::atomic::AtomicBool>,
     refused: Arc<std::sync::atomic::AtomicU64>,
 }
 
@@ -1758,12 +1759,15 @@ impl Refusing {
         let port = listener.local_addr().unwrap().port();
         let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let current = generation.clone();
+        let everywhere = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refusing_everywhere = everywhere.clone();
         let refused = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let counted = refused.clone();
         tokio::spawn(async move {
             while let Ok((inbound, _)) = listener.accept().await {
                 let opened_in = current.load(Ordering::SeqCst);
                 let current = current.clone();
+                let refusing_everywhere = refusing_everywhere.clone();
                 let counted = counted.clone();
                 let acceptor = acceptor.clone();
                 let connector = connector.clone();
@@ -1789,7 +1793,10 @@ impl Refusing {
                             let tag = words.next().unwrap_or_default();
                             let refusable =
                                 words.take(2).any(|word| word.eq_ignore_ascii_case(verb));
-                            if refusable && current.load(Ordering::SeqCst) > opened_in {
+                            if refusable
+                                && (refusing_everywhere.load(Ordering::SeqCst)
+                                    || current.load(Ordering::SeqCst) > opened_in)
+                            {
                                 line = format!("{tag} SELECT \"Unavailable\"\r\n").into_bytes();
                                 counted.fetch_add(1, Ordering::SeqCst);
                             }
@@ -1811,6 +1818,7 @@ impl Refusing {
         Refusing {
             port,
             generation,
+            everywhere,
             refused,
         }
     }
@@ -1818,6 +1826,11 @@ impl Refusing {
     fn refuse_on_open_connections(&self) {
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn refuse_everywhere(&self, refusing: bool) {
+        self.everywhere
+            .store(refusing, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -1992,5 +2005,96 @@ async fn a_flag_change_the_server_refuses_is_sent_again() {
     assert!(
         proxy.refused.load(std::sync::atomic::Ordering::SeqCst) > 0,
         "the server never refused the flag change"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_server_refusing_flag_changes_sees_one_per_backoff() {
+    ensure_mailboxes().await;
+    let proxy = Refusing::start(3993, "STORE").await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let failures = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = failures.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::OpFailed { message, .. } = event {
+            recorded.lock().unwrap().push(message);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let tokens: Vec<String> = (0..3)
+        .map(|_| uuid::Uuid::new_v4().simple().to_string())
+        .collect();
+    for token in &tokens {
+        engine
+            .send(draft(
+                &account.id,
+                format!("Throttled {token}"),
+                "Corps",
+                None,
+            ))
+            .unwrap();
+    }
+    let mut threads = Vec::new();
+    for token in &tokens {
+        threads.push(eventually(&engine, || thread_with(&engine, token)).await);
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    proxy.refuse_everywhere(true);
+    for thread in &threads {
+        engine
+            .set_thread_keywords(
+                thread.mailbox_id,
+                thread.thread_id,
+                &[Keyword::Flagged],
+                &[],
+            )
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let refused_within_the_first_backoff = proxy.refused.load(std::sync::atomic::Ordering::SeqCst);
+    proxy.refuse_everywhere(false);
+
+    assert_eq!(
+        refused_within_the_first_backoff, 1,
+        "the queue kept sending flag changes to a server that refuses them"
+    );
+    for token in &tokens {
+        let started = Instant::now();
+        while !flagged_on_server(token).await {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "a flag change never reached the server: {:?}",
+                failures.lock().unwrap()
+            );
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+    assert!(
+        failures.lock().unwrap().is_empty(),
+        "a refused flag change was given up: {:?}",
+        failures.lock().unwrap()
     );
 }
