@@ -193,6 +193,9 @@ impl Worker {
                 self.pin_active_mailboxes = false;
                 for (ids, force) in self.inbox_syncs() {
                     self.sync(ids, force).await;
+                    if self.failed {
+                        break;
+                    }
                 }
                 self.pin_active_mailboxes = true;
                 let _ = reply.send(());

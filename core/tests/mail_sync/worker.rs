@@ -238,3 +238,55 @@ fn the_inbox_sync_of_an_account_without_a_folder_list_syncs_everything_from_the_
     let worker = worker_for(account, store, Secret::default());
     assert_eq!(worker.inbox_syncs(), vec![(None, true)]);
 }
+
+#[test]
+fn a_failed_inbox_sync_skips_the_folders_shown_in_all_inboxes() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = attempts.clone();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(connection);
+        }
+    });
+    let store = Arc::new(crate::test_support::store());
+    let mut account = crate::test_support::account("alice");
+    account.imap.host = "127.0.0.1".into();
+    account.imap.port = port;
+    store.insert_account(&account).unwrap();
+    let remote = |name: &str, role| mail_model::RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Projects", None),
+            ],
+        )
+        .unwrap();
+    let projects = store
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.name == "Projects")
+        .unwrap()
+        .id;
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let mut worker = worker_for(account, store, Arc::new(RwLock::new(Some("secret".into()))));
+    let (reply, done) = oneshot::channel();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        worker.handle(Command::SyncInboxes { reply }).await;
+        done.await.unwrap();
+    });
+
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+}
