@@ -248,7 +248,7 @@ async fn scripted_session(
 #[tokio::test]
 async fn a_select_cut_off_by_the_server_is_a_lost_connection_not_an_empty_mailbox() {
     let mut session = scripted_session("* 147 EXISTS\r\n", true).await;
-    let result = select_complete(&mut session, "INBOX", false).await;
+    let result = select_complete(&mut session, &mut None, "INBOX", false).await;
     assert!(matches!(result, Err(Error::Network(_))), "{result:?}");
 }
 
@@ -256,11 +256,22 @@ async fn a_select_cut_off_by_the_server_is_a_lost_connection_not_an_empty_mailbo
 async fn a_complete_select_reports_its_uidvalidity() {
     let reply = "* 147 EXISTS\r\n* OK [UIDVALIDITY 1794294172] UIDs valid\r\n* OK [UIDNEXT 148] next\r\n{tag} OK [READ-WRITE] SELECT completed\r\n";
     let mut session = scripted_session(reply, false).await;
-    let mailbox = select_complete(&mut session, "INBOX", false).await.unwrap();
+    let mailbox = select_complete(&mut session, &mut None, "INBOX", false)
+        .await
+        .unwrap();
     assert_eq!(
         (mailbox.exists, mailbox.uid_validity),
         (147, Some(1_794_294_172))
     );
+}
+
+#[tokio::test]
+async fn a_refused_select_leaves_no_mailbox_selected() {
+    let mut session = scripted_session("{tag} NO [NONEXISTENT] Unknown mailbox\r\n", false).await;
+    let mut selected = Some("INBOX".to_owned());
+    let result = select_complete(&mut session, &mut selected, "Archive", false).await;
+    assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+    assert_eq!(selected, None);
 }
 
 #[tokio::test]

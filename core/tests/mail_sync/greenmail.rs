@@ -1711,3 +1711,200 @@ async fn a_change_that_goes_through_later_clears_the_failure() {
         statuses.lock().unwrap().last()
     );
 }
+
+struct Unselectable {
+    port: u16,
+    generation: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Unselectable {
+    async fn start(target: u16) -> Unselectable {
+        use std::sync::atomic::Ordering;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        use tokio_rustls::rustls::pki_types::pem::PemObject;
+        use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+        use tokio_rustls::rustls::{ClientConfig, RootCertStore, ServerConfig};
+
+        let certificates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tools/mail-server/.certificates");
+        let chain: Vec<CertificateDer> =
+            CertificateDer::pem_file_iter(certificates.join("server.pem"))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+        let key = PrivateKeyDer::from_pem_file(certificates.join("server.key")).unwrap();
+        let mut roots = RootCertStore::empty();
+        for certificate in CertificateDer::pem_file_iter(certificates.join("ca.pem")).unwrap() {
+            roots.add(certificate.unwrap()).unwrap();
+        }
+        let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(
+            ServerConfig::builder_with_provider(provider.clone())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(chain, key)
+                .unwrap(),
+        ));
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(
+            ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        ));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let current = generation.clone();
+        tokio::spawn(async move {
+            while let Ok((inbound, _)) = listener.accept().await {
+                let opened_in = current.load(Ordering::SeqCst);
+                let current = current.clone();
+                let acceptor = acceptor.clone();
+                let connector = connector.clone();
+                tokio::spawn(async move {
+                    let Ok(client) = acceptor.accept(inbound).await else {
+                        return;
+                    };
+                    let outbound = tokio::net::TcpStream::connect(("127.0.0.1", target))
+                        .await
+                        .unwrap();
+                    let server = connector
+                        .connect(ServerName::try_from("localhost").unwrap(), outbound)
+                        .await
+                        .unwrap();
+                    let (client_read, mut client_write) = tokio::io::split(client);
+                    let (mut server_read, mut server_write) = tokio::io::split(server);
+                    let commands = async {
+                        let mut client_read = tokio::io::BufReader::new(client_read);
+                        let mut line = Vec::new();
+                        while client_read.read_until(b'\n', &mut line).await.unwrap_or(0) > 0 {
+                            let text = String::from_utf8_lossy(&line).into_owned();
+                            let mut words = text.split(' ');
+                            let tag = words.next().unwrap_or_default();
+                            let selects = words
+                                .next()
+                                .is_some_and(|verb| verb.eq_ignore_ascii_case("SELECT"));
+                            if selects && current.load(Ordering::SeqCst) > opened_in {
+                                line = format!("{tag} SELECT \"Unavailable\"\r\n").into_bytes();
+                            }
+                            if server_write.write_all(&line).await.is_err()
+                                || server_write.flush().await.is_err()
+                            {
+                                return;
+                            }
+                            line.clear();
+                        }
+                    };
+                    tokio::select! {
+                        () = commands => {}
+                        _ = tokio::io::copy(&mut server_read, &mut client_write) => {}
+                    }
+                });
+            }
+        });
+        Unselectable { port, generation }
+    }
+
+    fn refuse_select_on_open_connections(&self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_connection_the_server_keeps_refusing_is_replaced_within_the_same_sync() {
+    ensure_mailboxes().await;
+    let proxy = Unselectable::start(3993).await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = statuses.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState { status, .. } = event {
+            recorded.lock().unwrap().push(status);
+        }
+    }));
+    engine.on_foreground();
+    engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let started = Instant::now();
+    while !statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|status| matches!(status, mail_model::SyncStatus::Idle { .. }))
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the first sync never finished"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    statuses.lock().unwrap().clear();
+
+    proxy.refuse_select_on_open_connections();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection
+        .append(
+            "INBOX",
+            format!(
+                "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Refused {token}\r\n\
+                 Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    connection.logout().await;
+    engine.sync_now(None);
+
+    let started = Instant::now();
+    while thread_with(&engine, &token).is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "the new message never arrived: {:?}",
+            statuses.lock().unwrap()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let failures: Vec<_> = statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|status| matches!(status, mail_model::SyncStatus::Failed { .. }))
+        .cloned()
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "the refused connection showed as a failure: {failures:?}"
+    );
+}

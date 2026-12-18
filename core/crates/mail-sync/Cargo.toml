@@ -26,6 +26,7 @@ percent-encoding.workspace = true
 mail-mime = { workspace = true }
 proto-imap = { workspace = true }
 tokio = { workspace = true }
+tokio-rustls = { workspace = true }
 uuid = { workspace = true }
 tiff = { workspace = true }
 
