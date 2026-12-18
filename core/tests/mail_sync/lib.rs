@@ -1496,7 +1496,7 @@ fn showing_a_folder_in_all_inboxes_saves_it_and_syncs_that_folder() {
     assert!(fixture.engine.store.mailbox(projects).unwrap().in_unified);
     assert!(matches!(
         received.try_recv(),
-        Ok(Command::Sync { mailbox_ids: Some(ids), force: true }) if ids == vec![projects]
+        Ok(Command::SyncAddedFolder { mailbox_id }) if mailbox_id == projects
     ));
     fixture
         .engine

@@ -659,13 +659,7 @@ impl Engine {
         self.store.set_mailbox_in_unified(mailbox_id, in_unified)?;
         if in_unified {
             let mailbox = self.store.mailbox(mailbox_id)?;
-            self.dispatch(
-                &mailbox.account_id,
-                Command::Sync {
-                    mailbox_ids: Some(vec![mailbox_id]),
-                    force: true,
-                },
-            );
+            self.dispatch(&mailbox.account_id, Command::SyncAddedFolder { mailbox_id });
         }
         Ok(())
     }

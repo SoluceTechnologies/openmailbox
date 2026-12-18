@@ -55,6 +55,9 @@ pub enum Command {
     SyncInboxes {
         reply: oneshot::Sender<()>,
     },
+    SyncAddedFolder {
+        mailbox_id: i64,
+    },
 }
 
 pub type Secret = Arc<RwLock<Option<String>>>;
@@ -190,15 +193,12 @@ impl Worker {
             },
             Command::Disconnect => self.disconnect().await,
             Command::SyncInboxes { reply } => {
-                self.pin_active_mailboxes = false;
-                for (ids, force) in self.inbox_syncs() {
-                    self.sync(ids, force).await;
-                    if self.failed {
-                        break;
-                    }
-                }
-                self.pin_active_mailboxes = true;
+                self.sync_unpinned(self.inbox_syncs()).await;
                 let _ = reply.send(());
+            }
+            Command::SyncAddedFolder { mailbox_id } => {
+                self.sync_unpinned(vec![(Some(vec![mailbox_id]), true)])
+                    .await;
             }
             urgent => self.handle_urgent(urgent).await,
         }
@@ -421,6 +421,17 @@ impl Worker {
         self.mailbox_list_refreshed_at = Some(Instant::now());
         self.events.emit(CoreEvent::AccountsChanged);
         Ok(())
+    }
+
+    async fn sync_unpinned(&mut self, syncs: Vec<(Option<Vec<i64>>, bool)>) {
+        self.pin_active_mailboxes = false;
+        for (ids, force) in syncs {
+            self.sync(ids, force).await;
+            if self.failed {
+                break;
+            }
+        }
+        self.pin_active_mailboxes = true;
     }
 
     fn inbox_syncs(&self) -> Vec<(Option<Vec<i64>>, bool)> {
