@@ -408,4 +408,11 @@ describe('MessageCard', () => {
     expect(screen.queryByTestId('message-attachment')).toBeNull();
     expect(screen.queryByTestId('message-answered')).toBeNull();
   });
+
+  it('dims the reply arrow with the header and reads it as part of the header', () => {
+    setup({ email: makeEmail({ isSeen: true, isAnswered: true }) });
+    const answered = within(screen.getByTestId('message-header')).getByTestId('message-answered');
+    expect(answered.props.accessible).not.toBe(true);
+    expect(screen.queryByLabelText('Replied', { exact: true })).toBe(answered);
+  });
 });

@@ -127,17 +127,19 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     </View>
   ) : null;
 
+  const answered = email.isAnswered ? (
+    <View testID="message-answered" accessibilityLabel={t('threads.replied')} style={styles.answered}>
+      <Reply size={12} color={colors.textTertiary} />
+    </View>
+  ) : null;
+
   return (
     <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>
       <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} visibleInsets={visibleInsets} hidden>
         <View testID="message-card" style={[styles.card, { backgroundColor: colors.card }]}>
-          {email.isAnswered ? (
-            <View testID="message-answered" accessible accessibilityLabel={t('threads.replied')} style={styles.answered}>
-              <Reply size={12} color={colors.textTertiary} />
-            </View>
-          ) : null}
           {showDetails ? (
             <View style={styles.header}>
+              {answered}
               {avatar}
               <View style={styles.headerText}>
                 <AddressLine label={t('compose.headerFrom')} addresses={email.from} />
@@ -161,6 +163,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
               style={styles.headerPressable}
             >
               <View testID="message-header" style={[styles.headerRow, { opacity: expanded || !email.isSeen ? 1 : COLLAPSED_READ_OPACITY }]}>
+                {answered}
                 {avatar}
                 <View style={styles.headerText}>
                   <View style={styles.line}>
@@ -219,9 +222,9 @@ const styles = StyleSheet.create({
   removable: { overflow: 'hidden' },
   card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: MESSAGE_CARD_RADIUS },
   headerPressable: { paddingHorizontal: 16 },
-  answered: { position: 'absolute', left: 2, top: 18 },
+  answered: { position: 'absolute', left: -14, top: 6 },
   subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   trailing: { alignItems: 'flex-end', gap: 3 },
   date: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
