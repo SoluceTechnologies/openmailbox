@@ -291,7 +291,7 @@ fn thread_unread_count(store: &Store, mailbox_id: i64) -> u32 {
 }
 
 #[test]
-fn a_read_mark_the_server_refused_survives_the_next_flag_sync() {
+fn a_read_mark_holds_while_it_is_sent_and_gives_way_once_given_up() {
     let (store, _directory, inbox, _) = setup();
     store
         .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
@@ -310,13 +310,14 @@ fn a_read_mark_the_server_refused_survives_the_next_flag_sync() {
         )
         .unwrap();
     store.begin_operation(operation_id).unwrap();
+    store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
+    assert_eq!(thread_unread_count(&store, inbox), 0);
+
     store
         .fail_operation(operation_id, "NO [UNAVAILABLE] Temporary System Error")
         .unwrap();
-
     store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
-
-    assert_eq!(thread_unread_count(&store, inbox), 0);
+    assert_eq!(thread_unread_count(&store, inbox), 1);
 }
 
 #[test]

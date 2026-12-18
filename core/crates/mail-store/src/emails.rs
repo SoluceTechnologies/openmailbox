@@ -643,7 +643,7 @@ fn emails_with_local_keyword_changes(transaction: &Transaction) -> Result<HashSe
     transaction
         .prepare_cached(
             "SELECT target.value FROM pending_op operation, json_each(operation.payload, '$.email_ids') target
-             WHERE operation.kind = 'set_keywords' AND json_valid(operation.payload)",
+             WHERE operation.kind = 'set_keywords' AND operation.failed = 0 AND json_valid(operation.payload)",
         )
         .storage()?
         .query_map([], |row| row.get(0))
