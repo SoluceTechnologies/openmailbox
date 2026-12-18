@@ -1326,8 +1326,10 @@ dependencies = [
 name = "mail-ffi"
 version = "0.1.0"
 dependencies = [
+ "jni",
  "mail-model",
  "mail-sync",
+ "mail-tls",
  "thiserror 2.0.21",
  "tokio",
  "uniffi",

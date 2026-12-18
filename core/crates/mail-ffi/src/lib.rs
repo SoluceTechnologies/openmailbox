@@ -1309,3 +1309,18 @@ impl From<mail_model::NewMessage> for NewMessage {
         }
     }
 }
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mail_ffi_initialize_certificate_verifier(
+    env: *mut jni::sys::JNIEnv,
+    context: jni::sys::jobject,
+) {
+    let mut unowned = unsafe { jni::EnvUnowned::from_raw(env) };
+    let _ = unowned
+        .with_env(|env| {
+            let context = unsafe { jni::objects::JObject::from_raw(env, context) };
+            mail_tls::initialize_android(env, context)
+        })
+        .into_outcome();
+}
