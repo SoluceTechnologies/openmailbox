@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Dimensions, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useIsFocused, useIsPreview, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
@@ -56,7 +56,19 @@ export default function ThreadScreen() {
   const isPreview = useIsPreview();
   const focused = useIsFocused();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
-  const visibleInsets = useMemo(() => ({ top: headerHeight, bottom: insets.bottom + BOTTOM_TOOLBAR_HEIGHT }), [headerHeight, insets.bottom]);
+  const [listTop, setListTop] = useState(0);
+  const [listBottomInset, setListBottomInset] = useState(0);
+  const onListLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    setListTop(layout.y);
+    setListBottomInset(Dimensions.get('window').height - layout.y - layout.height);
+  }, []);
+  const visibleInsets = useMemo(
+    () =>
+      NATIVE_CHROME
+        ? { top: headerHeight, bottom: insets.bottom + BOTTOM_TOOLBAR_HEIGHT }
+        : { top: listTop, bottom: listBottomInset },
+    [headerHeight, insets.bottom, listTop, listBottomInset],
+  );
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
   const emailsQuery = useThreadEmails(threadId, mailboxId);
@@ -257,6 +269,7 @@ export default function ThreadScreen() {
             style={styles.flex}
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={styles.content}
+            onLayout={NATIVE_CHROME ? undefined : onListLayout}
           >
             {items.map((item) =>
               item.kind === 'fold' ? (

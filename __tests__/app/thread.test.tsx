@@ -322,16 +322,17 @@ describe('reader', () => {
     expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
   });
 
-  it('centres swipe buttons on what shows between the header and the bottom toolbar', async () => {
-    renderWithProviders(
-      <HeaderHeightContext.Provider value={100}>
-        <ThreadScreen />
-      </HeaderHeightContext.Provider>,
-    );
+  it('centres swipe buttons on the list between the in-screen header and the bottom toolbar', async () => {
+    renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
-    const [first, second] = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
-    expect(first).toEqual({ top: 100, bottom: 90 });
+    const layout = { nativeEvent: { layout: { x: 0, y: 120, width: 390, height: 600 } } };
+    const cardInsets = () => screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layout);
+    const [first, second] = cardInsets();
+    expect(first).toEqual({ top: 120, bottom: Dimensions.get('window').height - 720 });
     expect(second).toBe(first);
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layout);
+    expect(cardInsets()[0]).toBe(first);
   });
 
   it('opens on fresh messages instead of a stale cached conversation', async () => {
