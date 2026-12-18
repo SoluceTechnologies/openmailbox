@@ -10,8 +10,8 @@ use crate::{EMAIL_COLUMNS, StorageResult, Store, email_from_row};
 
 const NO_MAILBOX: i64 = -1;
 const REMINDERS: &str = "reminder r JOIN email x ON x.id = r.email_id
-     JOIN email_mailbox rm ON rm.email_id = r.email_id
-     WHERE x.thread_id = ?1 AND rm.mailbox_id = em.mailbox_id";
+     WHERE x.thread_id = ?1
+       AND EXISTS (SELECT 1 FROM email_mailbox rm WHERE rm.mailbox_id = em.mailbox_id AND rm.email_id = r.email_id)";
 
 pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i64>) -> Result<()> {
     let mut remove_stale = transaction
