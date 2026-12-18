@@ -109,6 +109,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_account_color(uniffiSelf: bigint, accountId: Uint8Array, color: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_background_watch(uniffiSelf: bigint, enabled: number, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_keywords(uniffiSelf: bigint, emailIds: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_set_mailbox_in_unified(uniffiSelf: bigint, mailboxId: Uint8Array, inUnified: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_reminder(uniffiSelf: bigint, emailId: Uint8Array, remindAt: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_sender_category(uniffiSelf: bigint, sender: Uint8Array, category: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_thread_keywords(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
@@ -162,6 +163,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_account_color(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_background_watch(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_keywords(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_mailbox_in_unified(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_reminder(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_sender_category(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_thread_keywords(): number;
