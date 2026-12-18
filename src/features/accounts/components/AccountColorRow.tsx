@@ -11,9 +11,11 @@ import { ListRow, Sheet, Typography } from '@/ui/components';
 import { haptic } from '@/utils/haptics';
 
 const ROWS = [
-  [9, 2, 6, 1, 11, 5],
-  [0, 8, 3, 4, 10, 7],
+  [8, 1, 5, 0, 10, 4],
+  [7, 2, 3, 9, 6],
 ];
+
+const COLUMNS = Math.max(...ROWS.map((row) => row.length));
 
 export function AccountColorRow({ account }: { account: Account }) {
   const { t } = useTranslation();
@@ -63,6 +65,9 @@ export function AccountColorRow({ account }: { account: Account }) {
                   </Pressable>
                 );
               })}
+              {Array.from({ length: COLUMNS - row.length }, (_, gap) => (
+                <View key={`gap-${gap}`} style={styles.emptySlot} />
+              ))}
             </View>
           ))}
         </View>
@@ -76,6 +81,7 @@ export function AccountColorRow({ account }: { account: Account }) {
 
 const styles = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6 },
+  emptySlot: { width: 44, height: 44 },
   grid: { gap: 10, paddingVertical: 4 },
   hint: { textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },

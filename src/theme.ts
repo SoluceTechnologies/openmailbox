@@ -147,7 +147,6 @@ const darkColors: ThemeColors = {
 };
 
 export const ACCOUNT_COLORS = [
-  { name: 'blue', hex: '#109be6' },
   { name: 'green', hex: '#34c759' },
   { name: 'orange', hex: '#ff9500' },
   { name: 'purple', hex: '#af52de' },

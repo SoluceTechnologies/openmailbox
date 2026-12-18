@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{StorageResult, Store};
 
-const ACCOUNT_COLOR_COUNT: u32 = 12;
+const ACCOUNT_COLOR_COUNT: u32 = 11;
 
 const ACCOUNT_COLUMNS: &str = "id, email, display_name, username, imap_host, imap_port, imap_security, \
      smtp_host, smtp_port, smtp_security, color, created_at, authentication, oauth_server, smtp_username";
