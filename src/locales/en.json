@@ -283,6 +283,7 @@
     "share": "Share",
     "source": "Message Source",
     "threadGone": "This conversation is no longer available.",
+    "undisclosedRecipients": "Undisclosed recipients",
     "unsubscribe": "Unsubscribe",
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
     "unsubscribeTitle": "Unsubscribe from this list?",

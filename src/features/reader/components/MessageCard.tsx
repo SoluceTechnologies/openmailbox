@@ -60,9 +60,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const recipients = [...email.to, ...email.cc];
   const otherRecipients = recipients.length - 1;
   const recipientNames =
-    otherRecipients >= 1
-      ? t('reader.toFirstAndMore', { first: displayName(recipients[0]), count: otherRecipients })
-      : recipients.map(displayName).join(', ');
+    recipients.length === 0
+      ? t('reader.undisclosedRecipients')
+      : otherRecipients >= 1
+        ? t('reader.toFirstAndMore', { first: displayName(recipients[0]), count: otherRecipients })
+        : displayName(recipients[0]);
   const toLabel = t('compose.headerTo');
   const toLabelGap = toLabel.endsWith('：') ? '' : ' ';
   const showDetails = expanded && details;

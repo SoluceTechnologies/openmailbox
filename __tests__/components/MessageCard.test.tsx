@@ -387,6 +387,19 @@ describe('MessageCard', () => {
     }
   });
 
+  it('names undisclosed recipients on the To line of a message sent to Bcc only and still opens the details', () => {
+    setup({ email: makeEmail({ to: [], cc: [] }), expanded: true });
+    const secondLine = screen.getByTestId('message-second-line');
+    expect(within(secondLine).getByText('To:')).toBeOnTheScreen();
+    expect(within(secondLine).getByText('Undisclosed recipients')).toBeOnTheScreen();
+    expect(screen.getByHintText('Collapses the message').props.accessibilityActions[0]).toEqual({
+      name: 'details',
+      label: 'To: Undisclosed recipients',
+    });
+    fireEvent.press(screen.getByText('Undisclosed recipients'));
+    expect(screen.getByRole('button', { name: 'Claire Dubois <claire@atlas.example>' })).toBeOnTheScreen();
+  });
+
   it('styles the To label apart from the recipients', () => {
     setup({ expanded: true });
     expect(screen.getByText('To:')).toHaveStyle({ color: lightTheme.colors.text });
