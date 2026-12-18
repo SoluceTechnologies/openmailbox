@@ -379,6 +379,23 @@ describe('thread list', () => {
       expect(screen.getByRole('button', { name: 'Deselect All' })).toBeOnTheScreen();
     });
 
+    it('leaves out a selected thread that is no longer listed', async () => {
+      renderWithProviders(<MailboxScreen />);
+      await screen.findByText('Devis signé');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Facture disponible'));
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      core.listThreads.mockResolvedValue({ threads: [UNREAD, READ] });
+      await act(() => queryClient.invalidateQueries({ queryKey: ['threads'] }));
+      await waitFor(() => expect(screen.queryByText('Devis signé')).toBeNull());
+      expect(screen.getByText('1 selected')).toBeOnTheScreen();
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+
+      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-2']]);
+    });
+
     it('archives threads of two accounts with one undo', async () => {
       renderWithProviders(<MailboxScreen />);
       await screen.findByText('Devis signé');
