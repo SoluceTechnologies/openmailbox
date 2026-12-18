@@ -244,6 +244,26 @@ describe('avatar cache', () => {
     expect(await loadAvatar('a@vector.example')).toMatch(/\.svg$/);
   });
 
+  it('drops the entries of older avatar caches on first use and never scans again', () => {
+    jest.isolateModules(() => {
+      const { storage: firstLaunch } = jest.requireActual<typeof import('@/storage')>('@/storage');
+      for (const key of ['avatar:old@gmail.com', 'avatar2:old@gmail.com', 'avatar3:old@gmail.com', 'avatar4:kept@gmail.com', 'accounts']) {
+        firstLaunch.set(key, '{"uri":null,"expiresAt":0}');
+      }
+      jest.requireActual<typeof import('@/features/avatars/avatarCache')>('@/features/avatars/avatarCache').cachedAvatar('kept@gmail.com');
+      expect(firstLaunch.getAllKeys().sort()).toEqual(['accounts', 'avatar4:kept@gmail.com', 'avatarCacheVersion']);
+    });
+    jest.isolateModules(() => {
+      const { storage: laterLaunch } = jest.requireActual<typeof import('@/storage')>('@/storage');
+      laterLaunch.set('avatarCacheVersion', 4);
+      laterLaunch.set('avatar3:old@gmail.com', '{"uri":null,"expiresAt":0}');
+      const getAllKeys = jest.spyOn(laterLaunch, 'getAllKeys');
+      jest.requireActual<typeof import('@/features/avatars/avatarCache')>('@/features/avatars/avatarCache').cachedAvatar('kept@gmail.com');
+      expect(getAllKeys).not.toHaveBeenCalled();
+      expect(laterLaunch.contains('avatar3:old@gmail.com')).toBe(true);
+    });
+  });
+
   it('stores the result under the avatar4 key', async () => {
     serve({});
     await loadAvatar('key@gmail.com');

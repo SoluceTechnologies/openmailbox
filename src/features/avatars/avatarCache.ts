@@ -15,6 +15,9 @@ const MAX_BYTES = 512 * 1024;
 const MIN_RASTER_SIDE_PIXELS = 32;
 const DNS_RESOLVER = 'https://cloudflare-dns.com/dns-query';
 const TXT = 16;
+const CACHE_VERSION = 4;
+const CACHE_VERSION_KEY = 'avatarCacheVersion';
+const ANY_VERSION_KEY = /^avatar\d*:/;
 
 interface Entry {
   uri: string | null;
@@ -25,7 +28,14 @@ const resolved = new Map<string, Entry>();
 const pending = new Map<string, Promise<string | null>>();
 
 const normalize = (email: string) => email.trim().toLowerCase();
-const storageKey = (address: string) => `avatar4:${address}`;
+const storageKey = (address: string) => `avatar${CACHE_VERSION}:${address}`;
+
+if (storage.getNumber(CACHE_VERSION_KEY) !== CACHE_VERSION) {
+  for (const key of storage.getAllKeys()) {
+    if (ANY_VERSION_KEY.test(key) && !key.startsWith(storageKey(''))) storage.remove(key);
+  }
+  storage.set(CACHE_VERSION_KEY, CACHE_VERSION);
+}
 
 export function cachedAvatar(email: string): string | null | undefined {
   const address = normalize(email);
