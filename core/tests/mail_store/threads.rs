@@ -957,3 +957,63 @@ fn a_message_moved_out_of_two_mailboxes_counts_once_in_the_trash() {
         (1, 1)
     );
 }
+
+fn projects_folder(store: &Store) -> i64 {
+    let remote = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Trash", Some(MailboxRole::Trash)),
+                remote("Projects", None),
+            ],
+        )
+        .unwrap();
+    store
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.remote_name == "Projects")
+        .unwrap()
+        .id
+}
+
+fn unified_subjects(store: &Store) -> Vec<String> {
+    subjects(store, ThreadScope::Unified, &ThreadFilter::default())
+}
+
+#[test]
+fn turning_a_folder_on_adds_its_existing_threads_to_all_inboxes_at_once() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    assert!(unified_subjects(&store).is_empty());
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+
+    store.set_mailbox_in_unified(projects, false).unwrap();
+    assert!(unified_subjects(&store).is_empty());
+}
+
+#[test]
+fn mail_arriving_in_a_folder_shown_in_all_inboxes_is_listed_there() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+}

@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use crate::{StorageResult, Store};
 
-const MAILBOX_COLUMNS: &str = "m.id, m.account_id, m.remote_name, m.name, m.depth, m.role, m.selectable, m.total_count, m.unread_count, \
+const MAILBOX_COLUMNS: &str = "m.id, m.account_id, m.remote_name, m.name, m.depth, m.role, m.selectable, m.total_count, m.unread_count, m.in_unified, \
      (SELECT p.id FROM mailbox p WHERE p.account_id = m.account_id AND p.depth + 1 = m.depth \
         AND length(m.remote_name) > length(p.remote_name) + 1 \
         AND substr(m.remote_name, 1, length(p.remote_name)) = p.remote_name \
@@ -31,7 +31,7 @@ fn mailbox_from_row(row: &Row) -> rusqlite::Result<Mailbox> {
         remote_name: row.get(2)?,
         name: row.get(3)?,
         depth: row.get(4)?,
-        parent_id: row.get(9)?,
+        parent_id: row.get(10)?,
         role: row
             .get::<_, Option<String>>(5)?
             .as_deref()
@@ -39,6 +39,7 @@ fn mailbox_from_row(row: &Row) -> rusqlite::Result<Mailbox> {
         selectable: row.get(6)?,
         total_count: row.get(7)?,
         unread_count: row.get(8)?,
+        in_unified: row.get(9)?,
     })
 }
 
@@ -213,6 +214,38 @@ impl Store {
                         state.sync_since,
                         state.synced_at,
                     ],
+                )
+                .storage()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_mailbox_in_unified(&self, mailbox_id: i64, in_unified: bool) -> Result<()> {
+        self.write(|transaction| {
+            let (role, selectable): (Option<String>, bool) = transaction
+                .query_row(
+                    "SELECT role, selectable FROM mailbox WHERE id = ?1",
+                    [mailbox_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .storage()?
+                .ok_or(Error::NotFound)?;
+            if role.is_some() || !selectable {
+                return Err(Error::InvalidInput(
+                    "only a custom folder can be shown in All Inboxes".into(),
+                ));
+            }
+            transaction
+                .execute(
+                    "UPDATE mailbox SET in_unified = ?2 WHERE id = ?1",
+                    params![mailbox_id, in_unified],
+                )
+                .storage()?;
+            transaction
+                .execute(
+                    "UPDATE mailbox_thread SET unified = ?2 WHERE mailbox_id = ?1",
+                    params![mailbox_id, in_unified],
                 )
                 .storage()?;
             Ok(())

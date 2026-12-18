@@ -25,7 +25,7 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
             "INSERT INTO mailbox_thread (mailbox_id, thread_id, account_id, unified, latest_email_id,
                last_received_at, message_count, unread_count, is_flagged, has_attachment, category,
                remind_at, reminded)
-             SELECT em.mailbox_id, e.thread_id, e.account_id, COALESCE(m.role = 'inbox', 0), e.id,
+             SELECT em.mailbox_id, e.thread_id, e.account_id, COALESCE(m.role = 'inbox' OR m.in_unified = 1, 0), e.id,
                max(MAX(e.received_at), COALESCE((SELECT MAX(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NOT NULL), 0)),
                COUNT(*), SUM(1 - e.is_seen), SUM(e.is_flagged) > 0, SUM(e.has_attachment) > 0,
                {THREAD_CATEGORY},

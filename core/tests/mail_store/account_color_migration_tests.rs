@@ -21,7 +21,10 @@ fn migration_removes_blue_from_stored_account_colors() {
     {
         let connection = Connection::open(&path).unwrap();
         connection
-            .pragma_update(None, "user_version", (MIGRATIONS.len() - 1) as i64)
+            .execute("ALTER TABLE mailbox DROP COLUMN in_unified", [])
+            .unwrap();
+        connection
+            .pragma_update(None, "user_version", (MIGRATIONS.len() - 2) as i64)
             .unwrap();
     }
 

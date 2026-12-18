@@ -272,3 +272,96 @@ fn list_mailboxes_treats_a_child_without_a_listed_parent_as_top_level() {
         ["INBOX", "Archive", "Pro/Orphan"]
     );
 }
+
+fn store_with_projects_folder() -> (Store, std::path::PathBuf, i64, i64) {
+    let (store, directory) = test_support::store();
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                nested("INBOX", 0, Some(MailboxRole::Inbox)),
+                nested("Trash", 0, Some(MailboxRole::Trash)),
+                nested("Projects", 0, None),
+            ],
+        )
+        .unwrap();
+    let mailboxes = store.list_mailboxes(Some("alice")).unwrap();
+    let id_of = |name: &str| {
+        mailboxes
+            .iter()
+            .find(|mailbox| mailbox.remote_name == name)
+            .unwrap()
+            .id
+    };
+    let inbox = id_of("INBOX");
+    let projects = id_of("Projects");
+    (store, directory, inbox, projects)
+}
+
+#[test]
+fn a_new_custom_folder_is_not_shown_in_all_inboxes() {
+    let (store, _directory, _inbox, projects) = store_with_projects_folder();
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+}
+
+#[test]
+fn a_folder_keeps_showing_in_all_inboxes_after_the_folder_list_refreshes() {
+    let (store, _directory, _inbox, projects) = store_with_projects_folder();
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                nested("INBOX", 0, Some(MailboxRole::Inbox)),
+                nested("Trash", 0, Some(MailboxRole::Trash)),
+                nested("Projects", 0, None),
+            ],
+        )
+        .unwrap();
+
+    assert!(store.mailbox(projects).unwrap().in_unified);
+}
+
+#[test]
+fn showing_a_folder_in_all_inboxes_can_be_turned_off_again() {
+    let (store, _directory, _inbox, projects) = store_with_projects_folder();
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store.set_mailbox_in_unified(projects, false).unwrap();
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+}
+
+#[test]
+fn the_inbox_and_special_role_folders_cannot_be_chosen_for_all_inboxes() {
+    let (store, _directory, inbox, _projects) = store_with_projects_folder();
+    let trash = store
+        .mailbox_by_role("alice", MailboxRole::Trash)
+        .unwrap()
+        .unwrap()
+        .id;
+
+    assert!(matches!(
+        store.set_mailbox_in_unified(inbox, true),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(matches!(
+        store.set_mailbox_in_unified(trash, true),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(!store.mailbox(trash).unwrap().in_unified);
+}
+
+#[test]
+fn choosing_an_unknown_folder_for_all_inboxes_is_not_found() {
+    let (store, _directory, _inbox, _projects) = store_with_projects_folder();
+
+    assert!(matches!(
+        store.set_mailbox_in_unified(9_999, true),
+        Err(Error::NotFound)
+    ));
+}
