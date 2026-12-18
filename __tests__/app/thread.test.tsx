@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Dimensions, Linking, ScrollView, StyleSheet } from 'react-native';
+import { Stack } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { Category, Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
@@ -25,8 +26,18 @@ const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 let mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
 let mockFocused = true;
+let mockNativeChrome = false;
+jest.mock('@/ui/nativeChrome', () => ({
+  get NATIVE_CHROME() {
+    return mockNativeChrome;
+  },
+  LIQUID_GLASS: false,
+  translucentHeader: () => ({}),
+}));
+jest.mock('@expo/ui/swift-ui', () => ({ Host: () => null, Menu: () => null, Button: () => null }));
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
+  Stack: { Screen: () => null, Toolbar: () => null },
   useRouter: () => mockRouter,
   router: {
     back: () => mockRouter.back(),
@@ -407,6 +418,32 @@ describe('reader', () => {
       const tallCard = { pageY: -300, height: 1200 };
       const offsets = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => trailingBandOffsetAfterDrag(card, tallCard, flushReactions));
       expect(offsets).toEqual([120, 120]);
+    });
+  });
+
+  describe('under the native iOS header and toolbar', () => {
+    beforeEach(() => {
+      mockNativeChrome = true;
+    });
+    afterEach(() => {
+      mockNativeChrome = false;
+    });
+
+    it('titles the native header and sets the swipe insets to it and the toolbar over the safe area', async () => {
+      core.threadEmails.mockResolvedValue(conversation(3, true));
+      renderWithProviders(
+        <HeaderHeightContext.Provider value={100}>
+          <ThreadScreen />
+        </HeaderHeightContext.Provider>,
+      );
+      await screen.findByText('Sender 3');
+      expect(screen.UNSAFE_getByType(Stack.Screen).props.options).toMatchObject({ headerShown: true, title: '3 Messages' });
+      expect(screen.queryByText('3 Messages')).toBeNull();
+      const underChrome = { top: 100, bottom: 34 + 56 };
+      const visibleInsets = () => screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets.value);
+      expect(visibleInsets()).toEqual([underChrome, underChrome, underChrome]);
+      fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(0, 844));
+      expect(visibleInsets()).toEqual([underChrome, underChrome, underChrome]);
     });
   });
 
