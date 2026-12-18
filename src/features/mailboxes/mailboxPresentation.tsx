@@ -47,6 +47,14 @@ export function visibleFolders(mailboxes: Mailbox[], collapsedIds: string[]): Fo
   return mailboxes.filter((mailbox) => !folded(mailbox)).map((mailbox) => ({ mailbox, parent: parentIds.has(mailbox.id) }));
 }
 
+export function isInAllInboxes(mailbox: Mailbox): boolean {
+  return mailbox.role === MailboxRole.Inbox || mailbox.inUnified;
+}
+
+export function canShowInAllInboxes(mailbox: Mailbox): boolean {
+  return mailbox.role === undefined && mailbox.selectable;
+}
+
 export function mailboxBadge(mailbox: Mailbox): number {
   if (mailbox.role === MailboxRole.Drafts) return mailbox.totalCount;
   if (mailbox.role === MailboxRole.Sent || mailbox.role === MailboxRole.Trash || mailbox.role === MailboxRole.All) return 0;

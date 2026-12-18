@@ -23,13 +23,17 @@ const NEW_MAIL: &str = "FROM email e
      JOIN email_mailbox em ON em.email_id = e.id
      JOIN mailbox m ON m.id = em.mailbox_id
      JOIN account a ON a.id = m.account_id
-     WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.is_seen = 0
-       AND e.received_at >= a.notified_until AND e.id > a.notified_email_id";
+     WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1) AND e.is_seen = 0
+       AND e.received_at >= CASE WHEN m.in_unified = 1 THEN m.notified_until ELSE a.notified_until END
+       AND e.id > max(a.notified_email_id, m.notified_email_id)";
 
 fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
     let mut statement = connection
         .prepare_cached(&format!(
-            "SELECT {EMAIL_COLUMNS}, m.id {NEW_MAIL} ORDER BY e.received_at, e.id"
+            "SELECT {EMAIL_COLUMNS}, coalesce((
+               SELECT inbox.id FROM email_mailbox copy JOIN mailbox inbox ON inbox.id = copy.mailbox_id
+               WHERE copy.email_id = e.id AND inbox.role = 'inbox'), min(m.id))
+             {NEW_MAIL} GROUP BY e.id ORDER BY e.received_at, e.id"
         ))
         .storage()?;
     statement
@@ -195,6 +199,23 @@ impl Store {
                 "SELECT e.id FROM email e
                  WHERE e.thread_id = ?2
                    AND EXISTS (SELECT 1 FROM email_mailbox em WHERE em.mailbox_id = ?1 AND em.email_id = e.id)",
+            )
+            .storage()?;
+        statement
+            .query_map([mailbox_id, thread_id], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
+    pub fn unified_thread_email_ids(&self, mailbox_id: i64, thread_id: i64) -> Result<Vec<i64>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT e.id FROM email e
+                 WHERE e.thread_id = ?2
+                   AND EXISTS (SELECT 1 FROM email_mailbox em JOIN mailbox m ON m.id = em.mailbox_id
+                     WHERE em.email_id = e.id AND (em.mailbox_id = ?1 OR m.role = 'inbox' OR m.in_unified = 1))",
             )
             .storage()?;
         statement
@@ -403,7 +424,7 @@ impl Store {
                 "SELECT DISTINCT e.id FROM email e
                  JOIN email_mailbox em ON em.email_id = e.id
                  JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.role = 'inbox' AND e.is_seen = 0 AND e.id IN ({})
+                 WHERE (m.role = 'inbox' OR m.in_unified = 1) AND e.is_seen = 0 AND e.id IN ({})
                  ORDER BY e.id",
                 placeholders(email_ids.len())
             ))

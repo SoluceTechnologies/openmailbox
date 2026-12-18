@@ -129,4 +129,13 @@ describe('notifications', () => {
     await updateBadge(7);
     expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(7);
   });
+
+  it('badges the icon with the unread mail of the folders shown in All Inboxes', () => {
+    const mailboxes = [
+      makeMailbox({ unreadCount: 3 }),
+      makeMailbox({ id: 'newsletters', name: 'Newsletters', role: undefined, unreadCount: 5, inUnified: true }),
+      makeMailbox({ id: 'receipts', name: 'Receipts', role: undefined, unreadCount: 8 }),
+    ];
+    expect(inboxUnreadCount(mailboxes)).toBe(8);
+  });
 });

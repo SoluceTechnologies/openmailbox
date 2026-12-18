@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use mail_model::{Error, Mailbox, MailboxRole, RemoteMailbox, Result};
+use mail_model::{Error, Mailbox, MailboxRole, RemoteMailbox, Result, now_millis};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::{StorageResult, Store};
 
-const MAILBOX_COLUMNS: &str = "m.id, m.account_id, m.remote_name, m.name, m.depth, m.role, m.selectable, m.total_count, m.unread_count, \
+const MAILBOX_COLUMNS: &str = "m.id, m.account_id, m.remote_name, m.name, m.depth, m.role, m.selectable, m.total_count, m.unread_count, m.in_unified, \
      (SELECT p.id FROM mailbox p WHERE p.account_id = m.account_id AND p.depth + 1 = m.depth \
         AND length(m.remote_name) > length(p.remote_name) + 1 \
         AND substr(m.remote_name, 1, length(p.remote_name)) = p.remote_name \
@@ -31,7 +31,7 @@ fn mailbox_from_row(row: &Row) -> rusqlite::Result<Mailbox> {
         remote_name: row.get(2)?,
         name: row.get(3)?,
         depth: row.get(4)?,
-        parent_id: row.get(9)?,
+        parent_id: row.get(10)?,
         role: row
             .get::<_, Option<String>>(5)?
             .as_deref()
@@ -39,6 +39,7 @@ fn mailbox_from_row(row: &Row) -> rusqlite::Result<Mailbox> {
         selectable: row.get(6)?,
         total_count: row.get(7)?,
         unread_count: row.get(8)?,
+        in_unified: row.get(9)?,
     })
 }
 
@@ -105,7 +106,9 @@ impl Store {
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT (account_id, remote_name) DO UPDATE SET
                        name = excluded.name, depth = excluded.depth,
-                       role = excluded.role, selectable = excluded.selectable",
+                       role = excluded.role, selectable = excluded.selectable,
+                       in_unified = CASE WHEN excluded.role IS NULL AND excluded.selectable
+                         THEN mailbox.in_unified ELSE 0 END",
                 )
                 .storage()?;
             let mut remember = transaction
@@ -124,6 +127,15 @@ impl Store {
                     .storage()?;
                 remember.execute([&mailbox.remote_name]).storage()?;
             }
+            transaction
+                .execute(
+                    "UPDATE mailbox_thread SET unified = 0
+                     WHERE account_id = ?1 AND unified = 1 AND mailbox_id IN (
+                       SELECT id FROM mailbox
+                       WHERE account_id = ?1 AND role IS NOT 'inbox' AND in_unified = 0)",
+                    [account_id],
+                )
+                .storage()?;
             transaction
                 .execute(
                     "DELETE FROM mailbox WHERE account_id = ?1
@@ -213,6 +225,48 @@ impl Store {
                         state.sync_since,
                         state.synced_at,
                     ],
+                )
+                .storage()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_mailbox_in_unified(&self, mailbox_id: i64, in_unified: bool) -> Result<()> {
+        self.write(|transaction| {
+            let (role, selectable): (Option<String>, bool) = transaction
+                .query_row(
+                    "SELECT role, selectable FROM mailbox WHERE id = ?1",
+                    [mailbox_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .storage()?
+                .ok_or(Error::NotFound)?;
+            if role.is_some() || !selectable {
+                return Err(Error::InvalidInput(
+                    "only a custom folder can be shown in All Inboxes".into(),
+                ));
+            }
+            if in_unified {
+                transaction
+                    .execute(
+                        "UPDATE mailbox SET notified_until = ?2,
+                           notified_email_id = coalesce((SELECT max(id) FROM email), 0)
+                         WHERE id = ?1 AND in_unified = 0",
+                        params![mailbox_id, now_millis()],
+                    )
+                    .storage()?;
+            }
+            transaction
+                .execute(
+                    "UPDATE mailbox SET in_unified = ?2 WHERE id = ?1",
+                    params![mailbox_id, in_unified],
+                )
+                .storage()?;
+            transaction
+                .execute(
+                    "UPDATE mailbox_thread SET unified = ?2 WHERE mailbox_id = ?1",
+                    params![mailbox_id, in_unified],
                 )
                 .storage()?;
             Ok(())

@@ -127,3 +127,166 @@ fn a_flag_change_the_server_refused_is_retried_for_about_a_minute() {
         1
     ));
 }
+
+fn worker_with_folders() -> (Worker, i64, i64, i64) {
+    let store = Arc::new(crate::test_support::store());
+    let account = crate::test_support::account("alice");
+    store.insert_account(&account).unwrap();
+    let remote = |name: &str, role| mail_model::RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Projects", None),
+                remote("Receipts", None),
+            ],
+        )
+        .unwrap();
+    let id = |name: &str| {
+        store
+            .list_mailboxes(Some("alice"))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.name == name)
+            .unwrap()
+            .id
+    };
+    let (inbox, projects, receipts) = (id("INBOX"), id("Projects"), id("Receipts"));
+    (
+        worker_for(account, store, Secret::default()),
+        inbox,
+        projects,
+        receipts,
+    )
+}
+
+fn worker_for(account: Account, store: Arc<Store>, secret: Secret) -> Worker {
+    let (_commands, receiver) = mpsc::unbounded_channel();
+    Worker::new(
+        account,
+        secret,
+        Secret::default(),
+        TokenCache::default(),
+        store,
+        Events::default(),
+        receiver,
+    )
+}
+
+fn target_ids(worker: &mut Worker) -> Vec<i64> {
+    let mut ids: Vec<i64> = worker
+        .targets(None)
+        .unwrap()
+        .into_iter()
+        .map(|mailbox| mailbox.id)
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn a_background_sync_includes_a_folder_shown_in_all_inboxes_never_opened() {
+    let (mut worker, inbox, projects, _receipts) = worker_with_folders();
+    assert_eq!(target_ids(&mut worker), vec![inbox]);
+    worker.store.set_mailbox_in_unified(projects, true).unwrap();
+    assert_eq!(target_ids(&mut worker), vec![inbox, projects]);
+    worker
+        .store
+        .set_mailbox_in_unified(projects, false)
+        .unwrap();
+    assert_eq!(target_ids(&mut worker), vec![inbox]);
+}
+
+#[test]
+fn the_inbox_sync_forces_the_inbox_only_then_syncs_folders_shown_in_all_inboxes() {
+    let (worker, inbox, projects, receipts) = worker_with_folders();
+    assert_eq!(worker.inbox_syncs(), vec![(Some(vec![inbox]), true)]);
+    worker.store.set_mailbox_in_unified(receipts, true).unwrap();
+    worker.store.set_mailbox_in_unified(projects, true).unwrap();
+    let syncs = worker.inbox_syncs();
+    assert_eq!(syncs.len(), 2);
+    assert_eq!(syncs[0], (Some(vec![inbox]), true));
+    let (Some(folder_ids), force) = &syncs[1] else {
+        panic!("the folders are not named");
+    };
+    assert!(!force);
+    assert_eq!(folder_ids.len(), 2);
+    assert!(folder_ids.contains(&projects) && folder_ids.contains(&receipts));
+}
+
+#[test]
+fn an_unpinned_sync_leaves_the_opened_folders_in_the_active_list() {
+    let (mut worker, inbox, projects, receipts) = worker_with_folders();
+    worker.targets(Some(vec![receipts])).unwrap();
+    worker.pin_active_mailboxes = false;
+    worker.targets(Some(vec![inbox, projects])).unwrap();
+    assert_eq!(worker.active_mailboxes, VecDeque::from([receipts]));
+}
+
+#[test]
+fn the_inbox_sync_of_an_account_without_a_folder_list_syncs_everything_from_the_server() {
+    let store = Arc::new(crate::test_support::store());
+    let account = crate::test_support::account("alice");
+    store.insert_account(&account).unwrap();
+    let worker = worker_for(account, store, Secret::default());
+    assert_eq!(worker.inbox_syncs(), vec![(None, true)]);
+}
+
+#[test]
+fn a_failed_inbox_sync_skips_the_folders_shown_in_all_inboxes() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = attempts.clone();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(connection);
+        }
+    });
+    let store = Arc::new(crate::test_support::store());
+    let mut account = crate::test_support::account("alice");
+    account.imap.host = "127.0.0.1".into();
+    account.imap.port = port;
+    store.insert_account(&account).unwrap();
+    let remote = |name: &str, role| mail_model::RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Projects", None),
+            ],
+        )
+        .unwrap();
+    let projects = store
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.name == "Projects")
+        .unwrap()
+        .id;
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let mut worker = worker_for(account, store, Arc::new(RwLock::new(Some("secret".into()))));
+    let (reply, done) = oneshot::channel();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        worker.handle(Command::SyncInboxes { reply }).await;
+        done.await.unwrap();
+    });
+
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+}

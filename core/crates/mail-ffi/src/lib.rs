@@ -136,6 +136,7 @@ pub struct Mailbox {
     pub selectable: bool,
     pub total_count: u32,
     pub unread_count: u32,
+    pub in_unified: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -555,6 +556,7 @@ impl From<mail_model::Mailbox> for Mailbox {
             selectable: mailbox.selectable,
             total_count: mailbox.total_count,
             unread_count: mailbox.unread_count,
+            in_unified: mailbox.in_unified,
         }
     }
 }
@@ -950,6 +952,16 @@ impl MailCore {
             .await
     }
 
+    pub async fn set_mailbox_in_unified(
+        &self,
+        mailbox_id: String,
+        in_unified: bool,
+    ) -> CoreResult<()> {
+        let mailbox_id = parse_id(&mailbox_id)?;
+        self.blocking(move |engine| engine.set_mailbox_in_unified(mailbox_id, in_unified))
+            .await
+    }
+
     pub async fn set_account_color(&self, account_id: String, color: u32) -> CoreResult<()> {
         self.blocking(move |engine| engine.set_account_color(&account_id, color))
             .await
@@ -1194,6 +1206,25 @@ impl MailCore {
         let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
         self.blocking(move |engine| {
             engine.set_thread_keywords(mailbox_id, thread_id, &keywords(add), &keywords(remove))
+        })
+        .await
+    }
+
+    pub async fn set_unified_thread_keywords(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        add: Vec<Keyword>,
+        remove: Vec<Keyword>,
+    ) -> CoreResult<()> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        self.blocking(move |engine| {
+            engine.set_unified_thread_keywords(
+                mailbox_id,
+                thread_id,
+                &keywords(add),
+                &keywords(remove),
+            )
         })
         .await
     }

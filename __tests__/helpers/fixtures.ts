@@ -42,6 +42,7 @@ export function makeMailbox(overrides: Partial<Mailbox> = {}): Mailbox {
     selectable: true,
     totalCount: 12,
     unreadCount: 3,
+    inUnified: false,
     ...overrides,
   };
 }

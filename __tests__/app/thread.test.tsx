@@ -24,7 +24,7 @@ const reanimated = jest.requireMock<{ withTiming: (target: number, config?: obje
 const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-let mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
+let mockParams: { threadId: string; mailboxId: string; unified?: string } = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
 let mockFocused = true;
 let mockNativeChrome = false;
 jest.mock('@/ui/nativeChrome', () => ({
@@ -522,6 +522,23 @@ describe('reader', () => {
     rerender(<ThreadScreen />);
 
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
+  });
+
+  it('reads and flags the conversation in every inbox when opened from All Inboxes, but deletes only the listed copy', async () => {
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', unified: '1' };
+    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-trash' });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    await waitFor(() =>
+      expect(core.setUnifiedThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []),
+    );
+
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Flag' })));
+    expect(core.setUnifiedThreadKeywords).toHaveBeenLastCalledWith('mailbox-inbox', 'thread-1', [Keyword.Flagged], []);
+    expect(core.setThreadKeywords).not.toHaveBeenCalled();
+
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Delete' })));
+    expect(core.moveThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
   });
 
   it('deletes from the toolbar and goes back', async () => {

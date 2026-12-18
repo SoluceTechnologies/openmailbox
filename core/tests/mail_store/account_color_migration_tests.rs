@@ -9,20 +9,19 @@ fn migration_removes_blue_from_stored_account_colors() {
     ));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("mail.db");
-    let old_colors = [("a", 0), ("b", 1), ("c", 5), ("d", 11), ("e", 12)];
-    {
-        let store = Store::open(&path).unwrap();
-        for (id, color) in old_colors {
-            let mut account = crate::test_support::account(id);
-            account.color = color;
-            store.insert_account(&account).unwrap();
-        }
-    }
     {
         let connection = Connection::open(&path).unwrap();
-        connection
-            .pragma_update(None, "user_version", (MIGRATIONS.len() - 1) as i64)
-            .unwrap();
+        migrate_with(&connection, &MIGRATIONS[..19]).unwrap();
+        for (id, color) in [("a", 0), ("b", 1), ("c", 5), ("d", 11), ("e", 12)] {
+            connection
+                .execute(
+                    "INSERT INTO account (id, email, display_name, username, imap_host, imap_port,
+                       imap_security, smtp_host, smtp_port, smtp_security, color, created_at)
+                     VALUES (?1, 'a@x.org', 'A', 'a', 'h', 993, 'tls', 'h', 465, 'tls', ?2, 0)",
+                    rusqlite::params![id, color],
+                )
+                .unwrap();
+        }
     }
 
     let store = Store::open(&path).unwrap();

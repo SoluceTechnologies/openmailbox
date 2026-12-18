@@ -957,3 +957,671 @@ fn a_message_moved_out_of_two_mailboxes_counts_once_in_the_trash() {
         (1, 1)
     );
 }
+
+fn projects_folder(store: &Store) -> i64 {
+    let remote = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Trash", Some(MailboxRole::Trash)),
+                remote("Projects", None),
+            ],
+        )
+        .unwrap();
+    store
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.remote_name == "Projects")
+        .unwrap()
+        .id
+}
+
+fn unified_subjects(store: &Store) -> Vec<String> {
+    subjects(store, ThreadScope::Unified, &ThreadFilter::default())
+}
+
+#[test]
+fn turning_a_folder_on_adds_its_existing_threads_to_all_inboxes_at_once() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    assert!(unified_subjects(&store).is_empty());
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+
+    store.set_mailbox_in_unified(projects, false).unwrap();
+    assert!(unified_subjects(&store).is_empty());
+}
+
+#[test]
+fn mail_arriving_in_a_folder_shown_in_all_inboxes_is_listed_there() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+}
+
+fn refresh_projects_folder(store: &Store, role: Option<MailboxRole>, selectable: bool) {
+    let remote = |name: &str, role, selectable| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox), true),
+                remote("Trash", Some(MailboxRole::Trash), true),
+                remote("Projects", role, selectable),
+            ],
+        )
+        .unwrap();
+}
+
+#[test]
+fn an_unchanged_folder_refresh_keeps_its_threads_in_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, None, true);
+
+    assert!(store.mailbox(projects).unwrap().in_unified);
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+}
+
+#[test]
+fn a_folder_that_gets_a_special_role_leaves_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, Some(MailboxRole::Junk), true);
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+    assert!(unified_subjects(&store).is_empty());
+}
+
+#[test]
+fn a_folder_that_stops_being_selectable_leaves_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, None, false);
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+    assert!(unified_subjects(&store).is_empty());
+}
+
+fn new_mail_subjects(store: &Store) -> Vec<String> {
+    store
+        .take_new_mail("alice")
+        .unwrap()
+        .into_iter()
+        .map(|new_message| new_message.email.subject.unwrap())
+        .collect()
+}
+
+#[test]
+fn new_mail_in_a_folder_shown_in_all_inboxes_is_notified_once() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], mail_model::now_millis(), false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 1"]);
+    assert!(new_mail_subjects(&store).is_empty());
+}
+
+#[test]
+fn mail_a_folder_held_before_joining_all_inboxes_is_never_notified() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_notified_until("alice", 500).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(2, "b@x", &[], 2_000, false)])
+        .unwrap();
+
+    assert!(new_mail_subjects(&store).is_empty());
+}
+
+#[test]
+fn inbox_mail_waiting_to_be_notified_stays_notified_when_a_folder_joins_all_inboxes() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 2_000, false)])
+        .unwrap();
+    store
+        .insert_messages("alice", projects, &[message(2, "b@x", &[], 3_000, false)])
+        .unwrap();
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 1"]);
+}
+
+#[test]
+fn a_folder_taken_out_of_all_inboxes_stops_notifying() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store.set_mailbox_in_unified(projects, false).unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], mail_model::now_millis(), false)],
+        )
+        .unwrap();
+
+    assert!(new_mail_subjects(&store).is_empty());
+}
+
+#[test]
+fn turning_a_folder_on_again_keeps_its_new_mail_to_notify() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], mail_model::now_millis(), false)],
+        )
+        .unwrap();
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 1"]);
+}
+
+#[test]
+fn a_message_in_the_inbox_and_in_a_folder_shown_in_all_inboxes_is_notified_once_from_the_inbox() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let received_at = mail_model::now_millis();
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], received_at, false)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(1, "a@x", &[], received_at, false)],
+        )
+        .unwrap();
+
+    let notified_mailboxes: Vec<i64> = store
+        .take_new_mail("alice")
+        .unwrap()
+        .into_iter()
+        .map(|new_message| new_message.mailbox_id)
+        .collect();
+    assert_eq!(notified_mailboxes, [inbox]);
+}
+
+fn a_moment_later() -> i64 {
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    mail_model::now_millis()
+}
+
+#[test]
+fn older_folder_mail_synced_after_newer_inbox_mail_is_notified_once() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let folder_mail_received_at = mail_model::now_millis();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(1, "a@x", &[], a_moment_later(), false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 1"]);
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(2, "b@x", &[], folder_mail_received_at, false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 2"]);
+    assert!(new_mail_subjects(&store).is_empty());
+}
+
+#[test]
+fn a_message_notified_from_one_copy_is_not_notified_again_from_the_other() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let received_at = a_moment_later();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(1, "a@x", &[], received_at, false)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(2, "b@x", &[], received_at, false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 1", "Subject 2"]);
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(3, "a@x", &[], received_at, false)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(4, "b@x", &[], received_at, false)],
+        )
+        .unwrap();
+
+    assert!(new_mail_subjects(&store).is_empty());
+}
+
+#[test]
+fn a_message_new_only_to_its_folder_copy_is_notified_from_the_inbox() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let older = mail_model::now_millis();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(1, "a@x", &[], a_moment_later(), false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 1"]);
+
+    store
+        .insert_messages("alice", projects, &[message(2, "b@x", &[], older, false)])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(3, "b@x", &[], older, false)])
+        .unwrap();
+
+    let notified_mailboxes: Vec<i64> = store
+        .take_new_mail("alice")
+        .unwrap()
+        .into_iter()
+        .map(|new_message| new_message.mailbox_id)
+        .collect();
+    assert_eq!(notified_mailboxes, [inbox]);
+}
+
+#[test]
+fn mail_moved_into_the_inbox_does_not_raise_the_notification_floor() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    let now = mail_model::now_millis();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], now - 1_000, true)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(2, "b@x", &[], now - 10_000, false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 2"]);
+    store
+        .move_emails(&[latest_email_in(&store, projects)], projects, Some(inbox))
+        .unwrap();
+    store.advance_notified_until("alice").unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(3, "c@x", &[], now - 5_000, false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 3"]);
+}
+
+#[test]
+fn mail_moved_into_a_folder_shown_in_all_inboxes_does_not_raise_its_notification_floor() {
+    let (store, _directory, _inbox, trash) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let first_folder_mail_received_at = a_moment_later();
+    let late_folder_mail_received_at = a_moment_later();
+    let moved_mail_received_at = a_moment_later();
+    store
+        .insert_messages(
+            "alice",
+            trash,
+            &[message(1, "a@x", &[], moved_mail_received_at, true)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(2, "b@x", &[], first_folder_mail_received_at, false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 2"]);
+    store
+        .move_emails(&[latest_email_in(&store, trash)], trash, Some(projects))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    store.advance_notified_until("alice").unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(3, "c@x", &[], late_folder_mail_received_at, false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 3"]);
+}
+
+#[test]
+fn unread_mail_in_a_folder_shown_in_all_inboxes_counts_as_unread_in_the_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[
+                message(1, "a@x", &[], 1_000, false),
+                message(2, "b@x", &[], 2_000, true),
+            ],
+        )
+        .unwrap();
+    let [read_email, unread_email] = [2_000, 1_000].map(|received_at| {
+        store
+            .list_threads(
+                ThreadScope::Mailbox(projects),
+                &ThreadFilter::default(),
+                None,
+                None,
+                10,
+            )
+            .unwrap()
+            .threads
+            .into_iter()
+            .find(|thread| thread.last_received_at == received_at)
+            .unwrap()
+            .latest
+            .id
+    });
+    assert!(
+        store
+            .unread_inbox_email_ids(&[read_email, unread_email])
+            .unwrap()
+            .is_empty()
+    );
+
+    store.set_mailbox_in_unified(projects, true).unwrap();
+
+    assert_eq!(
+        store
+            .unread_inbox_email_ids(&[read_email, unread_email])
+            .unwrap(),
+        [unread_email]
+    );
+}
+
+fn unified_rows_matching(
+    store: &Store,
+    filter: &ThreadFilter,
+    category: Option<Category>,
+) -> Vec<(i64, String)> {
+    store
+        .list_threads(ThreadScope::Unified, filter, category, None, 10)
+        .unwrap()
+        .threads
+        .into_iter()
+        .map(|thread| (thread.mailbox_id, thread.latest.subject.unwrap()))
+        .collect()
+}
+
+fn unified_rows(store: &Store) -> Vec<(i64, String)> {
+    unified_rows_matching(store, &ThreadFilter::default(), None)
+}
+
+#[test]
+fn a_conversation_also_in_a_folder_shown_in_all_inboxes_is_listed_once_from_its_newest_copy() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[
+                message(1, "a@x", &[], 1_000, false),
+                message(2, "b@x", &["a@x"], 2_000, false),
+                message(3, "c@x", &[], 3_000, false),
+            ],
+        )
+        .unwrap();
+
+    assert_eq!(
+        unified_rows(&store),
+        [
+            (projects, "Subject 3".to_string()),
+            (projects, "Subject 2".to_string())
+        ]
+    );
+}
+
+fn folders_listed_before_the_inbox() -> (Store, std::path::PathBuf, [i64; 3]) {
+    let (store, directory) = test_support::store();
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    let folder = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                folder("Clients", None),
+                folder("Projects", None),
+                folder("INBOX", Some(MailboxRole::Inbox)),
+            ],
+        )
+        .unwrap();
+    let mailboxes = store.list_mailboxes(Some("alice")).unwrap();
+    let id = |name: &str| {
+        mailboxes
+            .iter()
+            .find(|mailbox| mailbox.remote_name == name)
+            .unwrap()
+            .id
+    };
+    let [clients, projects, inbox] = [id("Clients"), id("Projects"), id("INBOX")];
+    store.set_mailbox_in_unified(clients, true).unwrap();
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    (store, directory, [clients, projects, inbox])
+}
+
+#[test]
+fn copies_as_recent_as_the_inbox_copy_give_way_to_it() {
+    let (store, _directory, [clients, projects, inbox]) = folders_listed_before_the_inbox();
+    for mailbox in [clients, projects, inbox] {
+        store
+            .insert_messages("alice", mailbox, &[message(1, "a@x", &[], 1_000, false)])
+            .unwrap();
+    }
+
+    assert_eq!(unified_rows(&store), [(inbox, "Subject 1".to_string())]);
+}
+
+#[test]
+fn equally_recent_copies_in_two_folders_are_listed_from_the_first_folder() {
+    let (store, _directory, [clients, projects, _inbox]) = folders_listed_before_the_inbox();
+    for mailbox in [projects, clients] {
+        store
+            .insert_messages("alice", mailbox, &[message(1, "a@x", &[], 1_000, false)])
+            .unwrap();
+    }
+
+    assert_eq!(unified_rows(&store), [(clients, "Subject 1".to_string())]);
+}
+
+#[test]
+fn a_filter_lists_the_copy_of_a_conversation_that_matches_it() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(2, "b@x", &["a@x"], 2_000, true)],
+        )
+        .unwrap();
+
+    assert_eq!(unified_rows(&store), [(projects, "Subject 2".to_string())]);
+    assert_eq!(
+        unified_rows_matching(&store, &unread_only(), None),
+        [(inbox, "Subject 1".to_string())]
+    );
+}
+
+#[test]
+fn a_category_lists_the_copy_of_a_conversation_in_that_category() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let mut newsletter = message(2, "news@x", &["a@x"], 2_000, false);
+    newsletter.headers.signals = SendingSignals {
+        bulk: true,
+        ..SendingSignals::default()
+    };
+    newsletter.headers.from = vec![address("deals@brand.example")];
+    newsletter.headers.subject = Some("Black Friday: -40%".into());
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    store
+        .insert_messages("alice", projects, &[newsletter])
+        .unwrap();
+
+    assert_eq!(
+        unified_rows_matching(&store, &ThreadFilter::default(), Some(Category::Primary)),
+        [(inbox, "Subject 1".to_string())]
+    );
+    assert_eq!(
+        unified_rows_matching(&store, &ThreadFilter::default(), Some(Category::Promotions)),
+        [(projects, "Black Friday: -40%".to_string())]
+    );
+}
+
+#[test]
+fn without_folders_in_all_inboxes_the_inbox_rows_are_listed_as_before() {
+    let (store, _directory, inbox, trash) = setup();
+    let projects = projects_folder(&store);
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, false),
+                message(2, "b@x", &[], 2_000, true),
+            ],
+        )
+        .unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(2, "b@x", &[], 2_000, true)])
+        .unwrap();
+
+    assert_eq!(
+        unified_rows(&store),
+        [
+            (inbox, "Subject 2".to_string()),
+            (inbox, "Subject 1".to_string())
+        ]
+    );
+}

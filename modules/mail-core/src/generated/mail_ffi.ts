@@ -722,7 +722,8 @@ export type Mailbox = {
     role?: MailboxRole,
     selectable: boolean,
     totalCount: number,
-    unreadCount: number
+    unreadCount: number,
+    inUnified: boolean
 }
 
 /**
@@ -754,7 +755,8 @@ const FfiConverterTypeMailbox = (() => {
                 role: FfiConverterOptionalTypeMailboxRole.readFromCursor(c), 
                 selectable: FfiConverterBool.readFromCursor(c), 
                 totalCount: FfiConverterUInt32.readFromCursor(c), 
-                unreadCount: FfiConverterUInt32.readFromCursor(c)
+                unreadCount: FfiConverterUInt32.readFromCursor(c), 
+                inUnified: FfiConverterBool.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
@@ -767,6 +769,7 @@ const FfiConverterTypeMailbox = (() => {
             FfiConverterBool.writeIntoCursor(value.selectable, c);
             FfiConverterUInt32.writeIntoCursor(value.totalCount, c);
             FfiConverterUInt32.writeIntoCursor(value.unreadCount, c);
+            FfiConverterBool.writeIntoCursor(value.inUnified, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.id) +
@@ -777,7 +780,8 @@ const FfiConverterTypeMailbox = (() => {
              FfiConverterOptionalTypeMailboxRole.allocationSize(value.role) +
              FfiConverterBool.allocationSize(value.selectable) +
              FfiConverterUInt32.allocationSize(value.totalCount) +
-             FfiConverterUInt32.allocationSize(value.unreadCount);
+             FfiConverterUInt32.allocationSize(value.unreadCount) +
+             FfiConverterBool.allocationSize(value.inUnified);
             
         }
     };
@@ -3157,9 +3161,11 @@ export interface MailCoreLike {
     setAccountColor(accountId: string, color: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setBackgroundWatch(enabled: boolean): void;
     setKeywords(emailIds: Array<string>, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+    setMailboxInUnified(mailboxId: string, inUnified: boolean, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setReminder(emailId: string, remindAt: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setSenderCategory(sender: string, category: Category, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+    setUnifiedThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     subscribe(listener: EventListener): void;
     suggestAddresses(query: string, limit: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<Address>>;
     surfaceDueReminders(asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<string>>;
@@ -4375,6 +4381,33 @@ private constructor(pointer: UniffiHandle) {
     }
     }
     
+    async setMailboxInUnified(mailboxId: string, inUnified: boolean, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_set_mailbox_in_unified(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(mailboxId, nativeModule().rustbuffer_alloc),FfiConverterBool.lower(inUnified, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_void,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_void,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_void,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_void,
+            /*liftFunc:*/ (_v) => {},
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
     async setReminder(emailId: string, remindAt: number, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
     const __stack = uniffiIsDebug ? new Error().stack : undefined;
     try {
@@ -4436,6 +4469,33 @@ private constructor(pointer: UniffiHandle) {
             /*rustCaller:*/ uniffiCaller,
             /*rustFutureFunc:*/ () => {
                 return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_set_thread_keywords(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(mailboxId, nativeModule().rustbuffer_alloc),FfiConverterString.lower(threadId, nativeModule().rustbuffer_alloc),FfiConverterSequenceTypeKeyword.lower(add, nativeModule().rustbuffer_alloc),FfiConverterSequenceTypeKeyword.lower(remove, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_void,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_void,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_void,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_void,
+            /*liftFunc:*/ (_v) => {},
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
+    async setUnifiedThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_set_unified_thread_keywords(
                     uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(mailboxId, nativeModule().rustbuffer_alloc),FfiConverterString.lower(threadId, nativeModule().rustbuffer_alloc),FfiConverterSequenceTypeKeyword.lower(add, nativeModule().rustbuffer_alloc),FfiConverterSequenceTypeKeyword.lower(remove, nativeModule().rustbuffer_alloc)
                 );
             },
@@ -5069,6 +5129,9 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_keywords() !== 6845) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_keywords");
     }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_mailbox_in_unified() !== 13695) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_mailbox_in_unified");
+    }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_reminder() !== 33770) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_reminder");
     }
@@ -5077,6 +5140,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_thread_keywords() !== 51422) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_thread_keywords");
+    }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_unified_thread_keywords() !== 25231) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_unified_thread_keywords");
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_subscribe() !== 63803) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_subscribe");

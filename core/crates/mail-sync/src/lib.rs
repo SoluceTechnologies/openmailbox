@@ -655,6 +655,15 @@ impl Engine {
         Ok(())
     }
 
+    pub fn set_mailbox_in_unified(&self, mailbox_id: i64, in_unified: bool) -> Result<()> {
+        self.store.set_mailbox_in_unified(mailbox_id, in_unified)?;
+        if in_unified {
+            let mailbox = self.store.mailbox(mailbox_id)?;
+            self.dispatch(&mailbox.account_id, Command::SyncAddedFolder { mailbox_id });
+        }
+        Ok(())
+    }
+
     pub fn remove_account(&self, account_id: &str) -> Result<()> {
         if let Some(handle) = self.accounts().remove(account_id) {
             handle.worker.abort();
@@ -801,6 +810,20 @@ impl Engine {
     ) -> Result<()> {
         self.set_keywords(
             &self.store.thread_email_ids(mailbox_id, thread_id)?,
+            add,
+            remove,
+        )
+    }
+
+    pub fn set_unified_thread_keywords(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+        add: &[Keyword],
+        remove: &[Keyword],
+    ) -> Result<()> {
+        self.set_keywords(
+            &self.store.unified_thread_email_ids(mailbox_id, thread_id)?,
             add,
             remove,
         )
