@@ -24,13 +24,15 @@ const NEW_MAIL: &str = "FROM email e
      JOIN mailbox m ON m.id = em.mailbox_id
      JOIN account a ON a.id = m.account_id
      WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1) AND e.is_seen = 0
-       AND e.received_at >= max(a.notified_until, m.notified_until)
+       AND e.received_at >= CASE WHEN m.in_unified = 1 THEN m.notified_until ELSE a.notified_until END
        AND e.id > max(a.notified_email_id, m.notified_email_id)";
 
 fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
     let mut statement = connection
         .prepare_cached(&format!(
-            "SELECT {EMAIL_COLUMNS}, coalesce(max(CASE m.role WHEN 'inbox' THEN m.id END), min(m.id))
+            "SELECT {EMAIL_COLUMNS}, coalesce((
+               SELECT inbox.id FROM email_mailbox copy JOIN mailbox inbox ON inbox.id = copy.mailbox_id
+               WHERE copy.email_id = e.id AND inbox.role = 'inbox'), min(m.id))
              {NEW_MAIL} GROUP BY e.id ORDER BY e.received_at, e.id"
         ))
         .storage()?;

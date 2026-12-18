@@ -11,6 +11,7 @@ const ACCOUNT_COLUMNS: &str = "id, email, display_name, username, imap_host, ima
      smtp_host, smtp_port, smtp_security, color, created_at, authentication, oauth_server, smtp_username";
 
 pub(crate) fn advance_notified(connection: &Connection, account_id: &str) -> Result<()> {
+    let now = now_millis();
     connection
         .execute(
             "UPDATE account SET
@@ -18,14 +19,24 @@ pub(crate) fn advance_notified(connection: &Connection, account_id: &str) -> Res
                  SELECT max(e.received_at) FROM email e
                  JOIN email_mailbox em ON em.email_id = e.id
                  JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1) AND e.received_at <= ?2), 0)),
+                 WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.received_at <= ?2), 0)),
                notified_email_id = max(notified_email_id, coalesce((
                  SELECT max(e.id) FROM email e
                  JOIN email_mailbox em ON em.email_id = e.id
                  JOIN mailbox m ON m.id = em.mailbox_id
                  WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1)), 0))
              WHERE id = ?1",
-            params![account_id, now_millis()],
+            params![account_id, now],
+        )
+        .storage()?;
+    connection
+        .execute(
+            "UPDATE mailbox SET notified_until = max(notified_until, coalesce((
+               SELECT max(e.received_at) FROM email e
+               JOIN email_mailbox em ON em.email_id = e.id
+               WHERE em.mailbox_id = mailbox.id AND e.received_at <= ?2), 0))
+             WHERE account_id = ?1 AND in_unified = 1",
+            params![account_id, now],
         )
         .storage()?;
     Ok(())
