@@ -13,6 +13,10 @@ import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type PreviewLines = 0 | 1 | 2 | 3;
+
+export const PREVIEW_LINES: PreviewLines[] = [0, 1, 2, 3];
+
 export type Signature = { html: string; text: string };
 
 export type Identity = { id: string; name: string; email: string; signature: Signature };
@@ -50,6 +54,7 @@ interface SettingsState {
   reduceMotion: boolean;
   loadRemoteImages: boolean;
   contactPictures: boolean;
+  previewLines: PreviewLines;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
   signatures: Record<string, Signature>;
@@ -76,6 +81,7 @@ interface SettingsState {
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
+  setPreviewLines: (lines: PreviewLines) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
   setSignature: (accountId: string, signature: Signature) => void;
@@ -110,6 +116,7 @@ export const useSettingsStore = create<SettingsState>()(
       reduceMotion: false,
       loadRemoteImages: false,
       contactPictures: true,
+      previewLines: 2,
       sentFromFooter: true,
       defaultAccountId: null,
       signatures: {},
@@ -136,6 +143,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
+      setPreviewLines: (previewLines) => set({ previewLines }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
@@ -221,6 +229,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion,
         loadRemoteImages,
         contactPictures,
+        previewLines,
         sentFromFooter,
         defaultAccountId,
         signatures,
@@ -249,6 +258,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion,
         loadRemoteImages,
         contactPictures,
+        previewLines,
         sentFromFooter,
         defaultAccountId,
         signatures,

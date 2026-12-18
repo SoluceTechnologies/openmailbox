@@ -147,6 +147,24 @@ describe('settings', () => {
     expect(useSettingsStore.getState().swipeRight).toBe('none');
   });
 
+  it('lets the message list preview be set to one line', async () => {
+    useSettingsStore.setState({ previewLines: 2 });
+    renderWithProviders(<ReadingSettingsScreen />);
+    expect(screen.getByText('2 Lines')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.press(await screen.findByText('1 Line'));
+    expect(useSettingsStore.getState().previewLines).toBe(1);
+  });
+
+  it('lets the message list preview be turned off', async () => {
+    useSettingsStore.setState({ previewLines: 3, swipeLeft: 'archive', swipeRight: 'read' });
+    renderWithProviders(<ReadingSettingsScreen />);
+    expect(screen.getByText('3 Lines')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: /^Preview/ }));
+    fireEvent.press(await screen.findByText('None'));
+    expect(useSettingsStore.getState().previewLines).toBe(0);
+  });
+
   it('shows contact pictures until switched off', () => {
     renderWithProviders(<ReadingSettingsScreen />);
     const toggle = screen.getByRole('switch', { name: 'Contact Pictures' });

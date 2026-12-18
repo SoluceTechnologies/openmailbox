@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Tags } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, TextAlignStart, Tags } from 'lucide-react-native';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { PREVIEW_LINES, useSettingsStore, type PreviewLines } from '@/stores/settingsStore';
 import { FormSection, ListRow, Select, Toggle } from '@/ui/components';
 
 const SWIPE_LABELS: Record<SwipeChoice, string> = {
@@ -39,6 +39,30 @@ function SwipeSelect({ title, icon, value, onChange }: { title: string; icon: Re
   );
 }
 
+function PreviewSelect() {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const previewLines = useSettingsStore((state) => state.previewLines);
+  const setPreviewLines = useSettingsStore((state) => state.setPreviewLines);
+  const label = (lines: PreviewLines) => (lines === 0 ? t('settings.previewNone') : t('settings.previewLines', { count: lines }));
+  return (
+    <Select<PreviewLines>
+      value={previewLines}
+      options={PREVIEW_LINES.map((lines) => ({ value: lines, label: label(lines) }))}
+      onChange={setPreviewLines}
+      accessibilityLabel={t('settings.preview')}
+      trigger={
+        <ListRow
+          title={t('settings.preview')}
+          detail={label(previewLines)}
+          leading={<TextAlignStart size={22} color={colors.primary} />}
+          trailing={<ChevronsUpDown size={16} color={colors.textTertiary} />}
+        />
+      }
+    />
+  );
+}
+
 export default function ReadingSettingsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -61,6 +85,10 @@ export default function ReadingSettingsScreen() {
           leading={<Tags size={22} color={colors.primary} />}
           trailing={<Toggle value={categoriesEnabled} onValueChange={setCategoriesEnabled} accessibilityLabel={t('settings.inboxCategories')} />}
         />
+      </FormSection>
+
+      <FormSection>
+        <PreviewSelect />
       </FormSection>
 
       <FormSection title={t('settings.swipe')} footer={t('settings.swipeHint')}>
