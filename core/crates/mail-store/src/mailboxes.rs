@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use mail_model::{Error, Mailbox, MailboxRole, RemoteMailbox, Result};
+use mail_model::{Error, Mailbox, MailboxRole, RemoteMailbox, Result, now_millis};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::{StorageResult, Store};
@@ -246,6 +246,16 @@ impl Store {
                 return Err(Error::InvalidInput(
                     "only a custom folder can be shown in All Inboxes".into(),
                 ));
+            }
+            if in_unified {
+                transaction
+                    .execute(
+                        "UPDATE mailbox SET notified_until = ?2,
+                           notified_email_id = coalesce((SELECT max(id) FROM email), 0)
+                         WHERE id = ?1 AND in_unified = 0",
+                        params![mailbox_id, now_millis()],
+                    )
+                    .storage()?;
             }
             transaction
                 .execute(
