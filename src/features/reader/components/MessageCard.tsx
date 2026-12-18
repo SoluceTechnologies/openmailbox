@@ -166,7 +166,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                 {answered}
                 {avatar}
                 <View style={styles.headerText}>
-                  <View style={styles.line}>
+                  <View testID="message-sender-line" style={styles.line}>
                     {email.isSeen ? null : (
                       <View accessibilityLabel={t('threads.unread')} style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
                     )}
@@ -174,24 +174,24 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                       {senderName}
                     </Typography>
                     {email.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
+                    <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
                   </View>
-                  {expanded ? (
-                    <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={styles.line}>
-                      <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
-                        <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
-                        <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
+                  <View testID="message-second-line" style={styles.line}>
+                    {expanded ? (
+                      <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={[styles.line, styles.fill]}>
+                        <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
+                          <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
+                          <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
+                        </Typography>
+                        <ChevronRight size={14} color={colors.textTertiary} />
+                      </Pressable>
+                    ) : (
+                      <Typography numberOfLines={1} style={[styles.secondary, styles.fill, { color: colors.textSecondary }]}>
+                        {email.preview ?? ''}
                       </Typography>
-                      <ChevronRight size={14} color={colors.textTertiary} />
-                    </Pressable>
-                  ) : (
-                    <Typography numberOfLines={1} style={[styles.secondary, { color: colors.textSecondary }]}>
-                      {email.preview ?? ''}
-                    </Typography>
-                  )}
-                </View>
-                <View testID="message-trailing" style={styles.trailing}>
-                  <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
-                  {attachment}
+                    )}
+                    {attachment}
+                  </View>
                 </View>
               </View>
             </Pressable>
@@ -226,7 +226,6 @@ const styles = StyleSheet.create({
   subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  trailing: { alignItems: 'flex-end', gap: 3 },
   date: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   headerText: { flex: 1, gap: 3, minHeight: 40, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -235,6 +234,7 @@ const styles = StyleSheet.create({
   unreadDot: { width: 9, height: 9, borderRadius: 4.5 },
   sender: { flex: 1, fontSize: 17, lineHeight: 22 },
   shrink: { flexShrink: 1 },
+  fill: { flex: 1 },
   secondary: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
   separator: { height: StyleSheet.hairlineWidth, marginHorizontal: 16 },
   footer: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16 },
