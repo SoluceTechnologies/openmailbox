@@ -86,6 +86,23 @@ impl Store {
             .map(Option::flatten)
     }
 
+    pub fn next_operation_retry_at_except(
+        &self,
+        account_id: &str,
+        kind: &str,
+    ) -> Result<Option<i64>> {
+        let connection = self.read();
+        connection
+            .query_row(
+                "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0 AND kind != ?2",
+                params![account_id, kind],
+                |row| row.get(0),
+            )
+            .optional()
+            .storage()
+            .map(Option::flatten)
+    }
+
     pub fn has_pending_operations(&self, account_id: &str) -> Result<bool> {
         Ok(self.next_operation_retry_at(account_id)?.is_some())
     }

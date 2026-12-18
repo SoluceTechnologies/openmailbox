@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 const BASE_BACKOFF_MS: i64 = 1_000;
 const MAX_BACKOFF_MS: i64 = 15 * 60 * 1_000;
 pub const MAX_ATTEMPTS: u32 = 12;
+pub const SEND_KIND: &str = "send";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
@@ -59,7 +60,7 @@ impl Operation {
             Operation::SetKeywords { .. } => "set_keywords",
             Operation::Move { .. } => "move",
             Operation::Delete { .. } => "delete",
-            Operation::Send { .. } => "send",
+            Operation::Send { .. } => SEND_KIND,
             Operation::AppendSent { .. } => "append_sent",
             Operation::AppendDraft { .. } => "append_draft",
         }

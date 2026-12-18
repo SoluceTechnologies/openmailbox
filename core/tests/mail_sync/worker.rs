@@ -290,3 +290,60 @@ fn a_failed_inbox_sync_skips_the_folders_shown_in_all_inboxes() {
 
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
+
+fn held_certificate(server: mail_model::ServerKind) -> mail_model::UntrustedCertificate {
+    mail_model::UntrustedCertificate {
+        server,
+        host: "mail.example.org".into(),
+        port: 993,
+        certificate: mail_model::CertificateInfo {
+            sha256: "b".repeat(64),
+            subject: "CN=mail.example.org".into(),
+            issuer: "CN=mail.example.org".into(),
+            not_before: None,
+            not_after: None,
+        },
+        previously_trusted: true,
+    }
+}
+
+#[test]
+fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
+    let store = Arc::new(crate::test_support::store());
+    store
+        .insert_account(&crate::test_support::account("alice"))
+        .unwrap();
+    let (_commands, receiver) = mpsc::unbounded_channel();
+    let worker = Worker::new(
+        crate::test_support::account("alice"),
+        Secret::default(),
+        Secret::default(),
+        TokenCache::default(),
+        store.clone(),
+        Events::start(),
+        receiver,
+    );
+    let send = Operation::Send {
+        raw: "Subject: Hello\r\n\r\nHello\r\n".into(),
+        envelope_from: "alice@example.com".into(),
+        recipients: vec!["bob@example.com".into()],
+    };
+    operations::enqueue(&store, "alice", &send).unwrap();
+    assert!(worker.next_retry_delay().is_some());
+
+    worker
+        .blocks
+        .hold(held_certificate(mail_model::ServerKind::Smtp));
+    assert_eq!(worker.next_retry_delay(), None);
+
+    operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
+    assert!(worker.next_retry_delay().is_some());
+
+    worker
+        .blocks
+        .hold(held_certificate(mail_model::ServerKind::Imap));
+    assert_eq!(worker.next_retry_delay(), None);
+
+    worker.blocks.clear();
+    assert!(worker.next_retry_delay().is_some());
+}

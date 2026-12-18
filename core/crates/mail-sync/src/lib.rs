@@ -13,8 +13,8 @@ use mail_mime::{AttachmentContent, OutgoingMessage};
 use mail_model::{
     Account, AccountConfig, Address, Authentication, Category, CoreEvent, Credential, Draft,
     EmailSummary, Error, Keyword, MAX_ATTACHMENTS_BYTES, Mailbox, MailboxRole, NewMessage,
-    OutgoingAttachment, RenderedBody, Result, SearchHit, ServerConfig, ThreadFilter, ThreadPage,
-    ThreadScope, UnsubscribeOutcome, now_millis,
+    OutgoingAttachment, RenderedBody, Result, SearchHit, ServerConfig, ServerKind, ThreadFilter,
+    ThreadPage, ThreadScope, UnsubscribeOutcome, now_millis,
 };
 use mail_store::Store;
 use tokio::runtime::Handle;
@@ -27,7 +27,7 @@ use events::Events;
 pub use mail_auth::oauth::SignInRequest;
 use mail_auth::oauth::{self, Grant, Identity, PendingSignIn};
 use operations::Operation;
-use worker::{Command, Heartbeat, Secret, Worker};
+use worker::{CertificateBlocks, Command, Heartbeat, Secret, Worker};
 
 const PERIODIC_SYNC_INTERVAL: Duration = Duration::from_secs(3 * 60);
 const IDLE_RENEWAL: Duration = Duration::from_secs(25 * 60);
@@ -66,12 +66,19 @@ struct AccountHandle {
     heartbeat: Heartbeat,
     idle: Option<JoinHandle<()>>,
     idle_refresh: Arc<Notify>,
+    blocks: Arc<CertificateBlocks>,
 }
 
 impl AccountHandle {
     fn stalled(&self, before: i64) -> bool {
         let busy_since = self.heartbeat.load(Ordering::SeqCst);
         self.worker.is_finished() || (busy_since != 0 && busy_since <= before)
+    }
+
+    fn unblock(&self) {
+        if self.blocks.any() {
+            let _ = self.commands.send(Command::Unblock);
+        }
     }
 }
 
@@ -162,6 +169,7 @@ impl Engine {
             receiver,
         );
         let heartbeat = worker.heartbeat.clone();
+        let blocks = worker.blocks.clone();
         AccountHandle {
             worker: self.runtime.spawn(worker.run()),
             account,
@@ -172,6 +180,7 @@ impl Engine {
             heartbeat,
             idle,
             idle_refresh: Arc::default(),
+            blocks,
         }
     }
 
@@ -610,6 +619,43 @@ impl Engine {
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = smtp_secret;
         }
+        self.restart_account(account_id)
+    }
+
+    pub async fn trust_certificate(
+        &self,
+        account_id: &str,
+        server: ServerKind,
+        sha256: &str,
+    ) -> Result<()> {
+        let account = self.store.account(account_id)?;
+        if account.authentication != Authentication::Password {
+            return Err(Error::InvalidInput(
+                "only password accounts trust certificates".into(),
+            ));
+        }
+        let (trusted, other, other_server) = match server {
+            ServerKind::Imap => (&account.imap, &account.smtp, ServerKind::Smtp),
+            ServerKind::Smtp => (&account.smtp, &account.imap, ServerKind::Imap),
+        };
+        let other_failed_with_it = self
+            .accounts()
+            .get(account_id)
+            .and_then(|handle| handle.blocks.held(other_server))
+            .is_some_and(|held| held.certificate.sha256 == sha256);
+        let trusted_together = other.host.eq_ignore_ascii_case(&trusted.host)
+            && other.trusted_certificate == trusted.trusted_certificate
+            && (trusted.trusted_certificate.is_some() || other_failed_with_it);
+        self.store
+            .set_trusted_certificate(account_id, server, Some(sha256))?;
+        if trusted_together {
+            self.store
+                .set_trusted_certificate(account_id, other_server, Some(sha256))?;
+        }
+        self.restart_account(account_id)
+    }
+
+    fn restart_account(&self, account_id: &str) -> Result<()> {
         let account = self.store.account(account_id)?;
         if let Some(handle) = self.accounts().get_mut(account_id) {
             handle.worker.abort();
@@ -912,6 +958,7 @@ impl Engine {
     }
 
     pub fn send(&self, draft: Draft) -> Result<()> {
+        self.unblock(&draft.account_id);
         self.queue_send(draft, true)
     }
 
@@ -1091,6 +1138,7 @@ impl Engine {
             None => self.accounts().keys().cloned().collect(),
         };
         for account_id in account_ids {
+            self.unblock(&account_id);
             self.dispatch(
                 &account_id,
                 Command::Sync {
@@ -1098,6 +1146,12 @@ impl Engine {
                     force: true,
                 },
             );
+        }
+    }
+
+    fn unblock(&self, account_id: &str) {
+        if let Some(handle) = self.accounts().get(account_id) {
+            handle.unblock();
         }
     }
 
@@ -1126,6 +1180,7 @@ impl Engine {
         }
         let account_ids: Vec<String> = self.accounts().keys().cloned().collect();
         for account_id in &account_ids {
+            self.unblock(account_id);
             self.start_idle(account_id);
             self.dispatch(
                 account_id,
@@ -1176,6 +1231,7 @@ impl Engine {
             .values()
             .filter_map(|handle| {
                 let (reply, receiver) = oneshot::channel();
+                handle.unblock();
                 handle
                     .commands
                     .send(Command::SyncInboxes { reply })
@@ -1278,6 +1334,7 @@ impl Engine {
             return;
         }
         let watch = InboxWatch {
+            blocks: handle.blocks.clone(),
             account: handle.account.clone(),
             secret: handle.secret.clone(),
             tokens: handle.tokens.clone(),
@@ -1317,6 +1374,7 @@ fn refused_sign_in(error: Error, host: &str, email: &str) -> Error {
 }
 
 struct InboxWatch {
+    blocks: Arc<CertificateBlocks>,
     account: Account,
     secret: Secret,
     tokens: TokenCache,
@@ -1337,12 +1395,11 @@ impl InboxWatch {
                 .ok()
                 .flatten();
             if let Some(inbox) = inbox
+                && !self.blocks.holds(ServerKind::Imap)
                 && let Ok(credential) =
                     credentials::credential(&self.account, &self.secret, &self.tokens, &self.events)
                         .await
-                && let Ok(mut connection) =
-                    proto_imap::connect(&self.account.imap, &self.account.username, &credential)
-                        .await
+                && let Some(mut connection) = self.connect(&credential).await
             {
                 if !connection.capabilities.idle {
                     connection.logout().await;
@@ -1365,6 +1422,17 @@ impl InboxWatch {
                 () = tokio::time::sleep(IDLE_RECONNECT_DELAY) => {}
                 () = self.refresh.notified() => {}
             }
+        }
+    }
+
+    async fn connect(&self, credential: &Credential) -> Option<proto_imap::ImapConnection> {
+        match proto_imap::connect(&self.account.imap, &self.account.username, credential).await {
+            Ok(connection) => Some(connection),
+            Err(Error::UntrustedCertificate(certificate)) => {
+                self.blocks.hold(*certificate);
+                None
+            }
+            Err(_) => None,
         }
     }
 

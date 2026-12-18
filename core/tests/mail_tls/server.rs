@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -43,6 +44,8 @@ pub struct Served {
     pub der: Vec<u8>,
     #[allow(dead_code)]
     pub commands: Commands,
+    #[allow(dead_code)]
+    pub connections: Arc<AtomicUsize>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -140,9 +143,12 @@ async fn serve_dialogue(
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let commands = Commands::default();
+    let connections = Arc::new(AtomicUsize::new(0));
     let session_commands = Arc::clone(&commands);
+    let accepted = Arc::clone(&connections);
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
+            accepted.fetch_add(1, Ordering::SeqCst);
             let acceptor = acceptor.clone();
             let commands = Arc::clone(&session_commands);
             tokio::spawn(async move {
@@ -154,6 +160,7 @@ async fn serve_dialogue(
         port,
         der,
         commands,
+        connections,
     }
 }
 
@@ -204,6 +211,19 @@ async fn converse(
         let reply = match verb.as_str() {
             "LOGIN" => format!("{tag} OK LOGIN completed\r\n"),
             "CAPABILITY" => format!("* CAPABILITY IMAP4rev1\r\n{tag} OK CAPABILITY completed\r\n"),
+            "LIST" => {
+                format!("* LIST (\\HasNoChildren) \"/\" INBOX\r\n{tag} OK LIST completed\r\n")
+            }
+            "STATUS" => format!(
+                "* STATUS INBOX (MESSAGES 0 UNSEEN 0 UIDNEXT 1 UIDVALIDITY 1)\r\n{tag} OK STATUS completed\r\n"
+            ),
+            "SELECT" => format!(
+                "* 0 EXISTS\r\n* OK [UIDVALIDITY 1] valid\r\n* OK [UIDNEXT 1] next\r\n{tag} OK [READ-WRITE] SELECT completed\r\n"
+            ),
+            "UID" if command.contains(" SEARCH ") => {
+                format!("* SEARCH\r\n{tag} OK SEARCH completed\r\n")
+            }
+            "UID" | "NOOP" => format!("{tag} OK {verb} completed\r\n"),
             _ => format!("{tag} BAD unknown command\r\n"),
         };
         writer.write_all(reply.as_bytes()).await?;

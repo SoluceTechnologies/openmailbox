@@ -1,7 +1,8 @@
 use mail_model::{
-    Address, FetchedMessage, Flags, MAX_ATTACHMENTS_BYTES, MailboxRole, NewMessage,
-    OutgoingAttachment, ParsedHeaders, RemoteMailbox, RenderedBody, ThreadScope, Unsubscribe,
-    UnsubscribeOutcome, now_millis,
+    Address, CertificateInfo, FetchedMessage, Flags, MAX_ATTACHMENTS_BYTES, MailboxRole,
+    NewMessage, OutgoingAttachment, ParsedHeaders, RemoteMailbox, RenderedBody, Security,
+    ServerEndpoint, ServerKind, SyncErrorKind, SyncStatus, ThreadScope, Unsubscribe,
+    UnsubscribeOutcome, UntrustedCertificate, now_millis,
 };
 
 use super::*;
@@ -1682,4 +1683,524 @@ fn a_conversation_flagged_from_all_inboxes_queues_each_of_its_inbox_messages_onc
     };
     email_ids.sort();
     assert_eq!(email_ids, expected);
+}
+
+#[allow(dead_code)]
+#[path = "../mail_tls/server.rs"]
+mod tls_server;
+
+fn localhost(port: u16, trusted_certificate: Option<String>) -> ServerEndpoint {
+    ServerEndpoint {
+        host: "localhost".into(),
+        port,
+        security: Security::Tls,
+        trusted_certificate,
+    }
+}
+
+fn unreachable_server() -> ServerEndpoint {
+    ServerEndpoint {
+        host: "127.0.0.1".into(),
+        port: 9,
+        security: Security::Tls,
+        trusted_certificate: None,
+    }
+}
+
+fn imap_server(runtime: &tokio::runtime::Runtime) -> tls_server::Served {
+    runtime.block_on(tls_server::serve_imap_tls(
+        None,
+        &["localhost"],
+        tls_server::validity(-1, 30),
+    ))
+}
+
+fn smtp_server(runtime: &tokio::runtime::Runtime) -> tls_server::Served {
+    runtime.block_on(tls_server::serve_smtp(
+        None,
+        &["localhost"],
+        tls_server::validity(-1, 30),
+        Security::Tls,
+    ))
+}
+
+fn pinned(served: &tls_server::Served) -> ServerEndpoint {
+    localhost(served.port, Some(mail_tls::fingerprint(&served.der)))
+}
+
+fn connections(served: &tls_server::Served) -> usize {
+    served.connections.load(Ordering::SeqCst)
+}
+
+fn received(served: &tls_server::Served, verb: &str) -> bool {
+    served
+        .commands
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|command| command == verb)
+}
+
+fn hello() -> Operation {
+    Operation::Send {
+        raw: "Subject: Hello\r\n\r\nHello Bob\r\n".into(),
+        envelope_from: "alice@example.com".into(),
+        recipients: vec!["bob@example.org".into()],
+    }
+}
+
+fn untrusted_statuses(events: &Mutex<Vec<CoreEvent>>) -> Vec<UntrustedCertificate> {
+    events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::SyncState {
+                status:
+                    SyncStatus::Failed {
+                        kind: SyncErrorKind::UntrustedCertificate,
+                        certificate: Some(certificate),
+                        ..
+                    },
+                ..
+            } => Some((**certificate).clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn last_status(events: &Mutex<Vec<CoreEvent>>) -> Option<SyncStatus> {
+    events
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            CoreEvent::SyncState { status, .. } => Some(status.clone()),
+            _ => None,
+        })
+}
+
+impl Fixture {
+    fn with_servers(
+        runtime: tokio::runtime::Runtime,
+        imap: ServerEndpoint,
+        smtp: ServerEndpoint,
+    ) -> Fixture {
+        let directory =
+            std::env::temp_dir().join(format!("mail-sync-certificate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        {
+            let store = Store::open(&directory.join("mail.db")).unwrap();
+            let mut alice = account("alice");
+            alice.imap = imap;
+            alice.smtp = smtp;
+            store.insert_account(&alice).unwrap();
+            store
+                .replace_mailboxes(
+                    "alice",
+                    &[RemoteMailbox {
+                        remote_name: "INBOX".into(),
+                        name: "INBOX".into(),
+                        depth: 0,
+                        role: Some(MailboxRole::Inbox),
+                        selectable: true,
+                    }],
+                )
+                .unwrap();
+        }
+        let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+        engine.unlock_account("alice", "secret".into());
+        Fixture {
+            engine,
+            _runtime: runtime,
+        }
+    }
+
+    fn wait_for_worker(&self) {
+        let _ = self._runtime.block_on(
+            self.engine
+                .request("alice", |reply| Command::FetchBody { email_id: 0, reply }),
+        );
+    }
+
+    fn waiting(&self, kind: &str) -> Vec<mail_store::PendingOperation> {
+        self.engine.store.waiting_operations("alice", kind).unwrap()
+    }
+}
+
+#[test]
+fn an_untrusted_imap_server_fails_sync_with_the_certificate() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, localhost(imap.port, None), unreachable_server());
+    let events = fixture.capture_events();
+
+    fixture.engine.sync_now(Some("alice"));
+
+    wait_for(|| !untrusted_statuses(&events).is_empty());
+    let found = untrusted_statuses(&events).remove(0);
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.port, imap.port);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&imap.der));
+    assert!(!found.previously_trusted);
+    assert!(!received(&imap, "LOGIN"));
+}
+
+#[test]
+fn a_blocked_imap_server_is_not_contacted_again_by_timers() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, localhost(imap.port, None), unreachable_server());
+    let events = fixture.capture_events();
+    let (_, email_ids) = fixture.deliver(fixture.id(MailboxRole::Inbox), 1);
+
+    fixture
+        .engine
+        .set_keywords(&email_ids, &[Keyword::Flagged], &[])
+        .unwrap();
+    wait_for(|| !untrusted_statuses(&events).is_empty());
+    let one_attempt = connections(&imap);
+    assert!(one_attempt > 0);
+
+    fixture.engine.set_background_watch(true);
+    fixture.engine.accounts()["alice"].idle_refresh.notify_one();
+    fixture.engine.dispatch(
+        "alice",
+        Command::Sync {
+            mailbox_ids: None,
+            force: false,
+        },
+    );
+    let (reply, _synced) = oneshot::channel();
+    fixture
+        .engine
+        .dispatch("alice", Command::SyncInboxes { reply });
+    std::thread::sleep(Duration::from_millis(
+        operations::backoff_ms(1) as u64 + 500,
+    ));
+    fixture.wait_for_worker();
+
+    assert_eq!(connections(&imap), one_attempt);
+    let flagged = fixture.waiting("set_keywords");
+    assert_eq!(flagged.len(), 1);
+    assert_eq!(flagged[0].attempts, 0);
+}
+
+#[test]
+fn the_inbox_watch_stops_the_worker_at_an_untrusted_imap_server() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, localhost(imap.port, None), unreachable_server());
+    let events = fixture.capture_events();
+
+    fixture.engine.set_background_watch(true);
+    wait_for(|| {
+        fixture.engine.accounts()["alice"]
+            .blocks
+            .holds(ServerKind::Imap)
+    });
+    let one_attempt = connections(&imap);
+    fixture.engine.dispatch(
+        "alice",
+        Command::Sync {
+            mailbox_ids: None,
+            force: false,
+        },
+    );
+    fixture.wait_for_worker();
+
+    assert_eq!(connections(&imap), one_attempt);
+    wait_for(|| !untrusted_statuses(&events).is_empty());
+}
+
+#[test]
+fn a_held_send_stays_queued_while_smtp_is_blocked() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let smtp = smtp_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, pinned(&imap), localhost(smtp.port, None));
+    let events = fixture.capture_events();
+    let (_, email_ids) = fixture.deliver(fixture.id(MailboxRole::Inbox), 1);
+    operations::enqueue(&fixture.engine.store, "alice", &hello()).unwrap();
+    operations::set_keywords(
+        &fixture.engine.store,
+        "alice",
+        &email_ids,
+        &[Keyword::Flagged],
+        &[],
+    )
+    .unwrap();
+
+    fixture.engine.dispatch("alice", Command::DrainOperations);
+    fixture.wait_for_worker();
+    let one_attempt = connections(&smtp);
+    for _ in 0..operations::MAX_ATTEMPTS {
+        fixture.engine.dispatch("alice", Command::DrainOperations);
+    }
+    fixture.wait_for_worker();
+    std::thread::sleep(Duration::from_millis(200));
+
+    let held = fixture.waiting("send");
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].attempts, 0);
+    assert!(one_attempt > 0);
+    assert_eq!(connections(&smtp), one_attempt);
+    assert!(!received(&smtp, "AUTH"));
+    assert!(fixture.waiting("set_keywords").is_empty());
+    assert!(received(&imap, "UID"));
+    assert!(
+        !events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::OpFailed { .. }))
+    );
+    assert!(!untrusted_statuses(&events).is_empty());
+}
+
+#[test]
+fn a_successful_sync_keeps_the_smtp_block_visible() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let smtp = smtp_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, pinned(&imap), localhost(smtp.port, None));
+    let events = fixture.capture_events();
+    operations::enqueue(&fixture.engine.store, "alice", &hello()).unwrap();
+
+    fixture.engine.sync_now(Some("alice"));
+    wait_for(|| received(&imap, "SELECT") && !untrusted_statuses(&events).is_empty());
+    fixture.wait_for_worker();
+    std::thread::sleep(Duration::from_millis(200));
+
+    let Some(SyncStatus::Failed {
+        kind: SyncErrorKind::UntrustedCertificate,
+        certificate: Some(certificate),
+        ..
+    }) = last_status(&events)
+    else {
+        panic!("{:?}", last_status(&events));
+    };
+    assert_eq!(certificate.server, ServerKind::Smtp);
+    assert_eq!(fixture.waiting("send").len(), 1);
+}
+
+#[test]
+fn sync_now_attempts_a_blocked_server_again() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, localhost(imap.port, None), unreachable_server());
+    let events = fixture.capture_events();
+    fixture.engine.sync_now(Some("alice"));
+    wait_for(|| !untrusted_statuses(&events).is_empty());
+    fixture.wait_for_worker();
+    let one_attempt = connections(&imap);
+
+    fixture.engine.dispatch(
+        "alice",
+        Command::Sync {
+            mailbox_ids: None,
+            force: false,
+        },
+    );
+    fixture.wait_for_worker();
+    assert_eq!(connections(&imap), one_attempt);
+
+    fixture.engine.sync_now(Some("alice"));
+    fixture.wait_for_worker();
+    assert_eq!(connections(&imap), 2 * one_attempt);
+
+    fixture.check();
+    assert_eq!(connections(&imap), 3 * one_attempt);
+}
+
+#[test]
+fn trusting_resumes_and_sends_the_held_message() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let smtp = smtp_server(&runtime);
+    let fixture = Fixture::with_servers(runtime, unreachable_server(), localhost(smtp.port, None));
+    let events = fixture.capture_events();
+    fixture.engine.send(draft_with(vec![])).unwrap();
+    wait_for(|| !untrusted_statuses(&events).is_empty());
+    let found = untrusted_statuses(&events).remove(0);
+    assert_eq!(found.server, ServerKind::Smtp);
+    assert!(!received(&smtp, "DATA"));
+
+    fixture
+        ._runtime
+        .block_on(fixture.engine.trust_certificate(
+            "alice",
+            ServerKind::Smtp,
+            &found.certificate.sha256,
+        ))
+        .unwrap();
+
+    wait_for(|| received(&smtp, "DATA"));
+    wait_for(|| {
+        fixture
+            .engine
+            .store
+            .due_operations("alice", i64::MAX)
+            .unwrap()
+            .is_empty()
+    });
+    assert!(
+        !events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::OpFailed { .. }))
+    );
+    assert_eq!(
+        fixture
+            .engine
+            .store
+            .account("alice")
+            .unwrap()
+            .smtp
+            .trusted_certificate,
+        Some(found.certificate.sha256)
+    );
+}
+
+fn endpoint(host: &str, trusted_certificate: Option<&str>) -> ServerEndpoint {
+    ServerEndpoint {
+        host: host.into(),
+        port: 9,
+        security: Security::Tls,
+        trusted_certificate: trusted_certificate.map(str::to_owned),
+    }
+}
+
+fn untrusted_smtp_certificate(host: &str, sha256: &str) -> UntrustedCertificate {
+    UntrustedCertificate {
+        server: ServerKind::Smtp,
+        host: host.into(),
+        port: 9,
+        certificate: CertificateInfo {
+            sha256: sha256.into(),
+            subject: "CN=localhost".into(),
+            issuer: "CN=localhost".into(),
+            not_before: None,
+            not_after: None,
+        },
+        previously_trusted: false,
+    }
+}
+
+#[test]
+fn trust_copies_the_pin_to_the_same_host_only() {
+    let previous = "a".repeat(64);
+    let renewed = "b".repeat(64);
+    let directory = std::env::temp_dir().join(format!("mail-sync-trust-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&directory).unwrap();
+    {
+        let store = Store::open(&directory.join("mail.db")).unwrap();
+        let servers = [
+            (
+                "same",
+                "mail.example.org",
+                Some(&previous),
+                "MAIL.example.org",
+                Some(&previous),
+            ),
+            (
+                "other",
+                "imap.example.org",
+                Some(&previous),
+                "smtp.example.org",
+                Some(&previous),
+            ),
+            (
+                "differing",
+                "mail.example.org",
+                Some(&previous),
+                "mail.example.org",
+                None,
+            ),
+            (
+                "unpinned",
+                "mail.example.org",
+                None,
+                "mail.example.org",
+                None,
+            ),
+            ("failed", "mail.example.org", None, "mail.example.org", None),
+            (
+                "untouched",
+                "mail.example.org",
+                Some(&previous),
+                "mail.example.org",
+                Some(&previous),
+            ),
+        ];
+        for (id, imap_host, imap_pin, smtp_host, smtp_pin) in servers {
+            let mut configured = account(id);
+            configured.imap = endpoint(imap_host, imap_pin.map(String::as_str));
+            configured.smtp = endpoint(smtp_host, smtp_pin.map(String::as_str));
+            store.insert_account(&configured).unwrap();
+        }
+    }
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+    engine.accounts()["failed"]
+        .blocks
+        .hold(untrusted_smtp_certificate("mail.example.org", &renewed));
+
+    for account_id in ["same", "other", "differing", "unpinned", "failed"] {
+        runtime
+            .block_on(engine.trust_certificate(account_id, ServerKind::Imap, &renewed))
+            .unwrap();
+    }
+
+    let pins = |account_id: &str| {
+        let stored = engine.store.account(account_id).unwrap();
+        (
+            stored.imap.trusted_certificate,
+            stored.smtp.trusted_certificate,
+        )
+    };
+    let trusted = Some(renewed.clone());
+    assert_eq!(pins("same"), (trusted.clone(), trusted.clone()));
+    assert_eq!(pins("other"), (trusted.clone(), Some(previous.clone())));
+    assert_eq!(pins("differing"), (trusted.clone(), None));
+    assert_eq!(pins("unpinned"), (trusted.clone(), None));
+    assert_eq!(pins("failed"), (trusted.clone(), trusted.clone()));
+    assert_eq!(
+        pins("untouched"),
+        (Some(previous.clone()), Some(previous.clone()))
+    );
+}
+
+#[test]
+fn trust_is_refused_for_oauth_accounts() {
+    let directory = std::env::temp_dir().join(format!("mail-sync-trust-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&directory).unwrap();
+    {
+        let mut microsoft = account("microsoft");
+        microsoft.authentication = Authentication::Microsoft;
+        Store::open(&directory.join("mail.db"))
+            .unwrap()
+            .insert_account(&microsoft)
+            .unwrap();
+    }
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+
+    let refused =
+        runtime.block_on(engine.trust_certificate("microsoft", ServerKind::Imap, &"b".repeat(64)));
+
+    assert!(
+        matches!(refused, Err(Error::InvalidInput(_))),
+        "{refused:?}"
+    );
+    assert_eq!(
+        engine
+            .store
+            .account("microsoft")
+            .unwrap()
+            .imap
+            .trusted_certificate,
+        None
+    );
 }

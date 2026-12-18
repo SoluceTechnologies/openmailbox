@@ -701,11 +701,12 @@ impl From<mail_model::SyncStatus> for SyncStatus {
                 last_synced_at: last_synced_at.map(|at| at as f64),
             },
             Status::Syncing => SyncStatus::Syncing,
-            Status::Failed { kind, message } => SyncStatus::Failed {
+            Status::Failed { kind, message, .. } => SyncStatus::Failed {
                 kind: match kind {
                     mail_model::SyncErrorKind::Network => SyncErrorKind::Network,
                     mail_model::SyncErrorKind::Auth => SyncErrorKind::Auth,
-                    mail_model::SyncErrorKind::Server => SyncErrorKind::Server,
+                    mail_model::SyncErrorKind::Server
+                    | mail_model::SyncErrorKind::UntrustedCertificate => SyncErrorKind::Server,
                 },
                 message,
             },

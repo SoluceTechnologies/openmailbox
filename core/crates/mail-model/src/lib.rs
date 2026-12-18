@@ -460,6 +460,7 @@ pub enum SyncErrorKind {
     Network,
     Auth,
     Server,
+    UntrustedCertificate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -471,6 +472,7 @@ pub enum SyncStatus {
     Failed {
         kind: SyncErrorKind,
         message: String,
+        certificate: Option<Box<UntrustedCertificate>>,
     },
     Offline,
 }
