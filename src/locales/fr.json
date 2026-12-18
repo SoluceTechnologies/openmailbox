@@ -283,7 +283,6 @@
     "share": "Partager",
     "source": "Source du message",
     "threadGone": "Cette conversation n'est plus disponible.",
-    "toRecipients": "À : {{recipients}}",
     "unsubscribe": "Se désabonner",
     "unsubscribeMessage": "L'expéditeur de la liste est prié de ne plus envoyer ces messages.",
     "unsubscribeTitle": "Se désabonner de cette liste ?",
@@ -294,9 +293,9 @@
     "moreMessages_one": "{{count}} message de plus",
     "moreMessages_other": "{{count}} messages de plus",
     "messageCount_one": "{{count}} message",
-    "toFirstAndMore_one": "À : {{first}} et {{count}} autre",
+    "toFirstAndMore_one": "{{first}} et {{count}} autre",
     "messageCount_other": "{{count}} messages",
-    "toFirstAndMore_other": "À : {{first}} et {{count}} autres"
+    "toFirstAndMore_other": "{{first}} et {{count}} autres"
   },
   "reminders": {
     "action": "Me rappeler…",

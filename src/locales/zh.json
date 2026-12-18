@@ -283,7 +283,6 @@
     "share": "分享",
     "source": "邮件源代码",
     "threadGone": "此会话已不存在。",
-    "toRecipients": "收件人：{{recipients}}",
     "unsubscribe": "退订",
     "unsubscribeMessage": "将要求该列表的发件人停止发送此类邮件。",
     "unsubscribeTitle": "退订此列表？",
@@ -294,9 +293,9 @@
     "moreMessages_one": "另有 {{count}} 封邮件",
     "moreMessages_other": "另有 {{count}} 封邮件",
     "messageCount_one": "{{count}} 封邮件",
-    "toFirstAndMore_one": "收件人：{{first}} 等 {{count}} 人",
+    "toFirstAndMore_one": "{{first}} 等 {{count}} 人",
     "messageCount_other": "{{count}} 封邮件",
-    "toFirstAndMore_other": "收件人：{{first}} 等 {{count}} 人"
+    "toFirstAndMore_other": "{{first}} 等 {{count}} 人"
   },
   "reminders": {
     "action": "提醒我…",

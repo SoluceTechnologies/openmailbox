@@ -283,7 +283,6 @@
     "share": "Teilen",
     "source": "Quelltext der E-Mail",
     "threadGone": "Diese Konversation ist nicht mehr verfügbar.",
-    "toRecipients": "An: {{recipients}}",
     "unsubscribe": "Abmelden",
     "unsubscribeMessage": "Der Absender der Liste wird gebeten, diese Nachrichten nicht mehr zu senden.",
     "unsubscribeTitle": "Von dieser Liste abmelden?",
@@ -294,9 +293,9 @@
     "moreMessages_one": "{{count}} weitere Nachricht",
     "moreMessages_other": "{{count}} weitere Nachrichten",
     "messageCount_one": "{{count}} Nachricht",
-    "toFirstAndMore_one": "An: {{first}} und {{count}} weitere",
+    "toFirstAndMore_one": "{{first}} und {{count}} weitere",
     "messageCount_other": "{{count}} Nachrichten",
-    "toFirstAndMore_other": "An: {{first}} und {{count}} weitere"
+    "toFirstAndMore_other": "{{first}} und {{count}} weitere"
   },
   "reminders": {
     "action": "Erinnern…",

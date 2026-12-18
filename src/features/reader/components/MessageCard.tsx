@@ -14,7 +14,6 @@ import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems, typ
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { Typography } from '@/ui/components';
-import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { displayName, type MailAddress } from '@/utils/addresses';
 import { formatFullDate, formatListDate } from '@/utils/dates';
 
@@ -60,10 +59,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const senderName = displayName(sender) || t('threads.unknownSender');
   const recipients = [...email.to, ...email.cc];
   const otherRecipients = recipients.length - 1;
-  const recipientsLine =
+  const recipientNames =
     otherRecipients >= 1
       ? t('reader.toFirstAndMore', { first: displayName(recipients[0]), count: otherRecipients })
-      : t('reader.toRecipients', { recipients: recipients.map(displayName).join(', ') });
+      : recipients.map(displayName).join(', ');
+  const toLabel = t('compose.headerTo');
   const showDetails = expanded && details;
   const readAction = email.isSeen ? 'markUnread' : 'markRead';
   const flagAction = email.isFlagged ? 'unflag' : 'flag';
@@ -130,7 +130,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   return (
     <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>
       <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} visibleInsets={visibleInsets} hidden>
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
+        <View testID="message-card" style={[styles.card, { backgroundColor: colors.card }]}>
           {email.isAnswered ? (
             <View testID="message-answered" accessible accessibilityLabel={t('threads.replied')} style={styles.answered}>
               <Reply size={12} color={colors.textTertiary} />
@@ -153,7 +153,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
               accessibilityRole="button"
               accessibilityHint={expanded ? t('reader.collapseHint') : t('reader.expandHint')}
               accessibilityActions={
-                expanded ? [{ name: DETAILS_ACTION, label: recipientsLine }, ...swipeAccessibilityActions] : swipeAccessibilityActions
+                expanded ? [{ name: DETAILS_ACTION, label: `${toLabel} ${recipientNames}` }, ...swipeAccessibilityActions] : swipeAccessibilityActions
               }
               onAccessibilityAction={onHeaderAccessibilityAction}
               onAccessibilityTap={toggle}
@@ -171,24 +171,24 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                     {senderName}
                   </Typography>
                   {email.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
-                  <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
                 </View>
                 {expanded ? (
                   <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={styles.line}>
-                    <Typography numberOfLines={1} style={[styles.secondary, styles.shrink, { color: colors.textSecondary }]}>
-                      {recipientsLine}
+                    <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
+                      <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
+                      <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
                     </Typography>
                     <ChevronRight size={14} color={colors.textTertiary} />
-                    {attachment}
                   </Pressable>
                 ) : (
-                  <View style={styles.line}>
-                    <Typography numberOfLines={1} style={[styles.secondary, styles.shrink, { color: colors.textSecondary }]}>
-                      {email.preview ?? ''}
-                    </Typography>
-                    {attachment}
-                  </View>
+                  <Typography numberOfLines={1} style={[styles.secondary, { color: colors.textSecondary }]}>
+                    {email.preview ?? ''}
+                  </Typography>
                 )}
+              </View>
+              <View style={styles.trailing}>
+                <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
+                {attachment}
               </View>
               </View>
             </Pressable>
@@ -215,12 +215,14 @@ export const MessageCard = memo(MessageCardImpl);
 
 const styles = StyleSheet.create({
   removable: { overflow: 'hidden' },
-  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: NATIVE_CHROME ? 24 : 16 },
+  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: 10 },
   headerPressable: { paddingHorizontal: 16 },
   answered: { position: 'absolute', left: 2, top: 18 },
   subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  trailing: { alignItems: 'flex-end', gap: 3, minHeight: 40, justifyContent: 'center' },
+  date: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   headerText: { flex: 1, gap: 3, minHeight: 40, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   addressLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },

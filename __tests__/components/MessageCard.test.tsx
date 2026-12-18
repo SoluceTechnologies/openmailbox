@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import { SwipeableItem, type VisibleInsets } from '@/features/threads/components/SwipeActions';
+import { lightTheme } from '@/theme';
+import { formatListDate } from '@/utils/dates';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, NOW } from '../helpers/fixtures';
@@ -106,7 +108,7 @@ describe('MessageCard', () => {
 
   it('shows the sender and recipients from the To line of an open card without closing it', () => {
     const { onToggle } = setup({ expanded: true });
-    fireEvent.press(screen.getByText('To: Alice Martin'));
+    fireEvent.press(screen.getByText('Alice Martin'));
     expect(screen.getByRole('button', { name: 'Claire Dubois <claire@atlas.example>' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Alice Martin <alice@example.com>' })).toBeOnTheScreen();
     expect(onToggle).not.toHaveBeenCalled();
@@ -353,10 +355,38 @@ describe('MessageCard', () => {
       }),
       expanded: true,
     });
-    expect(screen.getByText('To: Clément Roy & 2 more')).toBeOnTheScreen();
+    expect(screen.getByText('Clément Roy & 2 more')).toBeOnTheScreen();
     screen.unmount();
     setup({ email: makeEmail({ to: [{ name: 'Clément Roy', email: 'clement@example.com' }] }), expanded: true });
-    expect(screen.getByText('To: Clément Roy')).toBeOnTheScreen();
+    expect(screen.getByText('Clément Roy')).toBeOnTheScreen();
+  });
+
+  it('styles the To label apart from the recipients', () => {
+    setup({ expanded: true });
+    expect(screen.getByText('To:')).toHaveStyle({ color: lightTheme.colors.text });
+    expect(screen.getByText('Alice Martin')).toHaveStyle({ color: lightTheme.colors.textSecondary });
+  });
+
+  it('puts the paperclip under the date on an open card', () => {
+    setup({ email: makeEmail({ hasAttachment: true }), expanded: true });
+    const dateText = formatListDate(READ_EMAIL.receivedAt);
+    let column = screen.getByTestId('message-attachment').parent;
+    while (column && within(column).queryByText(dateText) === null) column = column.parent;
+    expect(column).toBeTruthy();
+    expect(within(column!).queryByText('To:')).toBeNull();
+  });
+
+  it('shows the paperclip on a collapsed card only with an attachment', () => {
+    setup({ email: makeEmail({ hasAttachment: true }) });
+    expect(screen.getByTestId('message-attachment')).toBeOnTheScreen();
+    screen.unmount();
+    setup();
+    expect(screen.queryByTestId('message-attachment')).toBeNull();
+  });
+
+  it('rounds the card corners like Apple Mail', () => {
+    setup();
+    expect(StyleSheet.flatten(screen.getByTestId('message-card').props.style).borderRadius).toBe(10);
   });
 
   it('marks attachments and answered messages', () => {

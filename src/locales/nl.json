@@ -283,7 +283,6 @@
     "share": "Delen",
     "source": "Bron van het bericht",
     "threadGone": "Dit gesprek is niet meer beschikbaar.",
-    "toRecipients": "Aan: {{recipients}}",
     "unsubscribe": "Afmelden",
     "unsubscribeMessage": "De afzender van de lijst wordt gevraagd deze berichten niet meer te sturen.",
     "unsubscribeTitle": "Afmelden voor deze lijst?",
@@ -294,9 +293,9 @@
     "moreMessages_one": "{{count}} bericht meer",
     "moreMessages_other": "{{count}} berichten meer",
     "messageCount_one": "{{count}} bericht",
-    "toFirstAndMore_one": "Aan: {{first}} en {{count}} meer",
+    "toFirstAndMore_one": "{{first}} en {{count}} meer",
     "messageCount_other": "{{count}} berichten",
-    "toFirstAndMore_other": "Aan: {{first}} en {{count}} meer"
+    "toFirstAndMore_other": "{{first}} en {{count}} meer"
   },
   "reminders": {
     "action": "Herinner mij…",

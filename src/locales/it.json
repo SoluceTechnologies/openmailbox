@@ -283,7 +283,6 @@
     "share": "Condividi",
     "source": "Sorgente del messaggio",
     "threadGone": "Questa conversazione non è più disponibile.",
-    "toRecipients": "A: {{recipients}}",
     "unsubscribe": "Annulla iscrizione",
     "unsubscribeMessage": "Il mittente della lista viene invitato a non inviare più questi messaggi.",
     "unsubscribeTitle": "Annullare l'iscrizione a questa lista?",
@@ -294,9 +293,9 @@
     "moreMessages_one": "{{count}} messaggio in più",
     "moreMessages_other": "{{count}} messaggi in più",
     "messageCount_one": "{{count}} messaggio",
-    "toFirstAndMore_one": "A: {{first}} e un altro",
+    "toFirstAndMore_one": "{{first}} e un altro",
     "messageCount_other": "{{count}} messaggi",
-    "toFirstAndMore_other": "A: {{first}} e altri {{count}}"
+    "toFirstAndMore_other": "{{first}} e altri {{count}}"
   },
   "reminders": {
     "action": "Ricordamelo…",

@@ -283,7 +283,6 @@
     "share": "Partilhar",
     "source": "Código-fonte da mensagem",
     "threadGone": "Esta conversa já não está disponível.",
-    "toRecipients": "Para: {{recipients}}",
     "unsubscribe": "Cancelar subscrição",
     "unsubscribeMessage": "O remetente da lista é solicitado a deixar de enviar estas mensagens.",
     "unsubscribeTitle": "Cancelar a subscrição desta lista?",
@@ -294,9 +293,9 @@
     "moreMessages_one": "mais {{count}} mensagem",
     "moreMessages_other": "mais {{count}} mensagens",
     "messageCount_one": "{{count}} mensagem",
-    "toFirstAndMore_one": "Para: {{first}} e mais {{count}}",
+    "toFirstAndMore_one": "{{first}} e mais {{count}}",
     "messageCount_other": "{{count}} mensagens",
-    "toFirstAndMore_other": "Para: {{first}} e mais {{count}}"
+    "toFirstAndMore_other": "{{first}} e mais {{count}}"
   },
   "reminders": {
     "action": "Lembrar-me…",

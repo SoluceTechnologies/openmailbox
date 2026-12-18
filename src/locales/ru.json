@@ -295,7 +295,6 @@
     "share": "Поделиться",
     "source": "Исходный код письма",
     "threadGone": "Эта переписка больше недоступна.",
-    "toRecipients": "Кому: {{recipients}}",
     "unsubscribe": "Отписаться",
     "unsubscribeMessage": "Отправителю рассылки будет отправлен запрос прекратить отправку этих писем.",
     "unsubscribeTitle": "Отписаться от этой рассылки?",
@@ -308,13 +307,13 @@
     "moreMessages_few": "Ещё {{count}} сообщения",
     "moreMessages_many": "Ещё {{count}} сообщений",
     "messageCount_one": "{{count}} сообщение",
-    "toFirstAndMore_one": "Кому: {{first}} и ещё {{count}}",
+    "toFirstAndMore_one": "{{first}} и ещё {{count}}",
     "messageCount_other": "{{count}} сообщений",
-    "toFirstAndMore_other": "Кому: {{first}} и ещё {{count}}",
+    "toFirstAndMore_other": "{{first}} и ещё {{count}}",
     "messageCount_few": "{{count}} сообщения",
-    "toFirstAndMore_few": "Кому: {{first}} и ещё {{count}}",
+    "toFirstAndMore_few": "{{first}} и ещё {{count}}",
     "messageCount_many": "{{count}} сообщений",
-    "toFirstAndMore_many": "Кому: {{first}} и ещё {{count}}"
+    "toFirstAndMore_many": "{{first}} и ещё {{count}}"
   },
   "reminders": {
     "action": "Напомнить…",
