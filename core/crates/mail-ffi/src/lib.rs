@@ -1,3 +1,5 @@
+#![allow(clippy::result_large_err)]
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -25,6 +27,8 @@ pub enum CoreError {
     Cancelled,
     #[error("account already added")]
     AccountExists,
+    #[error("untrusted certificate")]
+    UntrustedCertificate { certificate: UntrustedCertificate },
 }
 
 impl From<mail_model::Error> for CoreError {
@@ -39,8 +43,8 @@ impl From<mail_model::Error> for CoreError {
             Error::InvalidInput(message) => CoreError::InvalidInput { message },
             Error::Cancelled => CoreError::Cancelled,
             Error::AccountExists => CoreError::AccountExists,
-            untrusted @ Error::UntrustedCertificate(_) => CoreError::Network {
-                message: untrusted.to_string(),
+            Error::UntrustedCertificate(certificate) => CoreError::UntrustedCertificate {
+                certificate: (*certificate).into(),
             },
         }
     }
@@ -69,6 +73,73 @@ pub struct ServerEndpoint {
     pub host: String,
     pub port: u16,
     pub security: Security,
+    pub trusted_certificate: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ServerKind {
+    Imap,
+    Smtp,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CertificateInfo {
+    pub sha256: String,
+    pub subject: String,
+    pub issuer: String,
+    pub not_before: Option<f64>,
+    pub not_after: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UntrustedCertificate {
+    pub server: ServerKind,
+    pub host: String,
+    pub port: u16,
+    pub certificate: CertificateInfo,
+    pub previously_trusted: bool,
+}
+
+impl From<mail_model::ServerKind> for ServerKind {
+    fn from(kind: mail_model::ServerKind) -> ServerKind {
+        match kind {
+            mail_model::ServerKind::Imap => ServerKind::Imap,
+            mail_model::ServerKind::Smtp => ServerKind::Smtp,
+        }
+    }
+}
+
+impl From<ServerKind> for mail_model::ServerKind {
+    fn from(kind: ServerKind) -> mail_model::ServerKind {
+        match kind {
+            ServerKind::Imap => mail_model::ServerKind::Imap,
+            ServerKind::Smtp => mail_model::ServerKind::Smtp,
+        }
+    }
+}
+
+impl From<mail_model::CertificateInfo> for CertificateInfo {
+    fn from(info: mail_model::CertificateInfo) -> CertificateInfo {
+        CertificateInfo {
+            sha256: info.sha256,
+            subject: info.subject,
+            issuer: info.issuer,
+            not_before: info.not_before.map(|at| at as f64),
+            not_after: info.not_after.map(|at| at as f64),
+        }
+    }
+}
+
+impl From<mail_model::UntrustedCertificate> for UntrustedCertificate {
+    fn from(untrusted: mail_model::UntrustedCertificate) -> UntrustedCertificate {
+        UntrustedCertificate {
+            server: untrusted.server.into(),
+            host: untrusted.host,
+            port: untrusted.port,
+            certificate: untrusted.certificate.into(),
+            previously_trusted: untrusted.previously_trusted,
+        }
+    }
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -409,6 +480,7 @@ pub enum SyncErrorKind {
     Network,
     Auth,
     Server,
+    UntrustedCertificate,
 }
 
 #[derive(Debug, Clone, uniffi::Enum)]
@@ -420,6 +492,7 @@ pub enum SyncStatus {
     Failed {
         kind: SyncErrorKind,
         message: String,
+        certificate: Option<UntrustedCertificate>,
     },
     Offline,
 }
@@ -479,6 +552,7 @@ impl From<mail_model::ServerEndpoint> for ServerEndpoint {
             host: endpoint.host,
             port: endpoint.port,
             security: endpoint.security.into(),
+            trusted_certificate: endpoint.trusted_certificate,
         }
     }
 }
@@ -489,7 +563,7 @@ impl From<ServerEndpoint> for mail_model::ServerEndpoint {
             host: endpoint.host,
             port: endpoint.port,
             security: endpoint.security.into(),
-            trusted_certificate: None,
+            trusted_certificate: endpoint.trusted_certificate,
         }
     }
 }
@@ -701,14 +775,21 @@ impl From<mail_model::SyncStatus> for SyncStatus {
                 last_synced_at: last_synced_at.map(|at| at as f64),
             },
             Status::Syncing => SyncStatus::Syncing,
-            Status::Failed { kind, message, .. } => SyncStatus::Failed {
+            Status::Failed {
+                kind,
+                message,
+                certificate,
+            } => SyncStatus::Failed {
                 kind: match kind {
                     mail_model::SyncErrorKind::Network => SyncErrorKind::Network,
                     mail_model::SyncErrorKind::Auth => SyncErrorKind::Auth,
-                    mail_model::SyncErrorKind::Server
-                    | mail_model::SyncErrorKind::UntrustedCertificate => SyncErrorKind::Server,
+                    mail_model::SyncErrorKind::Server => SyncErrorKind::Server,
+                    mail_model::SyncErrorKind::UntrustedCertificate => {
+                        SyncErrorKind::UntrustedCertificate
+                    }
                 },
                 message,
+                certificate: certificate.map(|certificate| (*certificate).into()),
             },
             Status::Offline => SyncStatus::Offline,
         }
@@ -915,6 +996,20 @@ impl MailCore {
     pub async fn reauthorize(&self, account_id: String, callback_url: String) -> CoreResult<()> {
         self.asynchronous(async move |engine| engine.reauthorize(&account_id, &callback_url).await)
             .await
+    }
+
+    pub async fn trust_certificate(
+        &self,
+        account_id: String,
+        server: ServerKind,
+        sha256: String,
+    ) -> CoreResult<()> {
+        self.asynchronous(async move |engine| {
+            engine
+                .trust_certificate(&account_id, server.into(), &sha256)
+                .await
+        })
+        .await
     }
 
     pub fn unlock_account(&self, account_id: String, secret: String) {
@@ -1363,3 +1458,7 @@ unsafe extern "C" fn mail_ffi_trust_device_certificates(
         mail_tls::trust_device_roots(&pem);
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/mail_ffi/conversions.rs"]
+mod conversions_tests;

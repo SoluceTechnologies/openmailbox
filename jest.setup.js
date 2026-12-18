@@ -27,6 +27,7 @@ jest.mock('@/core/mailCore', () => {
     openMailbox: jest.fn(async () => undefined),
     probeOauth: jest.fn(async () => undefined),
     reauthorize: jest.fn(async () => undefined),
+    trustCertificate: jest.fn(async () => undefined),
     removeAccount: jest.fn(async () => undefined),
     renameAccount: jest.fn(async () => undefined),
     saveAttachment: jest.fn(),
