@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import dayjs from 'dayjs';
+import { getLocales } from 'expo-localization';
 
 import { useSettingsStore } from '@/stores/settingsStore';
 import { applyTimeFormat } from '@/utils/dates';
@@ -11,7 +12,7 @@ export function useLanguageSync(): void {
 
   useEffect(() => {
     const supported = isSupported(language) ? language : 'en';
-    dayjs.locale(dayjsLocale(supported));
+    dayjs.locale(dayjsLocale(supported, getLocales()[0]?.regionCode));
     applyTimeFormat(timeFormat);
     i18n.changeLanguage(supported);
   }, [language, timeFormat]);
