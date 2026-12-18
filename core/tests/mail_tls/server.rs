@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
 use std::ops::Range;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use mail_model::Security;
 use rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa,
     KeyPair, KeyUsagePurpose,
@@ -38,10 +38,12 @@ pub fn validity(from_days: i32, until_days: i32) -> Range<SystemTime> {
     at(from_days)..at(until_days)
 }
 
+pub type Commands = Arc<Mutex<Vec<String>>>;
+
 pub struct Served {
     pub port: u16,
     pub der: Vec<u8>,
-    pub logged_in: Arc<AtomicBool>,
+    pub commands: Commands,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -49,6 +51,7 @@ enum Dialogue {
     Handshake,
     ImapTls,
     ImapStartTls,
+    Smtp(Security),
 }
 
 pub async fn serve(authority: &Authority, validity: Range<SystemTime>) -> u16 {
@@ -79,6 +82,15 @@ pub async fn serve_imap_starttls(
     validity: Range<SystemTime>,
 ) -> Served {
     serve_dialogue(Dialogue::ImapStartTls, authority, names, validity).await
+}
+
+pub async fn serve_smtp(
+    authority: Option<&Authority>,
+    names: &[&str],
+    validity: Range<SystemTime>,
+    security: Security,
+) -> Served {
+    serve_dialogue(Dialogue::Smtp(security), authority, names, validity).await
 }
 
 pub fn acceptor(
@@ -125,36 +137,50 @@ async fn serve_dialogue(
     let (acceptor, der) = acceptor(authority, names, validity);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let logged_in = Arc::new(AtomicBool::new(false));
-    let session_logged_in = Arc::clone(&logged_in);
+    let commands = Commands::default();
+    let session_commands = Arc::clone(&commands);
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let acceptor = acceptor.clone();
-            let logged_in = Arc::clone(&session_logged_in);
+            let commands = Arc::clone(&session_commands);
             tokio::spawn(async move {
-                let _ = converse(dialogue, acceptor, stream, logged_in).await;
+                let _ = converse(dialogue, acceptor, stream, commands).await;
             });
         }
     });
     Served {
         port,
         der,
-        logged_in,
+        commands,
     }
+}
+
+fn record(commands: &Commands, verb: &str) -> String {
+    let verb = verb.to_ascii_uppercase();
+    commands.lock().unwrap().push(verb.clone());
+    verb
+}
+
+async fn read_line(stream: &mut TcpStream) -> std::io::Result<String> {
+    let mut line = Vec::new();
+    while !line.ends_with(b"\r\n") {
+        line.push(stream.read_u8().await?);
+    }
+    Ok(String::from_utf8_lossy(&line).trim_end().to_owned())
 }
 
 async fn converse(
     dialogue: Dialogue,
     acceptor: TlsAcceptor,
     mut stream: TcpStream,
-    logged_in: Arc<AtomicBool>,
+    commands: Commands,
 ) -> std::io::Result<()> {
+    if let Dialogue::Smtp(security) = dialogue {
+        return converse_smtp(security, acceptor, stream, commands).await;
+    }
     if dialogue == Dialogue::ImapStartTls {
         stream.write_all(b"* OK ready\r\n").await?;
-        let mut command = Vec::new();
-        while !command.ends_with(b"\r\n") {
-            command.push(stream.read_u8().await?);
-        }
+        read_line(&mut stream).await?;
         stream.write_all(b"a0 OK begin TLS\r\n").await?;
     }
     let mut stream = acceptor.accept(stream).await?;
@@ -168,20 +194,59 @@ async fn converse(
     let mut lines = BufReader::new(reader).lines();
     while let Some(line) = lines.next_line().await? {
         let (tag, command) = line.split_once(' ').unwrap_or((line.as_str(), ""));
-        let verb = command
-            .split(' ')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_uppercase();
+        let verb = record(&commands, command.split(' ').next().unwrap_or_default());
         let reply = match verb.as_str() {
-            "LOGIN" => {
-                logged_in.store(true, Ordering::SeqCst);
-                format!("{tag} OK LOGIN completed\r\n")
-            }
+            "LOGIN" => format!("{tag} OK LOGIN completed\r\n"),
             "CAPABILITY" => format!("* CAPABILITY IMAP4rev1\r\n{tag} OK CAPABILITY completed\r\n"),
             _ => format!("{tag} BAD unknown command\r\n"),
         };
         writer.write_all(reply.as_bytes()).await?;
+    }
+    Ok(())
+}
+
+async fn converse_smtp(
+    security: Security,
+    acceptor: TlsAcceptor,
+    mut stream: TcpStream,
+    commands: Commands,
+) -> std::io::Result<()> {
+    if security == Security::StartTls {
+        stream.write_all(b"220 localhost ready\r\n").await?;
+        loop {
+            let line = read_line(&mut stream).await?;
+            match record(&commands, line.split(' ').next().unwrap_or_default()).as_str() {
+                "EHLO" => {
+                    stream
+                        .write_all(b"250-localhost\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n")
+                        .await?
+                }
+                "STARTTLS" => break,
+                verb => return Err(std::io::Error::other(format!("{verb} before STARTTLS"))),
+            }
+        }
+        stream.write_all(b"220 ready to start TLS\r\n").await?;
+    }
+    let mut stream = acceptor.accept(stream).await?;
+    if security == Security::Tls {
+        stream.write_all(b"220 localhost ready\r\n").await?;
+    }
+    let (reader, mut writer) = tokio::io::split(stream);
+    let mut lines = BufReader::new(reader).lines();
+    while let Some(line) = lines.next_line().await? {
+        let reply: &[u8] =
+            match record(&commands, line.split(' ').next().unwrap_or_default()).as_str() {
+                "EHLO" => b"250-localhost\r\n250 AUTH PLAIN\r\n",
+                "AUTH" => b"235 2.7.0 authenticated\r\n",
+                "DATA" => {
+                    writer.write_all(b"354 end with a dot\r\n").await?;
+                    while lines.next_line().await?.is_some_and(|line| line != ".") {}
+                    b"250 2.0.0 queued\r\n"
+                }
+                "QUIT" => b"221 2.0.0 bye\r\n",
+                _ => b"250 2.0.0 ok\r\n",
+            };
+        writer.write_all(reply).await?;
     }
     Ok(())
 }

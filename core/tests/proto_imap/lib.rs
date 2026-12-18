@@ -490,7 +490,12 @@ async fn sign_in(endpoint: &ServerEndpoint) -> Result<ImapConnection> {
 }
 
 fn logged_in(served: &tls_server::Served) -> bool {
-    served.logged_in.load(std::sync::atomic::Ordering::SeqCst)
+    served
+        .commands
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|command| command == "LOGIN")
 }
 
 #[tokio::test]

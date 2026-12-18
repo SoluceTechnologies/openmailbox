@@ -1,12 +1,18 @@
 use std::time::Duration;
 
 use lettre::address::Envelope;
-use lettre::transport::smtp::authentication::{Credentials, Mechanism};
-use lettre::transport::smtp::client::{Certificate, CertificateStore, Tls, TlsParameters};
+use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS, Mechanism};
+use lettre::transport::smtp::client::{
+    AsyncSmtpConnection, Certificate, CertificateStore, Tls, TlsParameters,
+};
+use lettre::transport::smtp::extension::ClientId;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-use mail_model::{Credential, Error, Result, Security, ServerEndpoint};
+use mail_model::{
+    Credential, Error, Result, Security, ServerEndpoint, ServerKind, UntrustedCertificate,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn transport(
     endpoint: &ServerEndpoint,
@@ -52,6 +58,91 @@ fn tls_parameters(host: &str) -> Result<TlsParameters> {
         .map_err(|error| Error::InvalidInput(error.to_string()))
 }
 
+async fn unverified_connection(
+    endpoint: &ServerEndpoint,
+) -> std::result::Result<AsyncSmtpConnection, lettre::transport::smtp::Error> {
+    let parameters = TlsParameters::builder(endpoint.host.clone())
+        .certificate_store(CertificateStore::None)
+        .dangerous_accept_invalid_certs(true)
+        .dangerous_accept_invalid_hostnames(true)
+        .build_rustls()?;
+    let hello_name = ClientId::default();
+    let server = (endpoint.host.as_str(), endpoint.port);
+    match endpoint.security {
+        Security::Tls => {
+            AsyncSmtpConnection::connect_tokio1(
+                server,
+                Some(TIMEOUT),
+                &hello_name,
+                Some(parameters),
+                None,
+            )
+            .await
+        }
+        Security::StartTls => {
+            let mut connection =
+                AsyncSmtpConnection::connect_tokio1(server, Some(TIMEOUT), &hello_name, None, None)
+                    .await?;
+            connection.starttls(parameters, &hello_name).await?;
+            Ok(connection)
+        }
+    }
+}
+
+async fn pinned_connection(
+    endpoint: &ServerEndpoint,
+    username: &str,
+    credential: &Credential,
+) -> Result<Option<AsyncSmtpConnection>> {
+    let Some(trusted_certificate) = &endpoint.trusted_certificate else {
+        return Ok(None);
+    };
+    let mut connection = unverified_connection(endpoint).await.map_err(map_error)?;
+    let presented = connection.peer_certificate().map_err(map_error)?;
+    if mail_tls::fingerprint(&presented) != *trusted_certificate {
+        connection.abort().await;
+        return Ok(None);
+    }
+    let (secret, mechanisms): (&str, &[Mechanism]) = match credential {
+        Credential::Password(password) => (password, DEFAULT_MECHANISMS),
+        Credential::AccessToken(token) | Credential::OAuthBearer(token) => {
+            (token, &[Mechanism::Xoauth2])
+        }
+    };
+    let credentials = Credentials::new(username.to_owned(), secret.to_owned());
+    connection
+        .auth(mechanisms, &credentials)
+        .await
+        .map_err(map_error)?;
+    Ok(Some(connection))
+}
+
+async fn refusal(
+    endpoint: &ServerEndpoint,
+    error: lettre::transport::smtp::Error,
+    capture_timeout: Duration,
+) -> Error {
+    if !mail_tls::is_untrusted(&error) {
+        return map_error(error);
+    }
+    let capture = async {
+        let mut connection = unverified_connection(endpoint).await.ok()?;
+        let presented = connection.peer_certificate().ok();
+        connection.abort().await;
+        presented
+    };
+    match tokio::time::timeout(capture_timeout, capture).await {
+        Ok(Some(der)) => Error::UntrustedCertificate(Box::new(UntrustedCertificate {
+            server: ServerKind::Smtp,
+            host: endpoint.host.clone(),
+            port: endpoint.port,
+            certificate: mail_tls::certificate_info(&der),
+            previously_trusted: endpoint.trusted_certificate.is_some(),
+        })),
+        _ => map_error(error),
+    }
+}
+
 fn map_error(error: lettre::transport::smtp::Error) -> Error {
     if error.is_permanent() {
         let message = error.to_string();
@@ -80,10 +171,20 @@ pub async fn verify(
     username: &str,
     credential: &Credential,
 ) -> Result<()> {
-    let connected = transport(endpoint, username, credential)?
-        .test_connection()
-        .await
-        .map_err(map_error)?;
+    let connected = match pinned_connection(endpoint, username, credential).await? {
+        Some(mut connection) => {
+            let connected = connection.test_connected().await;
+            connection.quit().await.map_err(map_error)?;
+            connected
+        }
+        None => match transport(endpoint, username, credential)?
+            .test_connection()
+            .await
+        {
+            Ok(connected) => connected,
+            Err(error) => return Err(refusal(endpoint, error, CAPTURE_TIMEOUT).await),
+        },
+    };
     if connected {
         Ok(())
     } else {
@@ -110,10 +211,20 @@ pub async fn send(
         .collect::<Result<Vec<_>>>()?;
     let envelope = Envelope::new(Some(parse(envelope_from)?), recipients)
         .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    transport(endpoint, username, credential)?
-        .send_raw(&envelope, raw)
-        .await
-        .map_err(map_error)?;
+    match pinned_connection(endpoint, username, credential).await? {
+        Some(mut connection) => {
+            connection.send(&envelope, raw).await.map_err(map_error)?;
+            connection.abort().await;
+        }
+        None => {
+            if let Err(error) = transport(endpoint, username, credential)?
+                .send_raw(&envelope, raw)
+                .await
+            {
+                return Err(refusal(endpoint, error, CAPTURE_TIMEOUT).await);
+            }
+        }
+    }
     Ok(())
 }
 
