@@ -246,6 +246,71 @@ fn the_inbox_watch_stops_the_worker_at_an_untrusted_imap_server() {
     wait_for(|| !untrusted_statuses(&events).is_empty());
 }
 
+fn silent_server(runtime: &tokio::runtime::Runtime) -> u16 {
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut held_open = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                held_open.push(stream);
+            }
+        });
+        port
+    })
+}
+
+fn sync_statuses(events: &Mutex<Vec<CoreEvent>>) -> Vec<SyncStatus> {
+    events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::SyncState { status, .. } => Some(status.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_sync_while_imap_is_blocked_does_not_show_syncing() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let silent_imap = silent_server(&runtime);
+    let fixture =
+        Fixture::with_servers(runtime, localhost(silent_imap, None), unreachable_server());
+    fixture.block("alice", ServerKind::Imap, &"c".repeat(64));
+    let events = fixture.capture_events();
+    let sync_while_blocked = || {
+        fixture.engine.dispatch(
+            "alice",
+            Command::Sync {
+                mailbox_ids: None,
+                force: false,
+            },
+        );
+        fixture.wait_for_worker();
+        std::thread::sleep(Duration::from_millis(150));
+    };
+
+    sync_while_blocked();
+    sync_while_blocked();
+
+    let statuses = sync_statuses(&events);
+    assert!(
+        matches!(
+            statuses.as_slice(),
+            [SyncStatus::Failed {
+                kind: SyncErrorKind::UntrustedCertificate,
+                ..
+            }]
+        ),
+        "{statuses:?}"
+    );
+
+    fixture.engine.sync_now(Some("alice"));
+    wait_for(|| last_status(&events) == Some(SyncStatus::Syncing));
+}
+
 #[test]
 fn a_held_send_stays_queued_while_smtp_is_blocked() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

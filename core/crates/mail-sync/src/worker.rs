@@ -399,6 +399,10 @@ impl Worker {
         if !self.has_secret() {
             return;
         }
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
+            self.report(Error::UntrustedCertificate(Box::new(certificate)));
+            return;
+        }
         self.set_status(SyncStatus::Syncing);
         let mut result = self.sync_once(mailbox_ids.clone(), force).await;
         if matches!(result, Err(Error::Network(_) | Error::Server(_))) {
