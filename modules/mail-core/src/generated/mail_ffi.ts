@@ -5397,7 +5397,7 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_thread_reminder() !== 19256) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_thread_reminder");
     }
-    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_trust_certificate() !== 43734) {
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_trust_certificate() !== 53850) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_trust_certificate");
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_unlock_account() !== 18429) {
