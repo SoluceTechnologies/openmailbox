@@ -7,12 +7,9 @@ export interface ServerEndpoints {
 
 const sameHost = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
-const otherServer = (server: ServerKind) => (server === ServerKind.Imap ? ServerKind.Smtp : ServerKind.Imap);
-
 export function serverPinnedByCopy(servers: ServerEndpoints, untrusted: UntrustedCertificate): ServerKind | null {
-  const copyTarget = otherServer(untrusted.server);
-  const endpoint = copyTarget === ServerKind.Imap ? servers.imap : servers.smtp;
-  return !endpoint.trustedCertificate && sameHost(endpoint.host, untrusted.host) ? copyTarget : null;
+  if (untrusted.server !== ServerKind.Imap) return null;
+  return !servers.smtp.trustedCertificate && sameHost(servers.smtp.host, untrusted.host) ? ServerKind.Smtp : null;
 }
 
 export function trustEndpoints(servers: ServerEndpoints, untrusted: UntrustedCertificate): ServerEndpoints {

@@ -12,9 +12,16 @@ const imap: ServerEndpoint = { host: 'mail.example.org', port: 993, security: Se
 const smtp: ServerEndpoint = { host: 'Mail.Example.org', port: 465, security: Security.Tls };
 
 describe('trustEndpoints', () => {
-  it('pins the failing server and the same host one', () => {
+  it('pins a failing incoming server and the same host outgoing one', () => {
     expect(trustEndpoints({ imap, smtp }, untrustedCertificate())).toEqual({
       imap: { ...imap, trustedCertificate: SHA256 },
+      smtp: { ...smtp, trustedCertificate: SHA256 },
+    });
+  });
+
+  it('pins only a failing outgoing server, since the incoming one was verified first', () => {
+    expect(trustEndpoints({ imap, smtp }, untrustedCertificate({ server: ServerKind.Smtp, port: 465 }))).toEqual({
+      imap,
       smtp: { ...smtp, trustedCertificate: SHA256 },
     });
   });
