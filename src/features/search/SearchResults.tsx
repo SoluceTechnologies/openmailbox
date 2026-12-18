@@ -7,6 +7,7 @@ import { FlashList } from '@shopify/flash-list';
 import { ChevronRight, Reply, Search } from 'lucide-react-native';
 import { type SearchHit, type ThreadSummary } from '@openmailbox/mail-core';
 
+import { shownMessage } from '@/core/actions';
 import { useSearch } from '@/core/hooks';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
@@ -14,8 +15,11 @@ import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import type { RowSurface } from '@/features/threads/components/ThreadRow';
+import { SelectionToolbar } from '@/features/threads/components/SelectionToolbar';
 import { useThreadActions } from '@/features/threads/useThreadActions';
-import { EmptyState, Typography } from '@/ui/components';
+import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
+import { Button, Checkbox, EmptyState, Typography } from '@/ui/components';
+import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
@@ -60,11 +64,13 @@ function SearchResultRow({
   query,
   surface,
   onOpen,
+  selected,
 }: {
   thread: ThreadSummary;
   query: string;
   surface: RowSurface;
   onOpen: (thread: ThreadSummary) => void;
+  selected?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -81,6 +87,11 @@ function SearchResultRow({
         onAccessibilityAction={surface.onAccessibilityAction}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}
       >
+        {selected !== undefined ? (
+          <View style={styles.checkbox}>
+            <Checkbox checked={selected} onPress={() => onOpen(thread)} accessibilityLabel={senderName} />
+          </View>
+        ) : null}
         <View style={styles.indicator}>
           {!email.isSeen ? (
             <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
@@ -133,8 +144,12 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const threads = useMemo(() => (results.data ?? []).map(threadOfHit), [results.data]);
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
-  const { run, actionsFor, moveTo } = useThreadActions(setMoving);
+  const { run, actionsFor, moveTo } = useThreadActions(setMoving, undefined, shownMessage);
   const actionsOf = useCallback((thread: ThreadSummary) => actionsFor(thread).filter((action) => action !== 'categorize'), [actionsFor]);
+  const selection = useThreadSelection();
+  const { active: selecting, selected, toggle } = selection;
+  const selectedThreads = selectedAmong(selected, threads);
+  const allSelected = everySelected(selected, threads);
 
   const open = useCallback(
     (thread: ThreadSummary) =>
@@ -145,13 +160,23 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const renderItem = useCallback(
     ({ item }: { item: ThreadSummary }) => {
       const actions = actionsOf(item);
+      const onOpen = selecting ? toggle : open;
+      const checked = selecting ? selected.has(item.key) : undefined;
       return (
-        <SwipeableThreadRow thread={item} canArchive={actions.includes('archive')} menuActions={actions} onOpen={open} onAction={run} onMore={setSheetThread}>
-          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={open} />}
+        <SwipeableThreadRow
+          thread={item}
+          canArchive={actions.includes('archive')}
+          menuActions={selecting ? undefined : actions}
+          onOpen={onOpen}
+          onAction={run}
+          onMore={setSheetThread}
+          selected={checked}
+        >
+          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={onOpen} selected={checked} />}
         </SwipeableThreadRow>
       );
     },
-    [actionsOf, open, run, deferredQuery],
+    [actionsOf, open, run, deferredQuery, selecting, selected, toggle],
   );
 
   return (
@@ -160,6 +185,8 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
         data={threads}
         keyExtractor={(thread) => thread.key}
         renderItem={renderItem}
+        extraData={selected}
+        contentContainerStyle={selecting && !NATIVE_CHROME ? styles.aboveToolbar : undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
@@ -170,7 +197,10 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 <SegmentedPicker
                   accessibilityLabel={t('search.title')}
                   value={scope}
-                  onChange={setScope}
+                  onChange={(nextScope) => {
+                    selection.clear();
+                    setScope(nextScope);
+                  }}
                   options={[
                     { value: 'all', label: t('search.allMailboxes') },
                     { value: 'current', label: t('search.currentMailbox') },
@@ -178,11 +208,32 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 />
               </View>
             ) : null}
-            {threads.length > 0 ? (
-              <Typography weight="600" style={[styles.section, { color: colors.textSecondary, borderBottomColor: colors.border }]}>
-                {t('search.topResults')}
-              </Typography>
+            {threads.length > 0 || selecting ? (
+              <View style={[styles.section, { borderBottomColor: colors.border }]}>
+                <Typography weight="600" numberOfLines={1} style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                  {selecting ? t('threads.selectedCount', { count: selectedThreads.length }) : t('search.topResults')}
+                </Typography>
+                {selecting && threads.length > 0 ? (
+                  <Button
+                    variant="link"
+                    inline
+                    hitSlop={12}
+                    style={styles.sectionButton}
+                    title={allSelected ? t('threads.deselectAll') : t('threads.selectAll')}
+                    onPress={() => selection.toggleAll(threads)}
+                  />
+                ) : null}
+                <Button
+                  variant="link"
+                  inline
+                  hitSlop={12}
+                  style={styles.sectionButton}
+                  title={selecting ? t('threads.selectDone') : t('threads.select')}
+                  onPress={selecting ? selection.end : selection.start}
+                />
+              </View>
             ) : null}
+            {selecting && NATIVE_CHROME ? <SelectionToolbar inline threads={selectedThreads} onDone={selection.end} referenceOf={shownMessage} /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -204,6 +255,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
         onSelect={(target) => moving && moveTo(moving, target)}
         onClose={() => setMoving(null)}
       />
+      {selecting && !NATIVE_CHROME ? <SelectionToolbar threads={selectedThreads} onDone={selection.end} referenceOf={shownMessage} /> : null}
     </>
   );
 }
@@ -211,8 +263,12 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
 const styles = StyleSheet.create({
   header: { paddingTop: 8 },
   scope: { paddingHorizontal: 16, paddingBottom: 16 },
-  section: { fontSize: 15, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  section: { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  sectionTitle: { flex: 1, fontSize: 15 },
+  sectionButton: { minHeight: 0, paddingVertical: 0, paddingHorizontal: 0 },
+  aboveToolbar: { paddingBottom: 120 },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 12 },
+  checkbox: { paddingLeft: 14, paddingTop: 20 },
   indicator: { width: 22, alignItems: 'center', paddingTop: 16 },
   unreadDot: { width: 9, height: 9, borderRadius: 4.5 },
   content: { flex: 1, marginLeft: 10, paddingRight: 16, paddingBottom: 12, gap: 1, borderBottomWidth: StyleSheet.hairlineWidth },

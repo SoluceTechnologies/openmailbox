@@ -29,7 +29,7 @@ import { THREAD_ACTION_PRESENTATION } from '@/features/threads/threadActions';
 import { FilterPill } from '@/features/threads/components/FilterPill';
 import { coreFilter, filterSummary } from '@/features/threads/threadFilter';
 import { useThreadActions } from '@/features/threads/useThreadActions';
-import { everySelected, useThreadSelection } from '@/features/threads/useThreadSelection';
+import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
 import { accountColor } from '@/theme';
 import { EmptyState, IconButton, ScreenHeader, Spinner, Typography, ViewContainer } from '@/ui/components';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -152,7 +152,9 @@ export default function MailboxScreen() {
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
   const selection = useThreadSelection();
-  const selectionActions = useSelectionActions([...selection.selected.values()], selection.end);
+  const data = threads.data ?? [];
+  const selectedThreads = selectedAmong(selection.selected, data);
+  const selectionActions = useSelectionActions(selectedThreads, selection.end);
   const threadActions = useThreadActions(setMoving, setCategorizing);
   const { run, actionsFor } = threadActions;
   const { toggle } = selection;
@@ -208,11 +210,10 @@ export default function MailboxScreen() {
 
   const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
   const subtitle = selection.active
-    ? t('threads.selectedCount', { count: selection.selected.size })
+    ? t('threads.selectedCount', { count: selectedThreads.length })
     : [unified || !account ? null : accountName(account, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
     .filter(Boolean)
     .join(' · ');
-  const data = threads.data ?? [];
   const allSelected = selection.active && everySelected(selection.selected, data);
   const toggleAll = () => {
     markKept(data.map((thread) => thread.threadId));
@@ -475,7 +476,7 @@ export default function MailboxScreen() {
         {list}
       </SafeAreaView>
       {selection.active ? (
-        <SelectionToolbar threads={[...selection.selected.values()]} onDone={selection.end} />
+        <SelectionToolbar threads={selectedThreads} onDone={selection.end} />
       ) : (
         <BottomBar composeAccountId={account?.id} left={filterPill()} collapseSearch={filterEnabled} />
       )}

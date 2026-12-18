@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Destination, type Mailbox, type ThreadSummary } from '@openmailbox/mail-core';
 
-import { setThreadFlagged, setThreadRead } from '@/core/actions';
+import { setThreadFlagged, setThreadRead, wholeConversation, type ThreadReference } from '@/core/actions';
 import { openSource } from '@/features/attachments/openAttachment';
 import { useMailboxes } from '@/core/hooks';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -17,7 +17,11 @@ import { clearReminder } from '@/features/reminders/reminders';
 import { deleteThreadsForever, moveWithUndo } from './moves';
 import { availableThreadActions, deletesForGood, indexMailboxes, threadActionContext, type ThreadActionId } from './threadActions';
 
-export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCategorize?: (thread: ThreadSummary) => void) {
+export function useThreadActions(
+  onMove?: (thread: ThreadSummary) => void,
+  onCategorize?: (thread: ThreadSummary) => void,
+  referenceOf: (thread: ThreadSummary) => ThreadReference = wholeConversation,
+) {
   const router = useRouter();
   const { t } = useTranslation();
   const mailboxes = useMailboxes();
@@ -35,6 +39,7 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
 
   const run = useCallback(
     (action: ThreadActionId, thread: ThreadSummary, slideAway?: () => Promise<void>) => {
+      const reference = referenceOf(thread);
       const compose = (mode: ComposeMode) =>
         router.push({
           pathname: '/compose',
@@ -42,7 +47,7 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
         });
       const move = async (destination: Destination, label: string) => {
         await slideAway?.();
-        return moveWithUndo([thread], destination, label);
+        return moveWithUndo([reference], destination, label);
       };
       const work: Promise<unknown> | void = (() => {
         switch (action) {
@@ -61,10 +66,10 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
             return openSource(thread.latest.id, t('reader.source')).catch(() => Alert.alert(t('reader.loadFailed')));
           case 'flag':
           case 'unflag':
-            return setThreadFlagged(thread, action === 'flag');
+            return setThreadFlagged(reference, action === 'flag');
           case 'markRead':
           case 'markUnread':
-            return setThreadRead(thread, action === 'markRead');
+            return setThreadRead(reference, action === 'markRead');
           case 'move':
             return onMove?.(thread);
           case 'categorize':
@@ -78,23 +83,23 @@ export function useThreadActions(onMove?: (thread: ThreadSummary) => void, onCat
             return move(new Destination.Junk(), t('undo.movedToJunk'));
           case 'delete':
             return deletesForGood(threadActionContext(thread, index))
-              ? deleteThreadsForever([thread], slideAway)
+              ? deleteThreadsForever([reference], slideAway)
               : move(new Destination.Trash(), t('undo.trashed'));
         }
       })();
       return Promise.resolve(work).catch(() => undefined);
     },
-    [router, t, index, onMove, onCategorize],
+    [router, t, index, onMove, onCategorize, referenceOf],
   );
 
   const moveTo = useCallback(
     (thread: ThreadSummary, mailbox: Mailbox) =>
       moveWithUndo(
-        [thread],
+        [referenceOf(thread)],
         new Destination.Mailbox({ mailboxId: mailbox.id }),
         t('undo.moved', { mailbox: mailboxName(mailbox, t) }),
       ).catch(() => undefined),
-    [t],
+    [t, referenceOf],
   );
 
   const confirms = useCallback(
