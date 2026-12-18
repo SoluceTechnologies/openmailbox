@@ -731,8 +731,11 @@ impl Worker {
                 }
                 Err(error @ (Error::Network(_) | Error::Auth)) => {
                     let attempts = pending.attempts + 1;
-                    self.store.postpone_operation(
+                    operations::postpone(
+                        &self.store,
+                        &self.account.id,
                         pending.id,
+                        &operation,
                         attempts,
                         now_millis() + operations::backoff_ms(attempts),
                         &error.to_string(),
@@ -748,8 +751,11 @@ impl Worker {
                             message: error.to_string(),
                         });
                     } else {
-                        self.store.postpone_operation(
+                        operations::postpone(
+                            &self.store,
+                            &self.account.id,
                             pending.id,
+                            &operation,
                             attempts,
                             now_millis() + operations::backoff_ms(attempts),
                             &error.to_string(),

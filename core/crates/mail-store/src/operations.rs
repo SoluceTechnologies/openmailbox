@@ -118,12 +118,14 @@ impl Store {
         attempts: u32,
         next_retry_at: i64,
         error: &str,
+        payload: Option<&str>,
     ) -> Result<()> {
         self.write(|transaction| {
             transaction
                 .execute(
-                    "UPDATE pending_op SET in_flight = 0, attempts = ?2, next_retry_at = ?3, last_error = ?4 WHERE id = ?1",
-                    params![id, attempts, next_retry_at, error],
+                    "UPDATE pending_op SET in_flight = 0, attempts = ?2, next_retry_at = ?3, last_error = ?4,
+                       payload = COALESCE(?5, payload) WHERE id = ?1",
+                    params![id, attempts, next_retry_at, error, payload],
                 )
                 .storage()?;
             Ok(())

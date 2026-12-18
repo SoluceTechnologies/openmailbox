@@ -95,11 +95,11 @@ pub fn set_keywords(
         }
         let inherited_add: Vec<Keyword> = previous_add
             .into_iter()
-            .filter(|keyword| !queued_remove.contains(keyword) && !queued_add.contains(keyword))
+            .filter(|keyword| untouched_by(keyword, &queued_add, &queued_remove))
             .collect();
         let inherited_remove: Vec<Keyword> = previous_remove
             .into_iter()
-            .filter(|keyword| !queued_add.contains(keyword) && !queued_remove.contains(keyword))
+            .filter(|keyword| untouched_by(keyword, &queued_add, &queued_remove))
             .collect();
         queued_add.extend(inherited_add);
         queued_remove.extend(inherited_remove);
@@ -118,6 +118,59 @@ pub fn set_keywords(
         &serialize(&operation),
         &rewrites,
     )
+}
+
+pub fn postpone(
+    store: &Store,
+    account_id: &str,
+    id: i64,
+    operation: &Operation,
+    attempts: u32,
+    next_retry_at: i64,
+    error: &str,
+) -> Result<()> {
+    let Operation::SetKeywords {
+        email_ids,
+        add,
+        remove,
+    } = operation
+    else {
+        return store.postpone_operation(id, attempts, next_retry_at, error, None);
+    };
+    let (mut add, mut remove) = (add.clone(), remove.clone());
+    for newer in store.waiting_operations(account_id, "set_keywords")? {
+        let Ok(Operation::SetKeywords {
+            email_ids: newer_ids,
+            add: newer_add,
+            remove: newer_remove,
+        }) = serde_json::from_str(&newer.payload)
+        else {
+            continue;
+        };
+        if newer.id > id && newer_ids == *email_ids {
+            add.retain(|keyword| untouched_by(keyword, &newer_add, &newer_remove));
+            remove.retain(|keyword| untouched_by(keyword, &newer_add, &newer_remove));
+        }
+    }
+    if add.is_empty() && remove.is_empty() {
+        return store.complete_operation(id);
+    }
+    let remaining = Operation::SetKeywords {
+        email_ids: email_ids.clone(),
+        add,
+        remove,
+    };
+    store.postpone_operation(
+        id,
+        attempts,
+        next_retry_at,
+        error,
+        Some(&serialize(&remaining)),
+    )
+}
+
+fn untouched_by(keyword: &Keyword, add: &[Keyword], remove: &[Keyword]) -> bool {
+    !add.contains(keyword) && !remove.contains(keyword)
 }
 
 pub fn enqueue_relocation(
