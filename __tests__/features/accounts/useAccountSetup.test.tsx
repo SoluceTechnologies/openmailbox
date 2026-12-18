@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { CoreError, Security, type ServerConfig } from '@openmailbox/mail-core';
+import { CoreError, Security, ServerKind, type ServerConfig } from '@openmailbox/mail-core';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { readSecret, smtpSecretId } from '@/core/secrets';
@@ -246,6 +246,38 @@ describe('account setup', () => {
       const [configuration] = core.addAccount.mock.calls[2];
       expect(configuration.imap.trustedCertificate).toBeUndefined();
       expect(configuration.smtp.trustedCertificate).toBe(fingerprint);
+    });
+
+    describe('when the outgoing server presents another certificate than the incoming one', () => {
+      const outgoingCertificate = (previouslyTrusted: boolean, sha256: string) =>
+        makeUntrustedCertificate({
+          server: ServerKind.Smtp,
+          host: 'mail.example.org',
+          port: 465,
+          previouslyTrusted,
+          certificate: { ...untrusted.certificate, sha256 },
+        });
+
+      it('asks about it as a new certificate, since the person never reviewed it', async () => {
+        const { result } = await signInUntrusted();
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'bb'.repeat(32)) }));
+
+        await act(() => result.current.certificateTrust.trust());
+
+        expect(result.current.certificateTrust.untrusted?.server).toBe(ServerKind.Smtp);
+        expect(result.current.certificateTrust.untrusted?.previouslyTrusted).toBe(false);
+      });
+
+      it('calls it a change once the person has reviewed the outgoing certificate', async () => {
+        const { result } = await signInUntrusted();
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'bb'.repeat(32)) }));
+        await act(() => result.current.certificateTrust.trust());
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'cc'.repeat(32)) }));
+
+        await act(() => result.current.certificateTrust.trust());
+
+        expect(result.current.certificateTrust.untrusted?.previouslyTrusted).toBe(true);
+      });
     });
   });
 

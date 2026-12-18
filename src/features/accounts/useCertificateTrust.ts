@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { CoreError, type UntrustedCertificate } from '@openmailbox/mail-core';
+import { CoreError, type ServerKind, type UntrustedCertificate } from '@openmailbox/mail-core';
 
-import { keepTrust, trustEndpoints, type ServerEndpoints } from './certificateTrust';
+import { keepTrust, serverPinnedByCopy, trustEndpoints, type ServerEndpoints } from './certificateTrust';
 
 interface CertificateTrustOptions {
   savedEndpoints: ServerEndpoints | null;
@@ -12,6 +12,7 @@ interface CertificateTrustOptions {
 export function useCertificateTrust({ savedEndpoints, editedEndpoints, retry }: CertificateTrustOptions) {
   const [untrusted, setUntrusted] = useState<UntrustedCertificate | null>(null);
   const trustedEndpoints = useRef(savedEndpoints);
+  const serverPinnedWithoutReview = useRef<ServerKind | null>(null);
 
   const withTrustedCertificates = (endpoints: ServerEndpoints): ServerEndpoints => {
     const trusted = trustedEndpoints.current;
@@ -21,13 +22,17 @@ export function useCertificateTrust({ savedEndpoints, editedEndpoints, retry }: 
 
   const reviewFailure = (failure: unknown): boolean => {
     if (!CoreError.UntrustedCertificate.instanceOf(failure)) return false;
-    setUntrusted(failure.inner.certificate);
+    const { certificate } = failure.inner;
+    setUntrusted(certificate.server === serverPinnedWithoutReview.current ? { ...certificate, previouslyTrusted: false } : certificate);
     return true;
   };
 
   const trust = async () => {
     if (!untrusted || !editedEndpoints) return;
-    trustedEndpoints.current = trustEndpoints(withTrustedCertificates(editedEndpoints), untrusted);
+    const endpoints = withTrustedCertificates(editedEndpoints);
+    const stillUnreviewed = serverPinnedWithoutReview.current === untrusted.server ? null : serverPinnedWithoutReview.current;
+    serverPinnedWithoutReview.current = serverPinnedByCopy(endpoints, untrusted) ?? stillUnreviewed;
+    trustedEndpoints.current = trustEndpoints(endpoints, untrusted);
     setUntrusted(null);
     await retry();
   };

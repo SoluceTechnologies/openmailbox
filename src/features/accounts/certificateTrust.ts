@@ -7,12 +7,20 @@ export interface ServerEndpoints {
 
 const sameHost = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
+const otherServer = (server: ServerKind) => (server === ServerKind.Imap ? ServerKind.Smtp : ServerKind.Imap);
+
+export function serverPinnedByCopy(servers: ServerEndpoints, untrusted: UntrustedCertificate): ServerKind | null {
+  const copyTarget = otherServer(untrusted.server);
+  const endpoint = copyTarget === ServerKind.Imap ? servers.imap : servers.smtp;
+  return !endpoint.trustedCertificate && sameHost(endpoint.host, untrusted.host) ? copyTarget : null;
+}
+
 export function trustEndpoints(servers: ServerEndpoints, untrusted: UntrustedCertificate): ServerEndpoints {
-  const trust = (endpoint: ServerEndpoint, server: ServerKind): ServerEndpoint => {
-    const serverFailed = untrusted.server === server;
-    const sameHostNotYetTrusted = !endpoint.trustedCertificate && sameHost(endpoint.host, untrusted.host);
-    return serverFailed || sameHostNotYetTrusted ? { ...endpoint, trustedCertificate: untrusted.certificate.sha256 } : endpoint;
-  };
+  const copyTarget = serverPinnedByCopy(servers, untrusted);
+  const trust = (endpoint: ServerEndpoint, server: ServerKind): ServerEndpoint =>
+    untrusted.server === server || copyTarget === server
+      ? { ...endpoint, trustedCertificate: untrusted.certificate.sha256 }
+      : endpoint;
   return { imap: trust(servers.imap, ServerKind.Imap), smtp: trust(servers.smtp, ServerKind.Smtp) };
 }
 
