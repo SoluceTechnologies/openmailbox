@@ -346,7 +346,8 @@ impl Engine {
         let email = email.trim();
         self.ensure_new(email)?;
         let configuration = proto_imap::oauth_configuration(&servers.imap, email)
-            .await?
+            .await
+            .map_err(untrusted_as_network)?
             .ok_or_else(|| Error::Server("this server does not offer OAuth sign-in".into()))?;
         let metadata = mail_auth::server::discover(&configuration).await?;
         let server = mail_auth::server::register(&metadata).await?;
@@ -1369,7 +1370,22 @@ fn announce_new_mail(
 fn refused_sign_in(error: Error, host: &str, email: &str) -> Error {
     match error {
         Error::Auth => Error::Server(format!("{host} refused the sign-in of {email}")),
+        other => untrusted_as_network(other),
+    }
+}
+
+fn untrusted_as_network(error: Error) -> Error {
+    match error {
+        Error::UntrustedCertificate(_) => Error::Network(error.to_string()),
         other => other,
+    }
+}
+
+pub(crate) fn trust_offered(authentication: Authentication, error: Error) -> Error {
+    if authentication == Authentication::Password {
+        error
+    } else {
+        untrusted_as_network(error)
     }
 }
 
@@ -1426,7 +1442,10 @@ impl InboxWatch {
     }
 
     async fn connect(&self, credential: &Credential) -> Option<proto_imap::ImapConnection> {
-        match proto_imap::connect(&self.account.imap, &self.account.username, credential).await {
+        match proto_imap::connect(&self.account.imap, &self.account.username, credential)
+            .await
+            .map_err(|error| trust_offered(self.account.authentication, error))
+        {
             Ok(connection) => Some(connection),
             Err(Error::UntrustedCertificate(certificate)) => {
                 self.blocks.hold(*certificate);

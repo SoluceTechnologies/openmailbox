@@ -377,7 +377,9 @@ impl Worker {
             return Err(Error::UntrustedCertificate(Box::new(certificate)));
         }
         let credential = self.credential().await?;
-        proto_imap::connect(&self.account.imap, &self.account.username, &credential).await
+        proto_imap::connect(&self.account.imap, &self.account.username, &credential)
+            .await
+            .map_err(|error| crate::trust_offered(self.account.authentication, error))
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
@@ -1023,7 +1025,8 @@ impl Worker {
                     recipients,
                     raw.as_bytes(),
                 )
-                .await;
+                .await
+                .map_err(|error| crate::trust_offered(self.account.authentication, error));
                 let filed_by_server = match sent {
                     Ok(()) => self.account.is_gmail(),
                     Err(error) if sends_through_graph(self.account.authentication, &error) => {

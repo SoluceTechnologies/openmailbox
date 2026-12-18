@@ -1787,14 +1787,18 @@ impl Fixture {
         imap: ServerEndpoint,
         smtp: ServerEndpoint,
     ) -> Fixture {
+        let mut alice = account("alice");
+        alice.imap = imap;
+        alice.smtp = smtp;
+        Fixture::with_account(runtime, alice)
+    }
+
+    fn with_account(runtime: tokio::runtime::Runtime, alice: Account) -> Fixture {
         let directory =
             std::env::temp_dir().join(format!("mail-sync-certificate-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         {
             let store = Store::open(&directory.join("mail.db")).unwrap();
-            let mut alice = account("alice");
-            alice.imap = imap;
-            alice.smtp = smtp;
             store.insert_account(&alice).unwrap();
             store
                 .replace_mailboxes(
@@ -2203,4 +2207,86 @@ fn trust_is_refused_for_oauth_accounts() {
             .trusted_certificate,
         None
     );
+}
+
+#[test]
+fn an_oauth_account_behind_an_untrusted_certificate_keeps_retrying_as_before() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let smtp = smtp_server(&runtime);
+    let mut alice = account("alice");
+    alice.authentication = Authentication::Google;
+    alice.imap = localhost(imap.port, None);
+    alice.smtp = localhost(smtp.port, None);
+    let fixture = Fixture::with_account(runtime, alice);
+    *fixture.engine.accounts()["alice"].tokens.blocking_lock() =
+        Some(("access".into(), now_millis() + 3_600_000));
+    let events = fixture.capture_events();
+    let (_, email_ids) = fixture.deliver(fixture.id(MailboxRole::Inbox), 1);
+    operations::enqueue(&fixture.engine.store, "alice", &hello()).unwrap();
+    operations::set_keywords(
+        &fixture.engine.store,
+        "alice",
+        &email_ids,
+        &[Keyword::Flagged],
+        &[],
+    )
+    .unwrap();
+    let attempted = |kind: &str| {
+        fixture
+            .waiting(kind)
+            .first()
+            .is_some_and(|operation| operation.attempts >= 1)
+    };
+    let held = || fixture.engine.accounts()["alice"].blocks.any();
+
+    fixture.engine.dispatch("alice", Command::DrainOperations);
+
+    wait_for(|| attempted("send") && attempted("set_keywords"));
+    wait_for(|| {
+        matches!(
+            last_status(&events),
+            Some(SyncStatus::Failed {
+                kind: SyncErrorKind::Network,
+                ..
+            })
+        )
+    });
+    assert!(!held());
+    assert!(untrusted_statuses(&events).is_empty());
+
+    let before_watch = connections(&imap);
+    fixture.engine.set_background_watch(true);
+    wait_for(|| connections(&imap) >= before_watch + 2);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!held());
+    assert!(untrusted_statuses(&events).is_empty());
+}
+
+#[test]
+fn an_oauth_sign_in_reports_an_untrusted_certificate_as_before() {
+    let untrusted = Error::UntrustedCertificate(Box::new(untrusted_smtp_certificate(
+        "smtp.example.org",
+        &"b".repeat(64),
+    )));
+    assert!(matches!(
+        refused_sign_in(untrusted, "smtp.example.org", "alice@example.com"),
+        Error::Network(_)
+    ));
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let imap = imap_server(&runtime);
+    let directory =
+        std::env::temp_dir().join(format!("mail-sync-oauth-trust-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+    let refused = runtime.block_on(engine.begin_server_sign_in(
+        "alice@example.com",
+        ServerConfig {
+            imap: localhost(imap.port, None),
+            smtp: localhost(imap.port, None),
+            username: "alice@example.com".into(),
+            smtp_username: None,
+        },
+    ));
+    assert!(matches!(refused, Err(Error::Network(_))), "{refused:?}");
 }
