@@ -208,6 +208,23 @@ impl Store {
             .storage()
     }
 
+    pub fn unified_thread_email_ids(&self, mailbox_id: i64, thread_id: i64) -> Result<Vec<i64>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT e.id FROM email e
+                 WHERE e.thread_id = ?2
+                   AND EXISTS (SELECT 1 FROM email_mailbox em JOIN mailbox m ON m.id = em.mailbox_id
+                     WHERE em.email_id = e.id AND (em.mailbox_id = ?1 OR m.role = 'inbox' OR m.in_unified = 1))",
+            )
+            .storage()?;
+        statement
+            .query_map([mailbox_id, thread_id], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
     pub fn email_mailboxes(
         &self,
         email_ids: &[i64],

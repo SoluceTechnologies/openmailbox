@@ -10,6 +10,7 @@ import { MailboxRole, type ThreadSummary } from '@openmailbox/mail-core';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 
 import { BottomBar } from '@/components/BottomBar';
+import { conversationInAllInboxes, wholeConversation } from '@/core/actions';
 import { EMPTY_THREAD_FILTER, useAccounts, useCategoriesWithNewMail, useMailboxes, useThreads } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { queryClient, UNIFIED_SCOPE } from '@/core/queryClient';
@@ -154,8 +155,9 @@ export default function MailboxScreen() {
   const selection = useThreadSelection();
   const data = threads.data ?? [];
   const selectedThreads = selectedAmong(selection.selected, data);
-  const selectionActions = useSelectionActions(selectedThreads, selection.end);
-  const threadActions = useThreadActions(setMoving, setCategorizing);
+  const referenceOf = unified ? conversationInAllInboxes : wholeConversation;
+  const selectionActions = useSelectionActions(selectedThreads, selection.end, referenceOf);
+  const threadActions = useThreadActions(setMoving, setCategorizing, referenceOf);
   const { run, actionsFor } = threadActions;
   const { toggle } = selection;
   const runThreadAction = useCallback(
@@ -185,9 +187,12 @@ export default function MailboxScreen() {
         });
         return;
       }
-      router.push({ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } });
+      router.push({
+        pathname: '/thread/[threadId]',
+        params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(unified ? { unified: '1' } : {}) },
+      });
     },
-    [markKept, router, drafts],
+    [markKept, router, drafts, unified],
   );
 
   const renderItem = useCallback(
@@ -203,9 +208,10 @@ export default function MailboxScreen() {
         onMore={setSheetThread}
         selected={selection.active ? selection.selected.has(item.key) : undefined}
         showRecipients={showRecipients}
+        unified={unified}
       />
     ),
-    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients],
+    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, unified],
   );
 
   const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
@@ -476,7 +482,7 @@ export default function MailboxScreen() {
         {list}
       </SafeAreaView>
       {selection.active ? (
-        <SelectionToolbar threads={selectedThreads} onDone={selection.end} />
+        <SelectionToolbar threads={selectedThreads} onDone={selection.end} referenceOf={referenceOf} />
       ) : (
         <BottomBar composeAccountId={account?.id} left={filterPill()} collapseSearch={filterEnabled} />
       )}

@@ -1210,6 +1210,25 @@ impl MailCore {
         .await
     }
 
+    pub async fn set_unified_thread_keywords(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        add: Vec<Keyword>,
+        remove: Vec<Keyword>,
+    ) -> CoreResult<()> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        self.blocking(move |engine| {
+            engine.set_unified_thread_keywords(
+                mailbox_id,
+                thread_id,
+                &keywords(add),
+                &keywords(remove),
+            )
+        })
+        .await
+    }
+
     pub async fn move_thread(
         &self,
         mailbox_id: String,

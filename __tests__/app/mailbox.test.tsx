@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Dimensions } from 'react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Category, Destination, MailboxRole } from '@openmailbox/mail-core';
+import { Category, Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import MailboxScreen from '../../app/mailbox/[id]';
 import { EMPTY_THREAD_FILTER } from '@/core/hooks';
@@ -237,13 +237,42 @@ describe('thread list', () => {
     timing.mockRestore();
   });
 
-  it('opens a thread in the mailbox it was listed from', async () => {
+  it('opens a thread of All Inboxes in the mailbox it was listed from, as part of All Inboxes', async () => {
+    renderWithProviders(<MailboxScreen />);
+    fireEvent.press(await screen.findByText('Facture disponible'));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/thread/[threadId]',
+      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox', unified: '1' },
+    });
+  });
+
+  it('opens a thread of a mailbox in that mailbox only', async () => {
+    mockParams = { id: 'mailbox-inbox' };
     renderWithProviders(<MailboxScreen />);
     fireEvent.press(await screen.findByText('Facture disponible'));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/thread/[threadId]',
       params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox' },
     });
+  });
+
+  it('reads a conversation of All Inboxes in every inbox from the swipe, and only in its mailbox elsewhere', async () => {
+    useSettingsStore.setState({ swipeRight: 'read' });
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.RIGHT));
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Read' })[0]));
+    expect(core.setUnifiedThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []);
+    expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    screen.unmount();
+
+    mockParams = { id: 'mailbox-inbox' };
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.RIGHT));
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Read' })[0]));
+    expect(core.setThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []);
+    expect(core.setUnifiedThreadKeywords).toHaveBeenCalledTimes(1);
   });
 
   it('opens a draft in the composer to keep writing it, listed under its recipients', async () => {
@@ -278,6 +307,7 @@ describe('thread list', () => {
     expect(await screen.findByText('Bonjour, voici la facture du mois.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Reply All' })).toBeOnTheScreen();
     expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    expect(core.setUnifiedThreadKeywords).not.toHaveBeenCalled();
   });
 
   it('moves junk back to the inbox from the preview', async () => {
@@ -405,6 +435,23 @@ describe('thread list', () => {
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
       expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-2']]);
+    });
+
+    it('marks the selected conversations of All Inboxes read in every inbox', async () => {
+      renderWithProviders(<MailboxScreen />);
+      await screen.findByText('Devis signé');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Facture disponible'));
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      fireEvent.press(screen.getByRole('button', { name: 'Mark' }));
+      await act(async () => fireEvent.press(await screen.findByText('Read')));
+
+      expect(core.setUnifiedThreadKeywords.mock.calls).toEqual([
+        ['mailbox-inbox', 'thread-2', [Keyword.Seen], []],
+        ['bob-inbox', 'thread-3', [Keyword.Seen], []],
+      ]);
+      expect(core.setThreadKeywords).not.toHaveBeenCalled();
     });
 
     it('archives threads of two accounts with one undo', async () => {

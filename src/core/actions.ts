@@ -2,9 +2,15 @@ import { Keyword, type Draft, type ThreadSummary } from '@openmailbox/mail-core'
 
 import { mailCore } from './mailCore';
 
-export type ThreadReference = Pick<ThreadSummary, 'mailboxId' | 'threadId'> & { emailIds?: string[] };
+export type ThreadReference = Pick<ThreadSummary, 'mailboxId' | 'threadId'> & { emailIds?: string[]; unified?: boolean };
 
 export const wholeConversation = (thread: ThreadSummary): ThreadReference => thread;
+
+export const conversationInAllInboxes = (thread: ThreadSummary): ThreadReference => ({
+  mailboxId: thread.mailboxId,
+  threadId: thread.threadId,
+  unified: true,
+});
 
 export const shownMessage = (thread: ThreadSummary): ThreadReference => ({
   mailboxId: thread.mailboxId,
@@ -13,8 +19,9 @@ export const shownMessage = (thread: ThreadSummary): ThreadReference => ({
 });
 
 function setKeywordsOf(reference: ThreadReference, add: Keyword[], remove: Keyword[]): Promise<void> {
-  return reference.emailIds
-    ? mailCore().setKeywords(reference.emailIds, add, remove)
+  if (reference.emailIds) return mailCore().setKeywords(reference.emailIds, add, remove);
+  return reference.unified
+    ? mailCore().setUnifiedThreadKeywords(reference.mailboxId, reference.threadId, add, remove)
     : mailCore().setThreadKeywords(reference.mailboxId, reference.threadId, add, remove);
 }
 

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react-native';
 import { Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
 
-import { setThreadRead } from '@/core/actions';
+import { conversationInAllInboxes, setThreadRead, wholeConversation } from '@/core/actions';
 import { useThreadEmails, useThreadReminder } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { queryClient, queryKeys } from '@/core/queryClient';
@@ -49,7 +49,8 @@ function threadOpening(emails: EmailSummary[]) {
 }
 
 export default function ThreadScreen() {
-  const { threadId, mailboxId } = useLocalSearchParams<{ threadId: string; mailboxId?: string }>();
+  const { threadId, mailboxId, unified } = useLocalSearchParams<{ threadId: string; mailboxId?: string; unified?: string }>();
+  const inAllInboxes = unified === '1';
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -83,7 +84,7 @@ export default function ThreadScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
-  const threadActions = useThreadActions(setMoving, setCategorizing);
+  const threadActions = useThreadActions(setMoving, setCategorizing, inAllInboxes ? conversationInAllInboxes : wholeConversation);
 
   const title = emails.length >= 2 ? t('reader.messageCount', { count: emails.length }) : '';
   const latest = emails[emails.length - 1];
@@ -136,10 +137,10 @@ export default function ThreadScreen() {
       markedOpening.current = true;
       if (start.unreadIds.length === 0) return;
       const markRead = mailboxId
-        ? setThreadRead({ mailboxId, threadId }, true)
+        ? setThreadRead({ mailboxId, threadId, unified: inAllInboxes }, true)
         : mailCore().setKeywords(start.unreadIds, [Keyword.Seen], []);
       markRead.catch(() => undefined);
-    }, [start, isPreview, mailboxId, threadId]),
+    }, [start, isPreview, mailboxId, threadId, inAllInboxes]),
   );
 
   useEffect(() => {

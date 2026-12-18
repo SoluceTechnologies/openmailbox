@@ -22,4 +22,14 @@ describe('thread actions', () => {
     await setThreadFlagged(thread, true);
     expect(core.setThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Flagged], []);
   });
+
+  it('acts on every inbox copy of a conversation listed in All Inboxes', async () => {
+    await setThreadRead({ ...thread, unified: true }, true);
+    await setThreadFlagged({ ...thread, unified: true }, false);
+    expect(core.setUnifiedThreadKeywords.mock.calls).toEqual([
+      ['mailbox-inbox', 'thread-1', [Keyword.Seen], []],
+      ['mailbox-inbox', 'thread-1', [], [Keyword.Flagged]],
+    ]);
+    expect(core.setThreadKeywords).not.toHaveBeenCalled();
+  });
 });

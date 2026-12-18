@@ -821,6 +821,20 @@ impl Engine {
         )
     }
 
+    pub fn set_unified_thread_keywords(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+        add: &[Keyword],
+        remove: &[Keyword],
+    ) -> Result<()> {
+        self.set_keywords(
+            &self.store.unified_thread_email_ids(mailbox_id, thread_id)?,
+            add,
+            remove,
+        )
+    }
+
     pub fn move_thread(
         &self,
         mailbox_id: i64,

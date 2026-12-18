@@ -35,10 +35,11 @@ interface SwipeableThreadRowProps {
   onMore: (thread: ThreadSummary) => void;
   selected?: boolean;
   showRecipients?: boolean;
+  unified?: boolean;
   children?: (surface: RowSurface) => ReactNode;
 }
 
-function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, children }: SwipeableThreadRowProps) {
+function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
   const { t } = useTranslation();
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
@@ -118,7 +119,13 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
         enabled={!selecting}
       >
         {NATIVE_CHROME && menuActions ? (
-          <Link href={{ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } }} asChild>
+          <Link
+            href={{
+              pathname: '/thread/[threadId]',
+              params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(unified ? { unified: '1' } : {}) },
+            }}
+            asChild
+          >
             <Link.Trigger>
               {children?.(surface) ?? (
                 <ThreadRow thread={thread} surface={surface} accountAccent={accountAccent} onOpen={onOpen} showRecipients={showRecipients} />
