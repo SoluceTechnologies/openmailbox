@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useTheme } from 'expo-router';
+import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Destination, type ThreadSummary } from '@openmailbox/mail-core';
 
@@ -22,8 +22,6 @@ import {
 } from '../threadActions';
 
 export type MarkAction = 'markRead' | 'markUnread' | 'flag' | 'unflag';
-
-const MARK_ACTIONS: MarkAction[] = ['markRead', 'markUnread', 'flag', 'unflag'];
 
 export interface SelectionActions {
   empty: boolean;
@@ -88,46 +86,13 @@ export function useSelectionActions(selected: ThreadSummary[], onDone: () => voi
   };
 }
 
-export function NativeSelectionToolbar({ actions }: { actions: SelectionActions }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  return (
-    <Stack.Toolbar placement="bottom">
-      <Stack.Toolbar.Menu icon="flag.badge.ellipsis" accessibilityLabel={t('threads.mark')} disabled={actions.empty}>
-        {MARK_ACTIONS.map((action) => (
-          <Stack.Toolbar.MenuAction key={action} icon={THREAD_ACTION_PRESENTATION[action].symbol} onPress={() => actions.mark(action)}>
-            {t(THREAD_ACTION_PRESENTATION[action].label)}
-          </Stack.Toolbar.MenuAction>
-        ))}
-      </Stack.Toolbar.Menu>
-      <Stack.Toolbar.Spacer />
-      <Stack.Toolbar.Button
-        icon={THREAD_ACTION_PRESENTATION.move.symbol}
-        accessibilityLabel={t('threads.move')}
-        disabled={!actions.canMove}
-        onPress={actions.move}
-      />
-      <Stack.Toolbar.Spacer />
-      {actions.canArchive ? (
-        <Stack.Toolbar.Button icon={THREAD_ACTION_PRESENTATION.archive.symbol} accessibilityLabel={t('threads.archive')} onPress={actions.archive} />
-      ) : null}
-      <Stack.Toolbar.Button
-        icon={THREAD_ACTION_PRESENTATION.delete.symbol}
-        accessibilityLabel={t('threads.delete')}
-        tintColor={colors.danger}
-        disabled={actions.empty}
-        onPress={actions.remove}
-      />
-    </Stack.Toolbar>
-  );
-}
-
 interface SelectionToolbarProps {
   threads: ThreadSummary[];
   onDone: () => void;
+  inline?: boolean;
 }
 
-export function SelectionToolbar({ threads, onDone }: SelectionToolbarProps) {
+export function SelectionToolbar({ threads, onDone, inline = false }: SelectionToolbarProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -150,10 +115,11 @@ export function SelectionToolbar({ threads, onDone }: SelectionToolbarProps) {
   return (
     <>
       <View
-        style={[
-          styles.bar,
-          { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderTopColor: colors.border },
-        ]}
+        style={
+          inline
+            ? [styles.row, { borderBottomColor: colors.border }]
+            : [styles.row, styles.bar, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderTopColor: colors.border }]
+        }
       >
         {button('flag', () => setMarking(true), actions.empty, t('threads.mark'))}
         {button('move', actions.move, !actions.canMove)}
@@ -176,14 +142,6 @@ export function SelectionToolbar({ threads, onDone }: SelectionToolbarProps) {
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  row: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderBottomWidth: 0, borderTopWidth: StyleSheet.hairlineWidth },
 });

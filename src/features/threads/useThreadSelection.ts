@@ -7,8 +7,6 @@ export const everySelected = (selected: Map<string, ThreadSummary>, threads: Thr
 export const selectedAmong = (selected: Map<string, ThreadSummary>, threads: ThreadSummary[]) =>
   threads.filter((thread) => selected.has(thread.key));
 
-export type ThreadSelection = ReturnType<typeof useThreadSelection>;
-
 export function useThreadSelection() {
   const [active, setActive] = useState(false);
   const [selected, setSelected] = useState<Map<string, ThreadSummary>>(() => new Map());

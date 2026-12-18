@@ -19,16 +19,17 @@ import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { categoryOf, filterOf } from '@/features/categories/categories';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
-import { SearchResults, useSearchResults } from '@/features/search/SearchResults';
+import { SearchResults } from '@/features/search/SearchResults';
 import { useIsSyncing, useSyncLabel } from '@/features/sync/useSyncLabel';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { ThreadPreview } from '@/features/threads/components/ThreadPreview';
-import { NativeSelectionToolbar, SelectionToolbar, useSelectionActions } from '@/features/threads/components/SelectionToolbar';
+import { SelectionToolbar, useSelectionActions, type MarkAction } from '@/features/threads/components/SelectionToolbar';
+import { THREAD_ACTION_PRESENTATION } from '@/features/threads/threadActions';
 import { FilterPill } from '@/features/threads/components/FilterPill';
 import { coreFilter, filterSummary } from '@/features/threads/threadFilter';
 import { useThreadActions } from '@/features/threads/useThreadActions';
-import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
+import { everySelected, useThreadSelection } from '@/features/threads/useThreadSelection';
 import { accountColor } from '@/theme';
 import { EmptyState, IconButton, ScreenHeader, Spinner, Typography, ViewContainer } from '@/ui/components';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -37,6 +38,7 @@ import { haptic } from '@/utils/haptics';
 import { goBack } from '@/utils/navigation';
 
 const MINIMUM_REFRESH_MS = 700;
+const MARK_ACTIONS: MarkAction[] = ['markRead', 'markUnread', 'flag', 'unflag'];
 
 function usePullToRefresh(accountIds: string[]) {
   const syncing = useIsSyncing(accountIds);
@@ -131,8 +133,6 @@ export default function MailboxScreen() {
     () => (unified ? mailboxes.filter((candidate) => candidate.role === MailboxRole.Inbox) : mailbox ? [mailbox] : []),
     [unified, mailboxes, mailbox],
   );
-  const scopedMailboxIds = useMemo(() => scopedMailboxes.map((candidate) => candidate.id), [scopedMailboxes]);
-  const search = useSearchResults(query, scopedMailboxIds);
   const unreadCount = scopedMailboxes.reduce((total, candidate) => total + candidate.unreadCount, 0);
   const syncLabel = useSyncLabel(accountIds);
   const { refreshing, refresh } = usePullToRefresh(accountIds);
@@ -152,16 +152,7 @@ export default function MailboxScreen() {
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
   const selection = useThreadSelection();
-  const data = threads.data ?? [];
-  const listed = searching ? search.threads : data;
-  const selectedThreads = searching ? selectedAmong(selection.selected, search.threads) : [...selection.selected.values()];
-  const endSelection = () => {
-    selection.end();
-    if (!searching) return;
-    setQuery('');
-    setSearchActive(false);
-  };
-  const selectionActions = useSelectionActions(selectedThreads, endSelection);
+  const selectionActions = useSelectionActions([...selection.selected.values()], selection.end);
   const threadActions = useThreadActions(setMoving, setCategorizing);
   const { run, actionsFor } = threadActions;
   const { toggle } = selection;
@@ -221,10 +212,11 @@ export default function MailboxScreen() {
     : [unified || !account ? null : accountName(account, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
     .filter(Boolean)
     .join(' · ');
-  const allSelected = selection.active && everySelected(selection.selected, listed);
+  const data = threads.data ?? [];
+  const allSelected = selection.active && everySelected(selection.selected, data);
   const toggleAll = () => {
-    if (!searching) markKept(data.map((thread) => thread.threadId));
-    selection.toggleAll(listed);
+    markKept(data.map((thread) => thread.threadId));
+    selection.toggleAll(data);
   };
   const compose = () => router.push({ pathname: '/compose', params: account ? { accountId: account.id } : {} });
   const loadOlder = () => {
@@ -233,7 +225,7 @@ export default function MailboxScreen() {
 
   const searchResults = searching ? (
     <Animated.View entering={FadeIn} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
-      <SearchResults search={search} selection={selection} />
+      <SearchResults query={query} currentMailboxIds={scopedMailboxes.map((candidate) => candidate.id)} />
     </Animated.View>
   ) : null;
   const list = (
@@ -375,7 +367,7 @@ export default function MailboxScreen() {
           {LIQUID_GLASS || selection.active ? null : (
             <Stack.Toolbar.Button icon="square.and.pencil" accessibilityLabel={t('compose.newMessage')} onPress={compose} />
           )}
-          <Stack.Toolbar.Button onPress={selection.active ? endSelection : selection.start} disabled={!selection.active && listed.length === 0}>
+          <Stack.Toolbar.Button onPress={selection.active ? selection.end : selection.start} disabled={!selection.active && data.length === 0}>
             {selection.active ? t('threads.selectDone') : t('threads.select')}
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
@@ -386,7 +378,37 @@ export default function MailboxScreen() {
                 {allSelected ? t('threads.deselectAll') : t('threads.selectAll')}
               </Stack.Toolbar.Button>
             </Stack.Toolbar>
-            <NativeSelectionToolbar actions={selectionActions} />
+            <Stack.Toolbar placement="bottom">
+              <Stack.Toolbar.Menu icon="flag.badge.ellipsis" accessibilityLabel={t('threads.mark')} disabled={selectionActions.empty}>
+                {MARK_ACTIONS.map((action) => (
+                  <Stack.Toolbar.MenuAction key={action} icon={THREAD_ACTION_PRESENTATION[action].symbol} onPress={() => selectionActions.mark(action)}>
+                    {t(THREAD_ACTION_PRESENTATION[action].label)}
+                  </Stack.Toolbar.MenuAction>
+                ))}
+              </Stack.Toolbar.Menu>
+              <Stack.Toolbar.Spacer />
+              <Stack.Toolbar.Button
+                icon={THREAD_ACTION_PRESENTATION.move.symbol}
+                accessibilityLabel={t('threads.move')}
+                disabled={!selectionActions.canMove}
+                onPress={selectionActions.move}
+              />
+              <Stack.Toolbar.Spacer />
+              {selectionActions.canArchive ? (
+                <Stack.Toolbar.Button
+                  icon={THREAD_ACTION_PRESENTATION.archive.symbol}
+                  accessibilityLabel={t('threads.archive')}
+                  onPress={selectionActions.archive}
+                />
+              ) : null}
+              <Stack.Toolbar.Button
+                icon={THREAD_ACTION_PRESENTATION.delete.symbol}
+                accessibilityLabel={t('threads.delete')}
+                tintColor={colors.danger}
+                disabled={selectionActions.empty}
+                onPress={selectionActions.remove}
+              />
+            </Stack.Toolbar>
           </>
         ) : (
           <>
@@ -395,7 +417,6 @@ export default function MailboxScreen() {
                 placement={LIQUID_GLASS && filterEnabled ? 'integratedButton' : 'automatic'}
                 placeholder={t('search.placeholder')}
                 hideWhenScrolling={false}
-                hideNavigationBar={false}
                 onChangeText={(event) => setQuery(event.nativeEvent.text)}
                 onFocus={() => setSearchActive(true)}
                 onCancelButtonPress={() => {
@@ -446,15 +467,15 @@ export default function MailboxScreen() {
               round
               size={40}
               label={selection.active ? t('threads.selectDone') : t('threads.select')}
-              onPress={selection.active ? endSelection : selection.start}
-              disabled={!selection.active && listed.length === 0}
+              onPress={selection.active ? selection.end : selection.start}
+              disabled={!selection.active && data.length === 0}
             />
           }
         />
         {list}
       </SafeAreaView>
       {selection.active ? (
-        <SelectionToolbar threads={selectedThreads} onDone={endSelection} />
+        <SelectionToolbar threads={[...selection.selected.values()]} onDone={selection.end} />
       ) : (
         <BottomBar composeAccountId={account?.id} left={filterPill()} collapseSearch={filterEnabled} />
       )}

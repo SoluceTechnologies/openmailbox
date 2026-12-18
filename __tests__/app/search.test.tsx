@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { FlashList } from '@shopify/flash-list';
 import { Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import SearchScreen from '../../app/search';
@@ -64,7 +65,6 @@ describe('search screen', () => {
       await screen.findByText('Relance facture');
       fireEvent.press(screen.getByRole('button', { name: 'Select' }));
       expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-      expect(screen.getByLabelText('Search')).toHaveProp('editable', false);
 
       fireEvent.press(screen.getByText('Re: Devis signé'));
       fireEvent.press(screen.getByText('Relance facture'));
@@ -78,6 +78,18 @@ describe('search screen', () => {
         ['bob-inbox', 'thread-9'],
       ]);
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+      expect(screen.getByText('Relance facture')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Search')).toHaveProp('value', 'claire');
+    });
+
+    it('keeps the last results reachable above the selection toolbar', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      expect(screen.UNSAFE_getByType(FlashList).props.contentContainerStyle).toBeUndefined();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+
+      expect(screen.UNSAFE_getByType(FlashList).props.contentContainerStyle).toEqual({ paddingBottom: 120 });
     });
 
     it('marks a conversation read once when several of its results are selected', async () => {
@@ -117,14 +129,14 @@ describe('search screen', () => {
       renderWithProviders(<SearchScreen />);
       await screen.findByText('Relance facture');
       fireEvent.press(screen.getByRole('button', { name: 'Select' }));
-      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
       fireEvent.press(screen.getByText('Devis signé'));
 
       fireEvent.press(screen.getByRole('button', { name: 'Done' }));
 
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Back' })).toBeOnTheScreen();
-      expect(screen.getByLabelText('Search')).toHaveProp('editable', true);
+      expect(screen.getByText('Devis signé')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Select' })).toBeOnTheScreen();
+      expect(screen.getByLabelText('Search')).toHaveProp('value', 'claire');
       expect(core.moveThread).not.toHaveBeenCalled();
       expect(core.setThreadKeywords).not.toHaveBeenCalled();
     });
