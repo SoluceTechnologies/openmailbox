@@ -516,9 +516,13 @@ impl ImapConnection {
     }
 
     pub async fn select(&mut self, remote_name: &str) -> Result<MailboxStatus> {
-        let mailbox =
-            select_complete(&mut self.session, remote_name, self.capabilities.condstore).await?;
-        self.selected = Some(remote_name.to_owned());
+        let mailbox = select_complete(
+            &mut self.session,
+            &mut self.selected,
+            remote_name,
+            self.capabilities.condstore,
+        )
+        .await?;
         Ok(MailboxStatus {
             messages: mailbox.exists,
             unseen: mailbox.unseen.unwrap_or_default(),
@@ -818,18 +822,22 @@ fn complete(mailbox: async_imap::types::Mailbox) -> Result<async_imap::types::Ma
 
 async fn select_complete<T>(
     session: &mut async_imap::Session<T>,
+    selected: &mut Option<String>,
     remote_name: &str,
     condstore: bool,
 ) -> Result<async_imap::types::Mailbox>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
+    *selected = None;
     let mailbox = if condstore {
         timed(session.select_condstore(remote_name)).await?
     } else {
         timed(session.select(remote_name)).await?
     };
-    complete(mailbox)
+    let mailbox = complete(mailbox)?;
+    *selected = Some(remote_name.to_owned());
+    Ok(mailbox)
 }
 
 async fn status_complete<T>(
