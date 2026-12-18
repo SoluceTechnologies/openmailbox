@@ -65,6 +65,8 @@ const MailboxRow = memo(function MailboxRow({ mailbox, title, accent, expanded, 
       }
       onPress={mailbox.selectable ? () => router.push(`/mailbox/${mailbox.id}`) : undefined}
       onLongPress={openMenu}
+      accessibilityActions={openMenu ? [{ name: 'longpress', label: menuTitle }] : undefined}
+      onAccessibilityAction={openMenu}
       leading={
         <View style={{ paddingLeft: Math.min(mailbox.depth, 3) * 18 }}>
           <Icon size={22} color={mailbox.selectable ? (accent ?? colors.primary) : colors.textTertiary} />

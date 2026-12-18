@@ -199,6 +199,15 @@ describe('mailboxes', () => {
         expect(core.setMailboxInUnified).toHaveBeenLastCalledWith('alice-clients', false);
       });
 
+      it('offers the option to accessibility services on a custom folder', () => {
+        renderWithProviders(<MailboxesScreen />);
+        const clients = screen.getByRole('button', { name: 'Clients' });
+        expect(clients.props.accessibilityActions).toEqual([{ name: 'longpress', label: showInAllInboxes }]);
+        fireEvent(clients, 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } });
+        expect(screen.getByRole('button', { name: showInAllInboxes })).toBeOnTheScreen();
+        expect(screen.getAllByRole('button', { name: /^(Inbox|Archive)$/ }).map((row) => row.props.accessibilityActions)).toEqual([undefined, undefined, undefined, undefined]);
+      });
+
       it('draws no mailbox row again when the option opens and closes', () => {
         renderWithProviders(<MailboxesScreen />);
         mockListRowRenders.length = 0;
