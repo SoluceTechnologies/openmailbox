@@ -161,35 +161,35 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
               style={styles.headerPressable}
             >
               <View testID="message-header" style={[styles.headerRow, { opacity: expanded || !email.isSeen ? 1 : COLLAPSED_READ_OPACITY }]}>
-              {avatar}
-              <View style={styles.headerText}>
-                <View style={styles.line}>
-                  {email.isSeen ? null : (
-                    <View accessibilityLabel={t('threads.unread')} style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
-                  )}
-                  <Typography numberOfLines={1} style={[styles.sender, { color: colors.text, fontWeight: email.isSeen ? '600' : '700' }]}>
-                    {senderName}
-                  </Typography>
-                  {email.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
-                </View>
-                {expanded ? (
-                  <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={styles.line}>
-                    <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
-                      <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
-                      <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
+                {avatar}
+                <View style={styles.headerText}>
+                  <View style={styles.line}>
+                    {email.isSeen ? null : (
+                      <View accessibilityLabel={t('threads.unread')} style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+                    )}
+                    <Typography numberOfLines={1} style={[styles.sender, { color: colors.text, fontWeight: email.isSeen ? '600' : '700' }]}>
+                      {senderName}
                     </Typography>
-                    <ChevronRight size={14} color={colors.textTertiary} />
-                  </Pressable>
-                ) : (
-                  <Typography numberOfLines={1} style={[styles.secondary, { color: colors.textSecondary }]}>
-                    {email.preview ?? ''}
-                  </Typography>
-                )}
-              </View>
-              <View testID="message-trailing" style={styles.trailing}>
-                <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
-                {attachment}
-              </View>
+                    {email.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
+                  </View>
+                  {expanded ? (
+                    <Pressable onPress={() => setDetails(true)} hitSlop={TO_LINE_HIT_SLOP} style={styles.line}>
+                      <Typography numberOfLines={1} style={[styles.secondary, styles.shrink]}>
+                        <Typography style={[styles.secondary, { color: colors.text }]}>{toLabel}</Typography>{' '}
+                        <Typography style={[styles.secondary, { color: colors.textSecondary }]}>{recipientNames}</Typography>
+                      </Typography>
+                      <ChevronRight size={14} color={colors.textTertiary} />
+                    </Pressable>
+                  ) : (
+                    <Typography numberOfLines={1} style={[styles.secondary, { color: colors.textSecondary }]}>
+                      {email.preview ?? ''}
+                    </Typography>
+                  )}
+                </View>
+                <View testID="message-trailing" style={styles.trailing}>
+                  <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
+                  {attachment}
+                </View>
               </View>
             </Pressable>
           )}
