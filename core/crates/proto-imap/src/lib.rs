@@ -722,6 +722,10 @@ impl ImapConnection {
         timed(self.session.create(remote_name)).await
     }
 
+    pub async fn delete_mailbox(&mut self, remote_name: &str) -> Result<()> {
+        timed(self.session.delete(remote_name)).await
+    }
+
     pub async fn append(&mut self, remote_name: &str, raw: &[u8]) -> Result<()> {
         timed_within(
             transfer_timeout(raw.len()),

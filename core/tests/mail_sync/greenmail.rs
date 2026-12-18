@@ -2104,6 +2104,40 @@ async fn a_server_refusing_flag_changes_sees_one_per_backoff() {
 async fn a_folder_shown_in_all_inboxes_syncs_into_the_unified_list() {
     let folder = format!("Unified{}", uuid::Uuid::new_v4().simple());
     let token = uuid::Uuid::new_v4().simple().to_string();
+    let outcome = tokio::spawn(folder_shown_in_all_inboxes(folder.clone(), token.clone())).await;
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    let _ = connection.delete_mailbox(&folder).await;
+    connection.select("INBOX").await.unwrap();
+    let uids = connection.search_since(0).await.unwrap();
+    if !uids.is_empty() {
+        let leftovers: Vec<u32> = connection
+            .fetch_summaries(&uids)
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|summary| {
+                mail_mime::parse_summary(&summary.header, &summary.text)
+                    .subject
+                    .is_some_and(|subject| subject.contains(&token))
+            })
+            .map(|summary| summary.uid)
+            .collect();
+        if !leftovers.is_empty() {
+            connection.delete_messages(&leftovers).await.unwrap();
+        }
+    }
+    if let Err(error) = outcome {
+        std::panic::resume_unwind(error.into_panic());
+    }
+}
+
+async fn folder_shown_in_all_inboxes(folder: String, token: String) {
     let mut connection = proto_imap::connect(
         &endpoint(3993),
         "alice@example.com",
