@@ -133,3 +133,142 @@ fn replace_mailboxes_refuses_a_list_without_inbox() {
 
     assert_eq!(store.list_mailboxes(Some("alice")).unwrap().len(), 2);
 }
+
+fn listed_names(store: &Store, account_id: &str) -> Vec<String> {
+    store
+        .list_mailboxes(Some(account_id))
+        .unwrap()
+        .into_iter()
+        .map(|mailbox| mailbox.remote_name)
+        .collect()
+}
+
+#[test]
+fn list_mailboxes_puts_subfolders_right_under_their_parent() {
+    let (store, _directory) = test_support::store();
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                nested("Projects/Clients/Acme", 2, None),
+                nested("Trash", 0, Some(MailboxRole::Trash)),
+                nested("Archive/2021", 1, None),
+                nested("Junk", 0, Some(MailboxRole::Junk)),
+                nested("Projects", 0, None),
+                nested("Archive/2020", 1, None),
+                nested("Sent", 0, Some(MailboxRole::Sent)),
+                nested("Archive", 0, Some(MailboxRole::Archive)),
+                nested("Projects/Clients", 1, None),
+                nested("Drafts", 0, Some(MailboxRole::Drafts)),
+                nested("INBOX", 0, Some(MailboxRole::Inbox)),
+            ],
+        )
+        .unwrap();
+
+    assert_eq!(
+        listed_names(&store, "alice"),
+        [
+            "INBOX",
+            "Drafts",
+            "Sent",
+            "Archive",
+            "Archive/2020",
+            "Archive/2021",
+            "Junk",
+            "Trash",
+            "Projects",
+            "Projects/Clients",
+            "Projects/Clients/Acme",
+        ]
+    );
+}
+
+#[test]
+fn list_mailboxes_puts_inbox_children_right_after_inbox() {
+    let (store, _directory) = test_support::store();
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                nested("INBOX", 0, Some(MailboxRole::Inbox)),
+                nested("Drafts", 0, Some(MailboxRole::Drafts)),
+                nested("INBOX.Receipts", 1, None),
+            ],
+        )
+        .unwrap();
+
+    assert_eq!(
+        listed_names(&store, "alice"),
+        ["INBOX", "INBOX.Receipts", "Drafts"]
+    );
+}
+
+#[test]
+fn list_mailboxes_keeps_accounts_grouped_in_creation_order() {
+    let (store, _directory) = test_support::store();
+    let mut second = test_support::account("bob");
+    second.created_at = 10;
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    store.insert_account(&second).unwrap();
+    for account_id in ["bob", "alice"] {
+        store
+            .replace_mailboxes(
+                account_id,
+                &[
+                    nested("INBOX", 0, Some(MailboxRole::Inbox)),
+                    nested("Archive/2020", 1, None),
+                    nested("Archive", 0, Some(MailboxRole::Archive)),
+                ],
+            )
+            .unwrap();
+    }
+
+    let accounts: Vec<String> = store
+        .list_mailboxes(None)
+        .unwrap()
+        .into_iter()
+        .map(|mailbox| format!("{}:{}", mailbox.account_id, mailbox.remote_name))
+        .collect();
+    assert_eq!(
+        accounts,
+        [
+            "alice:INBOX",
+            "alice:Archive",
+            "alice:Archive/2020",
+            "bob:INBOX",
+            "bob:Archive",
+            "bob:Archive/2020",
+        ]
+    );
+}
+
+#[test]
+fn list_mailboxes_treats_a_child_without_a_listed_parent_as_top_level() {
+    let (store, _directory) = test_support::store();
+    store
+        .insert_account(&test_support::account("alice"))
+        .unwrap();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                nested("INBOX", 0, Some(MailboxRole::Inbox)),
+                nested("Pro/Orphan", 1, None),
+                nested("Archive", 0, Some(MailboxRole::Archive)),
+            ],
+        )
+        .unwrap();
+
+    assert_eq!(
+        listed_names(&store, "alice"),
+        ["INBOX", "Archive", "Pro/Orphan"]
+    );
+}
