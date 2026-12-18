@@ -77,7 +77,7 @@ fn the_idle_disconnect_counts_from_the_last_imap_exchange() {
 }
 
 #[test]
-fn a_flag_change_the_server_refused_is_retried_until_its_attempts_run_out() {
+fn a_flag_change_the_server_refused_is_retried_for_about_a_minute() {
     let refused = Error::Server("NO [UNAVAILABLE] Temporary System Error".into());
     let mark_read = Operation::SetKeywords {
         email_ids: vec![1],
@@ -85,8 +85,14 @@ fn a_flag_change_the_server_refused_is_retried_until_its_attempts_run_out() {
         remove: vec![],
     };
     assert!(!gives_up(&mark_read, &refused, 1));
-    assert!(!gives_up(&mark_read, &refused, MAX_ATTEMPTS - 1));
-    assert!(gives_up(&mark_read, &refused, MAX_ATTEMPTS));
+    assert!(!gives_up(&mark_read, &refused, 5));
+    assert!(gives_up(&mark_read, &refused, 6));
+    assert_eq!((1..6).map(operations::backoff_ms).sum::<i64>(), 62_000);
+    assert!(!gives_up(
+        &mark_read,
+        &Error::Network("connection lost".into()),
+        MAX_ATTEMPTS - 1
+    ));
     assert!(gives_up(&mark_read, &Error::NotFound, 1));
     assert!(gives_up(
         &mark_read,

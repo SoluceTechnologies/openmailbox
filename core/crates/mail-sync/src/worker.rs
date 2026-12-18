@@ -25,6 +25,7 @@ const FLAG_RESYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const SYNC_WINDOW_MS: i64 = 30 * ONE_DAY_MS;
 const MAX_ACTIVE_MAILBOXES: usize = 5;
+const MAX_REFUSALS: u32 = 6;
 
 pub enum Command {
     Sync {
@@ -983,7 +984,9 @@ fn breaks_connection(error: &Error) -> bool {
 fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
     attempts >= MAX_ATTEMPTS
         || match error {
-            Error::Server(_) => !matches!(operation, Operation::SetKeywords { .. }),
+            Error::Server(_) => {
+                attempts >= MAX_REFUSALS || !matches!(operation, Operation::SetKeywords { .. })
+            }
             Error::InvalidInput(_) | Error::NotFound => true,
             _ => false,
         }
