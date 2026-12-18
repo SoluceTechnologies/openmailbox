@@ -29,6 +29,13 @@ export function keepTrust(previous: ServerEndpoint, next: ServerEndpoint): Serve
   return { ...next, trustedCertificate: sameServer ? previous.trustedCertificate : undefined };
 }
 
+const BYTES_PER_ROW = 8;
+
 export function formatFingerprint(sha256: string): string {
-  return sha256.toUpperCase().match(/.{1,2}/g)?.join(':') ?? '';
+  const bytes = sha256.toUpperCase().match(/.{1,2}/g) ?? [];
+  const rows: string[] = [];
+  for (let start = 0; start < bytes.length; start += BYTES_PER_ROW) {
+    rows.push(bytes.slice(start, start + BYTES_PER_ROW).join(':'));
+  }
+  return rows.join('\n');
 }

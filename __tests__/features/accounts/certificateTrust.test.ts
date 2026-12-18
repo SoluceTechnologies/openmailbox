@@ -64,6 +64,12 @@ describe('keepTrust', () => {
 describe('formatFingerprint', () => {
   it('groups pairs', () => {
     expect(formatFingerprint('ab01cd')).toBe('AB:01:CD');
-    expect(formatFingerprint(SHA256)).toHaveLength(95);
+    expect(formatFingerprint(SHA256).replace(/\n/g, ':')).toHaveLength(95);
+  });
+
+  it('breaks rows only between bytes, eight bytes per row', () => {
+    const rows = formatFingerprint('0123456789abcdef'.repeat(4)).split('\n');
+    expect(rows).toHaveLength(4);
+    rows.forEach((row) => expect(row).toMatch(/^([0-9A-F]{2}:){7}[0-9A-F]{2}$/));
   });
 });

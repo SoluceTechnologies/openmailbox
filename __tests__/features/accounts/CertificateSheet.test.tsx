@@ -22,7 +22,12 @@ describe('CertificateSheet', () => {
     show(untrusted);
     expect(screen.getByText('Cannot Verify Server Identity')).toBeOnTheScreen();
     expect(screen.getByText(/imap\.example\.com:993/)).toBeOnTheScreen();
-    const fingerprint = screen.getByText('AB:01:CD:23:EF:45:AB:01:CD:23:EF:45:AB:01:CD:23:EF:45:AB:01:CD:23:EF:45:AB:01:CD:23:EF:45:AB:01');
+    const fingerprint = screen.getByText([
+        'AB:01:CD:23:EF:45:AB:01',
+        'CD:23:EF:45:AB:01:CD:23',
+        'EF:45:AB:01:CD:23:EF:45',
+        'AB:01:CD:23:EF:45:AB:01',
+      ].join('\n'));
     expect(fingerprint).toHaveProp('selectable', true);
     expect(screen.getByText('CN=mail-front.internal.svc')).toBeOnTheScreen();
     expect(screen.getByText('CN=internal-service-signer')).toBeOnTheScreen();
