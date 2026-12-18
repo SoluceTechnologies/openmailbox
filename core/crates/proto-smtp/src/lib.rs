@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use lettre::address::Envelope;
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
+use lettre::transport::smtp::client::{Certificate, CertificateStore, Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use mail_model::{Credential, Error, Result, Security, ServerEndpoint};
 
@@ -12,29 +13,15 @@ fn transport(
     username: &str,
     credential: &Credential,
 ) -> Result<AsyncSmtpTransport<Tokio1Executor>> {
-    let builder = match endpoint.security {
-        Security::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&endpoint.host),
-        Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&endpoint.host),
-    }
-    .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    #[cfg(feature = "test-ca")]
-    let builder = match option_env!("OPENMAILBOX_TEST_CA") {
-        Some(pem) => {
-            use lettre::transport::smtp::client::{Certificate, Tls, TlsParameters};
-            let certificate = Certificate::from_pem(pem.as_bytes())
-                .map_err(|error| Error::InvalidInput(error.to_string()))?;
-            let parameters = TlsParameters::builder(endpoint.host.clone())
-                .add_root_certificate(certificate)
-                .build_rustls()
-                .map_err(|error| Error::InvalidInput(error.to_string()))?;
-            builder.tls(match endpoint.security {
-                Security::Tls => Tls::Wrapper(parameters),
-                Security::StartTls => Tls::Required(parameters),
-            })
-        }
-        None => builder,
+    let parameters = tls_parameters(&endpoint.host)?;
+    let tls = match endpoint.security {
+        Security::Tls => Tls::Wrapper(parameters),
+        Security::StartTls => Tls::Required(parameters),
     };
-    let builder = builder.port(endpoint.port).timeout(Some(TIMEOUT));
+    let builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&endpoint.host)
+        .tls(tls)
+        .port(endpoint.port)
+        .timeout(Some(TIMEOUT));
     Ok(match credential {
         Credential::Password(password) => {
             builder.credentials(Credentials::new(username.to_owned(), password.to_owned()))
@@ -44,6 +31,25 @@ fn transport(
             .authentication(vec![Mechanism::Xoauth2]),
     }
     .build())
+}
+
+fn tls_parameters(host: &str) -> Result<TlsParameters> {
+    let store = if mail_tls::uses_platform_verifier() {
+        CertificateStore::Default
+    } else {
+        CertificateStore::WebpkiRoots
+    };
+    mail_tls::extra_roots()
+        .into_iter()
+        .try_fold(
+            TlsParameters::builder(host.to_owned()).certificate_store(store),
+            |parameters, root| {
+                Certificate::from_der(root.to_vec())
+                    .map(|certificate| parameters.add_root_certificate(certificate))
+            },
+        )
+        .and_then(|parameters| parameters.build_rustls())
+        .map_err(|error| Error::InvalidInput(error.to_string()))
 }
 
 fn map_error(error: lettre::transport::smtp::Error) -> Error {

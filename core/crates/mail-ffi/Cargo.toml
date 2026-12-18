@@ -17,3 +17,7 @@ mail-sync.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 uniffi.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+mail-tls.workspace = true

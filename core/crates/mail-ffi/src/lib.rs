@@ -1309,3 +1309,21 @@ impl From<mail_model::NewMessage> for NewMessage {
         }
     }
 }
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mail_ffi_trust_device_certificates(
+    env: *mut jni::sys::JNIEnv,
+    pem: jni::sys::jbyteArray,
+) {
+    let mut unowned = unsafe { jni::EnvUnowned::from_raw(env) };
+    let outcome = unowned
+        .with_env(|env| {
+            let pem = unsafe { jni::objects::JByteArray::from_raw(env, pem) };
+            env.convert_byte_array(&pem)
+        })
+        .into_outcome();
+    if let jni::Outcome::Ok(pem) = outcome {
+        mail_tls::trust_device_roots(&pem);
+    }
+}

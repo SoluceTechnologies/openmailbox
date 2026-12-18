@@ -1,0 +1,20 @@
+[package]
+name = "mail-tls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+test-ca = []
+
+[dependencies]
+rustls.workspace = true
+webpki-roots.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true

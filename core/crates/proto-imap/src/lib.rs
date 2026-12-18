@@ -30,27 +30,6 @@ type Session = async_imap::Session<TlsStream<TcpStream>>;
 static HOSTS_WITHOUT_PARTIAL_FETCH: LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
     LazyLock::new(Default::default);
 
-static TLS_CONNECTOR: LazyLock<TlsConnector> = LazyLock::new(|| {
-    #[allow(unused_mut)]
-    let mut roots = tokio_rustls::rustls::RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    #[cfg(feature = "test-ca")]
-    if let Some(pem) = option_env!("OPENMAILBOX_TEST_CA") {
-        use tokio_rustls::rustls::pki_types::{CertificateDer, pem::PemObject};
-        for certificate in CertificateDer::pem_slice_iter(pem.as_bytes()).flatten() {
-            let _ = roots.add(certificate);
-        }
-    }
-    let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
-    let config = tokio_rustls::rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default protocol versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    TlsConnector::from(Arc::new(config))
-});
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Capabilities {
     pub condstore: bool,
@@ -323,7 +302,7 @@ async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStrea
     }
     let server_name = ServerName::try_from(endpoint.host.clone())
         .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    TLS_CONNECTOR
+    TlsConnector::from(mail_tls::client_config())
         .connect(server_name, tcp)
         .await
         .map_err(network)

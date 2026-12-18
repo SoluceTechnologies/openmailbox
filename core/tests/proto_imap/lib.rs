@@ -435,3 +435,26 @@ async fn a_refused_preview_fetch_is_a_server_error() {
     let result = timed(fetch_summaries_with_preview(&mut session, &[7])).await;
     assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
 }
+
+#[path = "../mail_tls/server.rs"]
+mod tls_server;
+
+#[tokio::test]
+async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier() {
+    let authority = tls_server::authority();
+    let port = tls_server::serve(&authority, tls_server::validity(-1, 3649)).await;
+    let verdict = tls_server::handshake(mail_tls::client_config(), port, "localhost")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(verdict.starts_with("invalid peer certificate"), "{verdict}");
+    let endpoint = ServerEndpoint {
+        host: "localhost".into(),
+        port,
+        security: Security::Tls,
+    };
+    let Err(Error::Network(message)) = open_tls_stream(&endpoint).await else {
+        panic!("the handshake must fail");
+    };
+    assert_eq!(message, verdict);
+}
