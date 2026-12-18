@@ -7,9 +7,7 @@ use lettre::transport::smtp::client::{
 };
 use lettre::transport::smtp::extension::ClientId;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-use mail_model::{
-    Credential, Error, Result, Security, ServerEndpoint, ServerKind, UntrustedCertificate,
-};
+use mail_model::{Credential, Error, Result, Security, ServerEndpoint, ServerKind};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -23,19 +21,31 @@ fn transport(
         Security::Tls => Tls::Wrapper(parameters),
         Security::StartTls => Tls::Required(parameters),
     };
-    let builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&endpoint.host)
+    let (credentials, mechanisms) = credentials_and_mechanisms(username, credential);
+    let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&endpoint.host)
         .tls(tls)
         .port(endpoint.port)
-        .timeout(Some(TIMEOUT));
-    Ok(match credential {
-        Credential::Password(password) => {
-            builder.credentials(Credentials::new(username.to_owned(), password.to_owned()))
+        .timeout(Some(TIMEOUT))
+        .credentials(credentials)
+        .authentication(mechanisms.to_vec())
+        .build();
+    Ok(transport)
+}
+
+fn credentials_and_mechanisms(
+    username: &str,
+    credential: &Credential,
+) -> (Credentials, &'static [Mechanism]) {
+    let (secret, mechanisms): (&str, &'static [Mechanism]) = match credential {
+        Credential::Password(password) => (password, DEFAULT_MECHANISMS),
+        Credential::AccessToken(token) | Credential::OAuthBearer(token) => {
+            (token, &[Mechanism::Xoauth2])
         }
-        Credential::AccessToken(token) | Credential::OAuthBearer(token) => builder
-            .credentials(Credentials::new(username.to_owned(), token.to_owned()))
-            .authentication(vec![Mechanism::Xoauth2]),
-    }
-    .build())
+    };
+    (
+        Credentials::new(username.to_owned(), secret.to_owned()),
+        mechanisms,
+    )
 }
 
 fn tls_parameters(host: &str) -> Result<TlsParameters> {
@@ -102,13 +112,7 @@ async fn pinned_connection(
         connection.abort().await;
         return Ok(None);
     }
-    let (secret, mechanisms): (&str, &[Mechanism]) = match credential {
-        Credential::Password(password) => (password, DEFAULT_MECHANISMS),
-        Credential::AccessToken(token) | Credential::OAuthBearer(token) => {
-            (token, &[Mechanism::Xoauth2])
-        }
-    };
-    let credentials = Credentials::new(username.to_owned(), secret.to_owned());
+    let (credentials, mechanisms) = credentials_and_mechanisms(username, credential);
     connection
         .auth(mechanisms, &credentials)
         .await
@@ -131,13 +135,7 @@ async fn transport_error(
         presented
     };
     match tokio::time::timeout(capture_timeout, capture).await {
-        Ok(Some(der)) => Error::UntrustedCertificate(Box::new(UntrustedCertificate {
-            server: ServerKind::Smtp,
-            host: endpoint.host.clone(),
-            port: endpoint.port,
-            certificate: mail_tls::certificate_info(&der),
-            previously_trusted: endpoint.trusted_certificate.is_some(),
-        })),
+        Ok(Some(der)) => mail_tls::untrusted_certificate_error(ServerKind::Smtp, endpoint, &der),
         _ => map_error(error),
     }
 }

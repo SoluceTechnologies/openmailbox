@@ -386,9 +386,12 @@ impl Worker {
 
     fn report_success(&mut self) {
         self.failed = false;
-        let status = self.blocked_servers.status().unwrap_or(SyncStatus::Idle {
-            last_synced_at: self.synced_at,
-        });
+        let status = self
+            .blocked_servers
+            .untrusted_status()
+            .unwrap_or(SyncStatus::Idle {
+                last_synced_at: self.synced_at,
+            });
         self.set_status(status);
     }
 

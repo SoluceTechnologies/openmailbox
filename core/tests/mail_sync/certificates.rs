@@ -146,14 +146,11 @@ impl Fixture {
         }
         let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
         engine.unlock_account("alice", "secret".into());
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
     fn wait_for_worker(&self) {
-        let _ = self._runtime.block_on(
+        let _ = self.runtime.block_on(
             self.engine
                 .request("alice", |reply| Command::FetchBody { email_id: 0, reply }),
         );
@@ -362,7 +359,7 @@ fn trusting_resumes_and_sends_the_held_message() {
     assert!(!received(&smtp, "DATA"));
 
     fixture
-        ._runtime
+        .runtime
         .block_on(fixture.engine.trust_certificate(
             "alice",
             ServerKind::Smtp,
@@ -448,10 +445,7 @@ impl Fixture {
         }
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
     fn block(&self, account_id: &str, server: ServerKind, sha256: &str) {
@@ -473,7 +467,7 @@ impl Fixture {
     }
 
     fn trust(&self, account_id: &str, server: ServerKind, sha256: &str) {
-        self._runtime
+        self.runtime
             .block_on(self.engine.trust_certificate(account_id, server, sha256))
             .unwrap();
     }

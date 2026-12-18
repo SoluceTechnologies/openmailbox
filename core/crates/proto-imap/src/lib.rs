@@ -7,7 +7,7 @@ use async_imap::types::{Fetch, Flag};
 use futures::TryStreamExt;
 use mail_model::{
     Credential, Error, Flags, MailboxRole, RemoteMailbox, Result, Security, ServerEndpoint,
-    ServerKind, UntrustedCertificate,
+    ServerKind,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -307,13 +307,7 @@ async fn untrusted_certificate(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .take();
     match presented {
-        Some(der) => Error::UntrustedCertificate(Box::new(UntrustedCertificate {
-            server: ServerKind::Imap,
-            host: endpoint.host.clone(),
-            port: endpoint.port,
-            certificate: mail_tls::certificate_info(&der),
-            previously_trusted: endpoint.trusted_certificate.is_some(),
-        })),
+        Some(der) => mail_tls::untrusted_certificate_error(ServerKind::Imap, endpoint, &der),
         None => network(refusal),
     }
 }

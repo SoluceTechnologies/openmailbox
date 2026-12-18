@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use mail_model::CertificateInfo;
+use mail_model::{CertificateInfo, Error, ServerEndpoint, ServerKind, UntrustedCertificate};
 use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::CryptoProvider;
@@ -96,6 +96,20 @@ pub fn certificate_info(der: &[u8]) -> CertificateInfo {
             not_after: None,
         },
     }
+}
+
+pub fn untrusted_certificate_error(
+    server: ServerKind,
+    endpoint: &ServerEndpoint,
+    der: &[u8],
+) -> Error {
+    Error::UntrustedCertificate(Box::new(UntrustedCertificate {
+        server,
+        host: endpoint.host.clone(),
+        port: endpoint.port,
+        certificate: certificate_info(der),
+        previously_trusted: endpoint.trusted_certificate.is_some(),
+    }))
 }
 
 pub fn is_untrusted(error: &(dyn std::error::Error + 'static)) -> bool {

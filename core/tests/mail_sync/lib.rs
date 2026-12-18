@@ -9,7 +9,7 @@ use crate::test_support::account;
 
 pub(crate) struct Fixture {
     pub(crate) engine: Arc<Engine>,
-    pub(crate) _runtime: tokio::runtime::Runtime,
+    pub(crate) runtime: tokio::runtime::Runtime,
 }
 
 impl Fixture {
@@ -30,10 +30,7 @@ impl Fixture {
             })
             .collect();
         engine.store.replace_mailboxes("alice", &mailboxes).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
     pub(crate) fn id(&self, role: MailboxRole) -> i64 {
@@ -83,7 +80,7 @@ impl Fixture {
     }
 
     pub(crate) fn check(&self) -> Vec<NewMessage> {
-        self._runtime
+        self.runtime
             .block_on(self.engine.check_new_mail(Duration::from_secs(5)))
             .unwrap()
     }
@@ -131,10 +128,7 @@ impl Fixture {
             }
         }
         let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
     pub(crate) fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {

@@ -52,13 +52,13 @@ impl BlockedServers {
             self.contains(ServerKind::Smtp),
         ) {
             (false, false) => store.next_operation_retry_at(account_id),
-            (true, false) => store.next_operation_retry_at_by_kind(account_id, SEND_KIND, true),
-            (false, true) => store.next_operation_retry_at_by_kind(account_id, SEND_KIND, false),
+            (true, false) => store.next_operation_retry_at_of_kind(account_id, SEND_KIND),
+            (false, true) => store.next_operation_retry_at_except_kind(account_id, SEND_KIND),
             (true, true) => Ok(None),
         }
     }
 
-    pub fn status(&self) -> Option<SyncStatus> {
+    pub fn untrusted_status(&self) -> Option<SyncStatus> {
         self.certificate(ServerKind::Imap)
             .or_else(|| self.certificate(ServerKind::Smtp))
             .map(|certificate| untrusted_status(Box::new(certificate)))
