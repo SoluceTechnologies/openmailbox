@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Dimensions, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
+import { SwipeableItem, type VisibleInsets } from '@/features/threads/components/SwipeActions';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, NOW } from '../helpers/fixtures';
@@ -31,10 +32,11 @@ function setup({
   expanded = false,
   isLast = false,
   onAction = jest.fn(),
-}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock } = {}) {
+  visibleInsets,
+}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock; visibleInsets?: VisibleInsets } = {}) {
   const onToggle = jest.fn();
   const card = (shown: EmailSummary) => (
-    <MessageCard email={shown} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} />
+    <MessageCard email={shown} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} visibleInsets={visibleInsets} />
   );
   const { rerender } = renderWithProviders(card(email));
   return { onToggle, onAction, showEmail: (next: EmailSummary) => rerender(card(next)) };
@@ -259,14 +261,10 @@ describe('MessageCard', () => {
     expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
   });
 
-  it('centres the swipe circles on the card within one screen height', () => {
-    setup();
-    startSwipe();
-    const frames = screen.UNSAFE_getAllByProps({ pointerEvents: 'box-none', 'aria-hidden': true });
-    expect(frames.length).toBeGreaterThan(0);
-    for (const frame of frames) {
-      expect(StyleSheet.flatten(frame.props.style)).toMatchObject({ maxHeight: Dimensions.get('window').height });
-    }
+  it('centres the swipe circles on the part of the card the screen shows', () => {
+    const visibleInsets = { top: 100, bottom: 90 };
+    setup({ visibleInsets });
+    expect(screen.UNSAFE_getByType(SwipeableItem).props.visibleInsets).toBe(visibleInsets);
   });
 
   it('offers the swipe actions to screen readers on the card header', () => {

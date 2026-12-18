@@ -41,13 +41,28 @@ const OPEN_THRESHOLD = 40;
 const CIRCLE_SIZE = 50;
 const SWIPE_GAP = 10;
 const SLOT = CIRCLE_SIZE + SWIPE_GAP;
+const CAPTION_GAP = 6;
+const CAPTION_HEIGHT = 16;
+const BAND_HEIGHT = CIRCLE_SIZE + CAPTION_GAP + CAPTION_HEIGHT;
 const UNREVEALED_SCALE = 0.6;
 const SWIPED_CORNER_RADIUS = 20;
 const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
 
 const revealWidth = (count: number, contentInset: number) => count * SLOT + SWIPE_GAP - contentInset;
 
+export function visibleCentre(frameTop: number, frameHeight: number, visibleTop: number, visibleBottom: number) {
+  'worklet';
+  const top = Math.max(frameTop, visibleTop);
+  const bottom = Math.min(frameTop + frameHeight, visibleBottom);
+  return (top + bottom) / 2 - frameTop;
+}
+
 export type Side = 'left' | 'right';
+
+export interface VisibleInsets {
+  top: number;
+  bottom: number;
+}
 
 export interface SwipeActionItem {
   label: string;
@@ -123,12 +138,14 @@ interface SwipeActionButtonsProps {
   hidden: boolean;
   translation: SharedValue<number>;
   armed: SharedValue<number>;
+  offset: SharedValue<number>;
 }
 
-function SwipeActionButtons({ side, items, width, contentInset, hidden, translation, armed }: SwipeActionButtonsProps) {
+function SwipeActionButtons({ side, items, width, contentInset, hidden, translation, armed, offset }: SwipeActionButtonsProps) {
   const { colors } = useTheme();
+  const centred = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   return (
-    <View aria-hidden={hidden} pointerEvents="box-none" style={[StyleSheet.absoluteFill, { maxHeight: Dimensions.get('window').height }]}>
+    <Animated.View aria-hidden={hidden} pointerEvents="box-none" style={[styles.band, centred]}>
       {items.map((item, index) => (
         <SwipeAction
           key={index}
@@ -146,7 +163,7 @@ function SwipeActionButtons({ side, items, width, contentInset, hidden, translat
           armed={armed}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -158,13 +175,25 @@ interface SwipeActionsProps {
   hidden: boolean;
   fullSwipe: boolean;
   mounted: boolean;
+  visibleInsets?: VisibleInsets;
   onArm: (side: Side | null) => void;
 }
 
-function SwipeActions({ side, items, translation, contentInset, hidden, fullSwipe, mounted, onArm }: SwipeActionsProps) {
+function SwipeActions({ side, items, translation, contentInset, hidden, fullSwipe, mounted, visibleInsets, onArm }: SwipeActionsProps) {
   const frame = useAnimatedRef<Animated.View>();
   const armed = useSharedValue(0);
+  const offset = useSharedValue(0);
   const width = revealWidth(items.length, contentInset);
+  const visibleTop = visibleInsets?.top ?? 0;
+  const visibleBottom = Dimensions.get('window').height - (visibleInsets?.bottom ?? 0);
+  useAnimatedReaction(
+    () => (side === 'right' ? -translation.value : translation.value) > 0,
+    (dragging, before) => {
+      if (!dragging || before) return;
+      const layout = measure(frame);
+      if (layout) offset.value = visibleCentre(layout.pageY, layout.height, visibleTop, visibleBottom) - layout.height / 2;
+    },
+  );
   useAnimatedReaction(
     () => {
       const revealed = side === 'right' ? -translation.value : translation.value;
@@ -191,6 +220,7 @@ function SwipeActions({ side, items, translation, contentInset, hidden, fullSwip
           hidden={hidden}
           translation={translation}
           armed={armed}
+          offset={offset}
         />
       ) : null}
     </>
@@ -224,11 +254,12 @@ interface SwipeableItemProps {
   hidden: boolean;
   enabled?: boolean;
   contentInset?: number;
+  visibleInsets?: VisibleInsets;
   swipeRadius?: SharedValue<number>;
   children: ReactNode;
 }
 
-export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, contentInset = 0, swipeRadius, children }: SwipeableItemProps) {
+export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, contentInset = 0, visibleInsets, swipeRadius, children }: SwipeableItemProps) {
   const [open, setOpen] = useState<{ key: string; items: SwipeItems } | null>(null);
   const openItems = open?.key === itemKey ? open.items : null;
   const swiping = openItems !== null;
@@ -263,10 +294,11 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
         hidden={hidden}
         fullSwipe
         mounted={swiping}
+        visibleInsets={visibleInsets}
         onArm={onArm}
       />
     ),
-    [shown.left, contentInset, hidden, swiping, onArm],
+    [shown.left, contentInset, hidden, swiping, visibleInsets, onArm],
   );
 
   const renderRightActions = useCallback(
@@ -281,11 +313,12 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
           hidden={hidden}
           fullSwipe={shown.fullRight}
           mounted={swiping}
+          visibleInsets={visibleInsets}
           onArm={onArm}
         />
       </>
     ),
-    [swipeRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, onArm],
+    [swipeRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, visibleInsets, onArm],
   );
 
   return (
@@ -309,11 +342,12 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
 }
 
 const styles = StyleSheet.create({
+  band: { position: 'absolute', left: 0, right: 0, top: '50%', height: BAND_HEIGHT, marginTop: -BAND_HEIGHT / 2 },
   layer: { position: 'absolute', top: 0, bottom: 0, width: CIRCLE_SIZE },
   trailing: { left: '100%' },
   leading: { right: '100%' },
   action: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  content: { alignItems: 'center', gap: 6 },
+  content: { alignItems: 'center', gap: CAPTION_GAP },
   circle: {
     width: CIRCLE_SIZE,
     height: CIRCLE_SIZE,
@@ -321,5 +355,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  caption: { width: SLOT, fontSize: 12, lineHeight: 16 },
+  caption: { width: SLOT, fontSize: 12, lineHeight: CAPTION_HEIGHT },
 });

@@ -10,7 +10,7 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MESSAGE_ACTION_PRESENTATION, type MessageActionId } from '@/features/reader/messageActions';
-import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems } from '@/features/threads/components/SwipeActions';
+import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { Typography } from '@/ui/components';
@@ -34,6 +34,7 @@ interface MessageCardProps {
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number) => void;
+  visibleInsets?: VisibleInsets;
 }
 
 export function AddressLine({ label, addresses }: { label: string; addresses: MailAddress[] }) {
@@ -49,7 +50,7 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
   );
 }
 
-function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout }: MessageCardProps) {
+function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
@@ -128,7 +129,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
 
   return (
     <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>
-      <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} hidden>
+      <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} visibleInsets={visibleInsets} hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           {email.isAnswered ? (
             <View testID="message-answered" style={styles.answered}>

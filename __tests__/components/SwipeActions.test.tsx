@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { act, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Flag, Mail, Reply, Trash2 } from 'lucide-react-native';
 
-import { SwipeableItem, type SwipeActionItem, type SwipeItems } from '@/features/threads/components/SwipeActions';
+import { SwipeableItem, visibleCentre, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
 import { lightTheme } from '@/theme';
 import { Typography } from '@/ui/components';
 
@@ -29,10 +29,10 @@ function makeItems(): SwipeItems {
   };
 }
 
-function Item({ items, contentInset }: { items: SwipeItems; contentInset?: number }) {
+function Item({ items, contentInset, visibleInsets }: { items: SwipeItems; contentInset?: number; visibleInsets?: VisibleInsets }) {
   const swipeable = useRef<SwipeableMethods>(null);
   return (
-    <SwipeableItem itemKey="item-1" swipeableRef={swipeable} items={items} hidden={false} contentInset={contentInset}>
+    <SwipeableItem itemKey="item-1" swipeableRef={swipeable} items={items} hidden={false} contentInset={contentInset} visibleInsets={visibleInsets}>
       <Typography>Content</Typography>
     </SwipeableItem>
   );
@@ -57,6 +57,20 @@ const placeholderWidths = () =>
   screen.UNSAFE_root
     .findAll((node) => typeof node.type === 'function' && typeof node.props.onArm === 'function')
     .map((actions) => actions.findAll((node) => typeof node.props.style?.width === 'number')[0]?.props.style.width);
+
+describe('visibleCentre', () => {
+  it('centres on the whole frame when it is fully visible', () => {
+    expect(visibleCentre(100, 80, 0, 800)).toBe(40);
+  });
+
+  it('centres on the part of a tall frame between the visible bounds', () => {
+    expect(visibleCentre(120, 2000, 100, 760)).toBe(320);
+  });
+
+  it('centres on the visible part of a frame scrolled under the top bar', () => {
+    expect(visibleCentre(-300, 1200, 100, 760)).toBe(730);
+  });
+});
 
 describe('SwipeableItem', () => {
   afterEach(() => {
@@ -112,7 +126,7 @@ describe('SwipeableItem', () => {
     const armsAt = (contentInset: number | undefined, revealed: number) => {
       const reactions = recordReactions();
       renderWithProviders(<Item items={makeItems()} contentInset={contentInset} />);
-      const [leading, trailing] = reactions.slice(-2);
+      const [, leading, , trailing] = reactions.slice(-4);
       translation().value = -revealed;
       const trailingArms = trailing.prepare();
       translation().value = revealed;
@@ -163,5 +177,49 @@ describe('SwipeableItem', () => {
     }
     expect([opacity(0), opacity(1), centre(2)]).toEqual([0, 0, 125]);
     translation().value = 0;
+  });
+
+  it('lays the buttons in a band one circle and caption tall instead of capping them at the window height', () => {
+    renderWithProviders(<Item items={makeItems()} />);
+    startSwipe();
+    const bands = screen.UNSAFE_root.findAll(
+      (node) => typeof node.type === 'string' && node.props.pointerEvents === 'box-none' && node.props['aria-hidden'] === false,
+    );
+    expect(bands).toHaveLength(2);
+    for (const band of bands) {
+      const style = StyleSheet.flatten(band.props.style);
+      expect(style).not.toHaveProperty('maxHeight');
+      expect(style).toMatchObject({ position: 'absolute', top: '50%', height: 72, marginTop: -36 });
+    }
+  });
+
+  function bandOffsetAfterDrag(frame: { pageY: number; height: number }, visibleInsets?: VisibleInsets) {
+    reanimated.measure = jest.fn(() => ({ ...frame, width: 390 }));
+    const reactions = recordReactions();
+    const updaters: (() => { transform?: { translateY?: number }[] })[] = [];
+    jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
+      updaters.push(updater as () => { transform?: { translateY?: number }[] });
+      return {};
+    });
+    renderWithProviders(<Item items={makeItems()} visibleInsets={visibleInsets} />);
+    startSwipe();
+    const [, , trailingCentre] = reactions.slice(-4);
+    translation().value = -30;
+    trailingCentre.react(trailingCentre.prepare(), false);
+    trailingCentre.react(trailingCentre.prepare(), true);
+    translation().value = 0;
+    const offsets = updaters.map((updater) => updater().transform?.[0]?.translateY).filter((offset) => offset !== undefined);
+    return { offset: offsets.at(-1), measures: (reanimated.measure as jest.Mock).mock.calls.length };
+  }
+
+  it('centres the buttons on the visible part of a tall item, measured once when the drag leaves rest', () => {
+    const windowHeight = Dimensions.get('window').height;
+    const { offset, measures } = bandOffsetAfterDrag({ pageY: -300, height: 1200 }, { top: 100, bottom: windowHeight - 760 });
+    expect(offset).toBe(130);
+    expect(measures).toBe(1);
+  });
+
+  it('keeps the buttons centred on an item without visible insets', () => {
+    expect(bandOffsetAfterDrag({ pageY: 300, height: 88 }).offset).toBe(0);
   });
 });

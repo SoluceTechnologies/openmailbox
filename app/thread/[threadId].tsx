@@ -33,6 +33,7 @@ const REPLY_MENU: ThreadActionId[] = [
   ...COMPOSE_ACTIONS, 'flag', 'unflag', 'markRead', 'markUnread', 'archive', 'moveToInbox', 'junk', 'notJunk',
 ];
 const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'print', 'viewSource'];
+const BOTTOM_TOOLBAR_HEIGHT = 56;
 
 function threadOpening(emails: EmailSummary[]) {
   const { expanded, pinned, target } = openingState(emails);
@@ -55,6 +56,7 @@ export default function ThreadScreen() {
   const isPreview = useIsPreview();
   const focused = useIsFocused();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const visibleInsets = useMemo(() => ({ top: headerHeight, bottom: insets.bottom + BOTTOM_TOOLBAR_HEIGHT }), [headerHeight, insets.bottom]);
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
   const emailsQuery = useThreadEmails(threadId, mailboxId);
@@ -275,6 +277,7 @@ export default function ThreadScreen() {
                   onToggle={toggle}
                   onAction={onMessageAction}
                   onLayout={item.email.id === start?.scrollTarget ? scrollToCard : undefined}
+                  visibleInsets={visibleInsets}
                 />
               ),
             )}

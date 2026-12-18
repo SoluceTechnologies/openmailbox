@@ -6,6 +6,7 @@ import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmail
 import ThreadScreen from '../../app/thread/[threadId]';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { MessageBody } from '@/features/reader/components/MessageBody';
+import { MessageCard } from '@/features/reader/components/MessageCard';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
@@ -319,6 +320,18 @@ describe('reader', () => {
     const scrollTo = jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
     fireEvent(screen.getByText('Sender 6'), 'layout', { nativeEvent: { layout: { x: 0, y: 420, width: 390, height: 300 } } });
     expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  });
+
+  it('centres swipe buttons on what shows between the header and the bottom toolbar', async () => {
+    renderWithProviders(
+      <HeaderHeightContext.Provider value={100}>
+        <ThreadScreen />
+      </HeaderHeightContext.Provider>,
+    );
+    await screen.findByText('Nadia Benali');
+    const [first, second] = screen.UNSAFE_getAllByType(MessageCard.type).map((card) => card.props.visibleInsets);
+    expect(first).toEqual({ top: 100, bottom: 90 });
+    expect(second).toBe(first);
   });
 
   it('opens on fresh messages instead of a stale cached conversation', async () => {
