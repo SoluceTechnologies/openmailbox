@@ -40,6 +40,7 @@ jest.mock('@/core/mailCore', () => {
     saveDraft: jest.fn(async () => undefined),
     setAccountColor: jest.fn(async () => undefined),
     setKeywords: jest.fn(async () => undefined),
+    setMailboxInUnified: jest.fn(async () => undefined),
     setReminder: jest.fn(async () => undefined),
     clearThreadReminders: jest.fn(async () => []),
     surfaceDueReminders: jest.fn(async () => []),

@@ -63,6 +63,17 @@ describe('thread list', () => {
     expect(screen.getByText('Lancement du projet Atlas')).toBeOnTheScreen();
   });
 
+  it('counts the unread mail of the folders shown in All Inboxes', async () => {
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'newsletters', name: 'Newsletters', role: undefined, unreadCount: 2, inUnified: true }),
+      makeMailbox({ id: 'receipts', name: 'Receipts', role: undefined, unreadCount: 5 }),
+    ]);
+    renderWithProviders(<MailboxScreen />);
+    expect(screen.getByText('3 unread')).toBeOnTheScreen();
+    expect(await screen.findByText('Facture disponible')).toBeOnTheScreen();
+  });
+
   it('filters from the bottom pill and opens the filters sheet', async () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Facture disponible');

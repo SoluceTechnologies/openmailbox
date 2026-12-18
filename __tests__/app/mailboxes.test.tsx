@@ -1,8 +1,9 @@
-import { fireEvent, screen } from '@testing-library/react-native';
-import { MailboxRole } from '@openmailbox/mail-core';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { MailboxRole, type Mailbox } from '@openmailbox/mail-core';
 
 import MailboxesScreen from '../../app/index';
-import { queryClient, queryKeys } from '@/core/queryClient';
+import { EMPTY_THREAD_FILTER } from '@/core/hooks';
+import { queryClient, queryKeys, UNIFIED_SCOPE } from '@/core/queryClient';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
@@ -11,12 +12,29 @@ import { core, makeAccount, makeMailbox } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-jest.mock('expo-router', () => ({
-  ...jest.requireActual('expo-router'),
-  useRouter: () => mockRouter,
-  router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true },
-  Redirect: ({ href }: { href: string }) => require('react').createElement(require('react-native').Text, null, `redirect ${href}`),
+let mockNativeChrome = false;
+jest.mock('@/ui/nativeChrome', () => ({
+  get NATIVE_CHROME() {
+    return mockNativeChrome;
+  },
+  LIQUID_GLASS: false,
+  translucentHeader: () => ({}),
 }));
+jest.mock('expo-router', () => {
+  const { createElement } = jest.requireActual('react');
+  const { Pressable, Text } = jest.requireActual('react-native');
+  const passThrough = ({ children }: { children?: unknown }) => children;
+  const MenuAction = ({ title, isOn, onPress }: { title: string; isOn?: boolean; onPress: () => void }) =>
+    createElement(Pressable, { accessibilityRole: 'menuitem', accessibilityLabel: title, accessibilityState: { checked: isOn === true }, onPress });
+  return {
+    ...jest.requireActual('expo-router'),
+    Stack: { Screen: () => null, SearchBar: () => null, Toolbar: () => null },
+    Link: Object.assign(passThrough, { Trigger: passThrough, Preview: () => createElement(Text, null, 'link preview'), Menu: passThrough, MenuAction }),
+    useRouter: () => mockRouter,
+    router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true },
+    Redirect: ({ href }: { href: string }) => createElement(Text, null, `redirect ${href}`),
+  };
+});
 
 const ALICE = makeAccount();
 const BOB = makeAccount({ id: 'account-2', email: 'bob@example.org', displayName: 'Bob', color: 1 });
@@ -99,6 +117,103 @@ describe('mailboxes', () => {
     queryClient.setQueryData(queryKeys.accounts, []);
     renderWithProviders(<MailboxesScreen />);
     expect(screen.getByText('redirect /onboarding')).toBeOnTheScreen();
+  });
+
+  it('counts the unread mail of the folders shown in All Inboxes', () => {
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 3 }),
+      makeMailbox({ id: 'alice-newsletters', name: 'Newsletters', role: undefined, unreadCount: 5, inUnified: true }),
+      makeMailbox({ id: 'bob-inbox', accountId: 'account-2', unreadCount: 4 }),
+    ]);
+    renderWithProviders(<MailboxesScreen />);
+    expect(screen.getByRole('button', { name: 'All Inboxes' })).toHaveTextContent(/12/);
+  });
+
+  describe('showing a folder in All Inboxes', () => {
+    const unifiedThreads = queryKeys.threads(UNIFIED_SCOPE, EMPTY_THREAD_FILTER);
+    const showInAllInboxes = 'Show in All Inboxes';
+
+    beforeEach(() => {
+      queryClient.setQueryData(unifiedThreads, { pages: [{ threads: [] }], pageParams: [undefined] });
+      queryClient.setQueryData(queryKeys.mailboxes, [
+        ...(queryClient.getQueryData<Mailbox[]>(queryKeys.mailboxes) ?? []),
+        makeMailbox({ id: 'alice-shared', name: 'Shared', role: undefined, selectable: false, unreadCount: 0 }),
+      ]);
+    });
+
+    afterEach(() => core.listMailboxes.mockImplementation(async () => []));
+
+    describe('on Android', () => {
+      it('offers the option on a long press of a custom folder only', () => {
+        renderWithProviders(<MailboxesScreen />);
+        fireEvent(screen.getAllByText('alice@example.com')[0], 'longPress');
+        fireEvent(screen.getByText('Archive'), 'longPress');
+        fireEvent(screen.getByText('Shared'), 'longPress');
+        expect(screen.queryByText(showInAllInboxes)).toBeNull();
+
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        expect(screen.getByRole('button', { name: showInAllInboxes }).props.accessibilityState).toEqual({ checked: false });
+      });
+
+      it('adds the folder, then refreshes the folders and All Inboxes', async () => {
+        core.listMailboxes.mockResolvedValue([
+          makeMailbox({ unreadCount: 3 }),
+          makeMailbox({ id: 'alice-clients', name: 'Clients', role: undefined, unreadCount: 2, inUnified: true }),
+        ]);
+        renderWithProviders(<MailboxesScreen />);
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        fireEvent.press(screen.getByRole('button', { name: showInAllInboxes }));
+
+        expect(core.setMailboxInUnified).toHaveBeenCalledWith('alice-clients', true);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'All Inboxes' })).toHaveTextContent(/5/));
+        expect(queryClient.getQueryState(unifiedThreads)?.isInvalidated).toBe(true);
+        expect(screen.queryByText(showInAllInboxes)).toBeNull();
+
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        expect(screen.getByRole('button', { name: showInAllInboxes }).props.accessibilityState).toEqual({ checked: true });
+        fireEvent.press(screen.getByRole('button', { name: showInAllInboxes }));
+        expect(core.setMailboxInUnified).toHaveBeenLastCalledWith('alice-clients', false);
+      });
+
+      it('shows the folders as they are when the option cannot be changed', async () => {
+        core.setMailboxInUnified.mockRejectedValueOnce(new Error('refused'));
+        core.listMailboxes.mockResolvedValue([makeMailbox({ unreadCount: 3 }), makeMailbox({ id: 'alice-clients', name: 'Clients', role: undefined })]);
+        renderWithProviders(<MailboxesScreen />);
+        fireEvent(screen.getByRole('button', { name: 'Clients' }), 'longPress');
+        fireEvent.press(screen.getByRole('button', { name: showInAllInboxes }));
+
+        await waitFor(() => expect(core.listMailboxes).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'All Inboxes' })).toHaveTextContent(/3/));
+      });
+    });
+
+    describe('on iOS', () => {
+      beforeEach(() => {
+        mockNativeChrome = true;
+      });
+      afterEach(() => {
+        mockNativeChrome = false;
+      });
+
+      it('puts the option with its checkmark in the context menu of each custom folder', () => {
+        queryClient.setQueryData(queryKeys.mailboxes, [
+          makeMailbox({ unreadCount: 3 }),
+          makeMailbox({ id: 'alice-archive', name: 'Archive', role: MailboxRole.Archive, unreadCount: 0 }),
+          makeMailbox({ id: 'alice-clients', name: 'Clients', role: undefined, unreadCount: 2, inUnified: true }),
+          makeMailbox({ id: 'alice-receipts', name: 'Receipts', role: undefined, unreadCount: 0 }),
+          makeMailbox({ id: 'alice-shared', name: 'Shared', role: undefined, selectable: false, unreadCount: 0 }),
+        ]);
+        renderWithProviders(<MailboxesScreen />);
+        expect(screen.getAllByRole('menuitem', { name: showInAllInboxes }).map((item) => item.props.accessibilityState.checked)).toEqual([true, false]);
+        expect(screen.queryByText('link preview')).toBeNull();
+
+        fireEvent.press(screen.getAllByRole('menuitem', { name: showInAllInboxes })[1]);
+        expect(core.setMailboxInUnified).toHaveBeenCalledWith('alice-receipts', true);
+
+        fireEvent.press(screen.getByRole('button', { name: 'Receipts' }));
+        expect(mockRouter.push.mock.calls.filter(([href]) => href === '/mailbox/alice-receipts')).toHaveLength(1);
+      });
+    });
   });
 
   describe('before the accounts are read', () => {

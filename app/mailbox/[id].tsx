@@ -18,7 +18,7 @@ import { CategoryBar } from '@/features/categories/CategoryBar';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { categoryOf, filterOf } from '@/features/categories/categories';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
-import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
+import { isInAllInboxes, mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { SearchResults } from '@/features/search/SearchResults';
 import { useIsSyncing, useSyncLabel } from '@/features/sync/useSyncLabel';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
@@ -130,7 +130,7 @@ export default function MailboxScreen() {
     [unified, accounts, account],
   );
   const scopedMailboxes = useMemo(
-    () => (unified ? mailboxes.filter((candidate) => candidate.role === MailboxRole.Inbox) : mailbox ? [mailbox] : []),
+    () => (unified ? mailboxes.filter(isInAllInboxes) : mailbox ? [mailbox] : []),
     [unified, mailboxes, mailbox],
   );
   const unreadCount = scopedMailboxes.reduce((total, candidate) => total + candidate.unreadCount, 0);
