@@ -367,13 +367,22 @@ describe('MessageCard', () => {
     expect(screen.getByText('Alice Martin')).toHaveStyle({ color: lightTheme.colors.textSecondary });
   });
 
-  it('puts the paperclip under the date on an open card', () => {
+  it('puts the paperclip in the column that holds the date', () => {
     setup({ email: makeEmail({ hasAttachment: true }), expanded: true });
-    const dateText = formatListDate(READ_EMAIL.receivedAt);
-    let column = screen.getByTestId('message-attachment').parent;
-    while (column && within(column).queryByText(dateText) === null) column = column.parent;
-    expect(column).toBeTruthy();
-    expect(within(column!).queryByText('To:')).toBeNull();
+    const trailing = screen.getByTestId('message-trailing');
+    expect(within(trailing).getByText(formatListDate(READ_EMAIL.receivedAt))).toBeOnTheScreen();
+    expect(within(trailing).getByTestId('message-attachment')).toBeOnTheScreen();
+    expect(within(trailing).queryByText('To:')).toBeNull();
+  });
+
+  it('keeps the date on the sender line with or without a paperclip', () => {
+    setup();
+    const trailingStyle = StyleSheet.flatten(screen.getByTestId('message-trailing').props.style);
+    expect(trailingStyle.justifyContent).toBeUndefined();
+    expect(trailingStyle.minHeight).toBeUndefined();
+    const dateStyle = StyleSheet.flatten(screen.getByText(formatListDate(READ_EMAIL.receivedAt)).props.style);
+    const senderStyle = StyleSheet.flatten(screen.getByText('Claire Dubois').props.style);
+    expect(dateStyle.lineHeight).toBe(senderStyle.lineHeight);
   });
 
   it('shows the paperclip on a collapsed card only with an attachment', () => {

@@ -186,7 +186,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                   </Typography>
                 )}
               </View>
-              <View style={styles.trailing}>
+              <View testID="message-trailing" style={styles.trailing}>
                 <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(email.receivedAt)}</Typography>
                 {attachment}
               </View>
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  trailing: { alignItems: 'flex-end', gap: 3, minHeight: 40, justifyContent: 'center' },
+  trailing: { alignItems: 'flex-end', gap: 3 },
   date: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   headerText: { flex: 1, gap: 3, minHeight: 40, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
