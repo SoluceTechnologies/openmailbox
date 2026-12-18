@@ -362,7 +362,7 @@ fn the_retry_timer_still_schedules_sends_while_only_imap_is_blocked() {
     operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
     operations::enqueue(&store, "alice", &hello()).unwrap();
     let send_id = store
-        .waiting_operations("alice", SEND_KIND)
+        .waiting_operations("alice", operations::SEND_KIND)
         .unwrap()
         .remove(0)
         .id;

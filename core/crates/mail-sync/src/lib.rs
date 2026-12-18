@@ -1,3 +1,4 @@
+mod certificates;
 mod credentials;
 mod events;
 mod operations;
@@ -21,13 +22,14 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use certificates::{CertificateBlocks, trust_offered, untrusted_as_network};
 use credentials::TokenCache;
 pub use events::EventSink;
 use events::Events;
 pub use mail_auth::oauth::SignInRequest;
 use mail_auth::oauth::{self, Grant, Identity, PendingSignIn};
 use operations::Operation;
-use worker::{CertificateBlocks, Command, Heartbeat, Secret, Worker};
+use worker::{Command, Heartbeat, Secret, Worker};
 
 const PERIODIC_SYNC_INTERVAL: Duration = Duration::from_secs(3 * 60);
 const IDLE_RENEWAL: Duration = Duration::from_secs(25 * 60);
@@ -625,43 +627,6 @@ impl Engine {
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = smtp_secret;
         }
         self.restart_account(account_id, CertificateBlocks::default())
-    }
-
-    pub async fn trust_certificate(
-        &self,
-        account_id: &str,
-        server: ServerKind,
-        sha256: &str,
-    ) -> Result<()> {
-        let account = self.store.account(account_id)?;
-        if account.authentication != Authentication::Password {
-            return Err(Error::InvalidInput(
-                "only password accounts trust certificates".into(),
-            ));
-        }
-        let (trusted, other, other_server) = match server {
-            ServerKind::Imap => (&account.imap, &account.smtp, ServerKind::Smtp),
-            ServerKind::Smtp => (&account.smtp, &account.imap, ServerKind::Imap),
-        };
-        let other_block = self
-            .accounts()
-            .get(account_id)
-            .and_then(|handle| handle.blocks.held(other_server));
-        self.store
-            .set_trusted_certificate(account_id, server, Some(sha256))?;
-        let still_blocked = CertificateBlocks::default();
-        match other_block {
-            Some(block)
-                if block.certificate.sha256 == sha256
-                    && other.host.eq_ignore_ascii_case(&trusted.host) =>
-            {
-                self.store
-                    .set_trusted_certificate(account_id, other_server, Some(sha256))?;
-            }
-            Some(block) => still_blocked.hold(block),
-            None => {}
-        }
-        self.restart_account(account_id, still_blocked)
     }
 
     fn restart_account(&self, account_id: &str, blocks: CertificateBlocks) -> Result<()> {
@@ -1380,21 +1345,6 @@ fn refused_sign_in(error: Error, host: &str, email: &str) -> Error {
     match error {
         Error::Auth => Error::Server(format!("{host} refused the sign-in of {email}")),
         other => untrusted_as_network(other),
-    }
-}
-
-fn untrusted_as_network(error: Error) -> Error {
-    match error {
-        Error::UntrustedCertificate(_) => Error::Network(error.to_string()),
-        other => other,
-    }
-}
-
-pub(crate) fn trust_offered(authentication: Authentication, error: Error) -> Error {
-    if authentication == Authentication::Password {
-        error
-    } else {
-        untrusted_as_network(error)
     }
 }
 

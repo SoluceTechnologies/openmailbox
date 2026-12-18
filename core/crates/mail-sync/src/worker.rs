@@ -1,20 +1,21 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use mail_model::{
     Account, Authentication, CoreEvent, Credential, Error, FetchedMessage, Mailbox, MailboxRole,
-    RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, UntrustedCertificate, now_millis,
+    RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::certificates::{self, CertificateBlocks, server_of, untrusted_status};
 use crate::credentials::{self, TokenCache};
 use crate::events::Events;
-use crate::operations::{self, MAX_ATTEMPTS, Operation, SEND_KIND, Source};
+use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
 
 const FETCH_BATCH_SIZE: usize = 50;
 const RECLASSIFY_BATCHES: usize = 20;
@@ -64,45 +65,6 @@ pub enum Command {
 pub type Secret = Arc<RwLock<Option<String>>>;
 
 pub type Heartbeat = Arc<AtomicI64>;
-
-#[derive(Default)]
-pub struct CertificateBlocks {
-    pub imap: Mutex<Option<UntrustedCertificate>>,
-    pub smtp: Mutex<Option<UntrustedCertificate>>,
-}
-
-impl CertificateBlocks {
-    fn slot(&self, server: ServerKind) -> MutexGuard<'_, Option<UntrustedCertificate>> {
-        match server {
-            ServerKind::Imap => &self.imap,
-            ServerKind::Smtp => &self.smtp,
-        }
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    pub fn held(&self, server: ServerKind) -> Option<UntrustedCertificate> {
-        self.slot(server).clone()
-    }
-
-    pub fn holds(&self, server: ServerKind) -> bool {
-        self.slot(server).is_some()
-    }
-
-    pub fn any(&self) -> bool {
-        self.holds(ServerKind::Imap) || self.holds(ServerKind::Smtp)
-    }
-
-    pub fn hold(&self, certificate: UntrustedCertificate) {
-        let server = certificate.server;
-        *self.slot(server) = Some(certificate);
-    }
-
-    pub fn clear(&self) {
-        *self.slot(ServerKind::Imap) = None;
-        *self.slot(ServerKind::Smtp) = None;
-    }
-}
 
 pub struct Worker {
     pub account: Account,
@@ -320,19 +282,9 @@ impl Worker {
     }
 
     fn next_retry_delay(&self) -> Option<Duration> {
-        let next_retry_at = match (
-            self.blocks.holds(ServerKind::Imap),
-            self.blocks.holds(ServerKind::Smtp),
-        ) {
-            (false, false) => self.store.next_operation_retry_at(&self.account.id),
-            (true, true) => return None,
-            (imap_blocked, _) => self.store.next_operation_retry_at_by_kind(
-                &self.account.id,
-                SEND_KIND,
-                imap_blocked,
-            ),
-        };
-        let retry_at = next_retry_at
+        let retry_at = self
+            .blocks
+            .next_unblocked_retry_at(&self.store, &self.account.id)
             .ok()
             .flatten()?
             .max(self.operations_paused_until);
@@ -382,7 +334,7 @@ impl Worker {
         let credential = self.credential().await?;
         proto_imap::connect(&self.account.imap, &self.account.username, &credential)
             .await
-            .map_err(|error| crate::trust_offered(self.account.authentication, error))
+            .map_err(|error| certificates::trust_offered(self.account.authentication, error))
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
@@ -426,16 +378,10 @@ impl Worker {
 
     fn report_success(&mut self) {
         self.failed = false;
-        let held = self
-            .blocks
-            .held(ServerKind::Imap)
-            .or_else(|| self.blocks.held(ServerKind::Smtp));
-        self.set_status(match held {
-            Some(certificate) => untrusted_status(Box::new(certificate)),
-            None => SyncStatus::Idle {
-                last_synced_at: self.synced_at,
-            },
+        let status = self.blocks.blocked_status().unwrap_or(SyncStatus::Idle {
+            last_synced_at: self.synced_at,
         });
+        self.set_status(status);
     }
 
     async fn sync(&mut self, mailbox_ids: Option<Vec<i64>>, force: bool) {
@@ -1029,7 +975,7 @@ impl Worker {
                     raw.as_bytes(),
                 )
                 .await
-                .map_err(|error| crate::trust_offered(self.account.authentication, error));
+                .map_err(|error| certificates::trust_offered(self.account.authentication, error));
                 let filed_by_server = match sent {
                     Ok(()) => self.account.is_gmail(),
                     Err(error) if sends_through_graph(self.account.authentication, &error) => {
@@ -1116,22 +1062,6 @@ fn failed_status(kind: SyncErrorKind, message: String) -> SyncStatus {
         kind,
         message,
         certificate: None,
-    }
-}
-
-fn untrusted_status(certificate: Box<UntrustedCertificate>) -> SyncStatus {
-    SyncStatus::Failed {
-        kind: SyncErrorKind::UntrustedCertificate,
-        message: Error::UntrustedCertificate(certificate.clone()).to_string(),
-        certificate: Some(certificate),
-    }
-}
-
-fn server_of(kind: &str) -> ServerKind {
-    if kind == SEND_KIND {
-        ServerKind::Smtp
-    } else {
-        ServerKind::Imap
     }
 }
 
