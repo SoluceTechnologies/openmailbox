@@ -502,24 +502,34 @@ describe('reader', () => {
     });
   });
 
-  it('shows the source of the latest message as plain text from the More menu', async () => {
+  it('shows the source of the only message as plain text from the More menu', async () => {
+    core.threadEmails.mockResolvedValue(conversation(1, true));
     core.saveSource.mockResolvedValue('/cache/attachments/2-source/Re: Atlas.txt');
     renderWithProviders(<ThreadScreen />);
-    await screen.findByText('Nadia Benali');
+    await screen.findByText('Sender 1');
     fireEvent.press(screen.getByRole('button', { name: 'More' }));
     await act(async () => fireEvent.press(await screen.findByText('View Source')));
-    expect(core.saveSource).toHaveBeenCalledWith('email-2', '/cache/attachments');
+    expect(core.saveSource).toHaveBeenCalledWith('email-1', '/cache/attachments');
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/attachment',
       params: { uri: 'file:///cache/attachments/2-source/Re%3A%20Atlas.txt', name: 'Message Source', mimeType: 'text/plain' },
     });
   });
 
-  it('says so when the source cannot be downloaded', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    core.saveSource.mockRejectedValue(new Error('offline'));
+  it('leaves the source to each message when the thread holds several', async () => {
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByText('Categorize Sender')).toBeOnTheScreen();
+    expect(screen.queryByText('View Source')).toBeNull();
+  });
+
+  it('says so when the source cannot be downloaded', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    core.threadEmails.mockResolvedValue(conversation(1, true));
+    core.saveSource.mockRejectedValue(new Error('offline'));
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Sender 1');
     fireEvent.press(screen.getByRole('button', { name: 'More' }));
     await act(async () => fireEvent.press(await screen.findByText('View Source')));
     expect(alert).toHaveBeenCalledWith("The message couldn't be downloaded.");

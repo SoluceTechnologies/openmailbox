@@ -244,7 +244,7 @@ export default function ThreadScreen() {
     else leave();
   };
 
-  const actions: ThreadActionId[] = thread ? [...threadActions.actionsFor(thread), 'viewSource'] : [];
+  const actions: ThreadActionId[] = thread ? [...threadActions.actionsFor(thread), ...(emails.length === 1 ? (['viewSource'] as const) : [])] : [];
   const runMenuAction = (action: ThreadActionId) => {
     if (COMPOSE_ACTIONS.includes(action)) compose(action as ComposeMode);
     else if (thread) onAction(action, thread);
