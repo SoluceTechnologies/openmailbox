@@ -1,12 +1,14 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Dimensions, Linking, ScrollView, StyleSheet } from 'react-native';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
+import { Category, Destination, Keyword, MailboxRole, UnsubscribeOutcome } from '@openmailbox/mail-core';
 
 import ThreadScreen from '../../app/thread/[threadId]';
 import { queryClient, queryKeys } from '@/core/queryClient';
+import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { MessageBody } from '@/features/reader/components/MessageBody';
 import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
+import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
@@ -124,6 +126,15 @@ describe('reader', () => {
     expect(Destination.Archive.instanceOf(destination)).toBe(true);
     expect(hold).toBe(5000);
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('draws the sender in More with the shape of the latest message category', async () => {
+    core.threadEmails.mockResolvedValue([FIRST, { ...REPLY, category: Category.Transactions }]);
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    await screen.findByRole('button', { name: 'Archive' });
+    expect(screen.UNSAFE_getByType(ThreadActionSheet).findByType(ContactAvatar.type).props.business).toBe(true);
   });
 
   it('offers to remove the reminder of a reminded thread instead of setting another one', async () => {

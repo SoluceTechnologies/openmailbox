@@ -5,7 +5,7 @@ import { Stack, useFocusEffect, useIsFocused, useIsPreview, useLocalSearchParams
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'lucide-react-native';
-import { Category, Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
+import { Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { setThreadRead } from '@/core/actions';
 import { useThreadEmails, useThreadReminder } from '@/core/hooks';
@@ -109,7 +109,7 @@ export default function ThreadScreen() {
             isFlagged: flagged,
             hasAttachment: emails.some((email) => email.hasAttachment),
             lastReceivedAt: latest.receivedAt,
-            category: Category.Primary,
+            category: latest.category,
             remindAt: reminder?.remindAt,
             reminded: reminder?.reminded ?? false,
           }
