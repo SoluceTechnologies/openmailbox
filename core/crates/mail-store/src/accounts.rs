@@ -16,25 +16,29 @@ pub(crate) fn advance_notified(connection: &Connection, account_id: &str) -> Res
         .execute(
             "UPDATE account SET
                notified_until = max(notified_until, coalesce((
-                 SELECT max(e.received_at) FROM email e
-                 JOIN email_mailbox em ON em.email_id = e.id
-                 JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.received_at <= ?2), 0)),
+                 SELECT max(e.received_at) FROM mailbox m
+                 JOIN email_mailbox em ON em.mailbox_id = m.id
+                 JOIN email e ON e.id = em.email_id
+                 WHERE m.account_id = ?1 AND m.role = 'inbox'
+                   AND em.email_id > account.notified_email_id AND e.received_at <= ?2), 0)),
                notified_email_id = max(notified_email_id, coalesce((
-                 SELECT max(e.id) FROM email e
-                 JOIN email_mailbox em ON em.email_id = e.id
-                 JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1)), 0))
+                 SELECT max(em.email_id) FROM mailbox m
+                 JOIN email_mailbox em ON em.mailbox_id = m.id
+                 WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1)
+                   AND em.email_id > account.notified_email_id), 0))
              WHERE id = ?1",
             params![account_id, now],
         )
         .storage()?;
     connection
         .execute(
-            "UPDATE mailbox SET notified_until = max(notified_until, coalesce((
-               SELECT max(e.received_at) FROM email e
-               JOIN email_mailbox em ON em.email_id = e.id
-               WHERE em.mailbox_id = mailbox.id AND e.received_at <= ?2), 0))
+            "UPDATE mailbox SET
+               notified_until = max(notified_until, coalesce((
+                 SELECT max(e.received_at) FROM email_mailbox em JOIN email e ON e.id = em.email_id
+                 WHERE em.mailbox_id = mailbox.id AND em.email_id > mailbox.notified_email_id
+                   AND e.received_at <= ?2), 0)),
+               notified_email_id = max(notified_email_id, coalesce((
+                 SELECT max(email_id) FROM email_mailbox WHERE mailbox_id = mailbox.id), 0))
              WHERE account_id = ?1 AND in_unified = 1",
             params![account_id, now],
         )

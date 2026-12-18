@@ -1314,6 +1314,82 @@ fn a_message_new_only_to_its_folder_copy_is_notified_from_the_inbox() {
 }
 
 #[test]
+fn mail_moved_into_the_inbox_does_not_raise_the_notification_floor() {
+    let (store, _directory, inbox, _) = setup();
+    let projects = projects_folder(&store);
+    let now = mail_model::now_millis();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(1, "a@x", &[], now - 1_000, true)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(2, "b@x", &[], now - 10_000, false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 2"]);
+    store
+        .move_emails(&[latest_email_in(&store, projects)], projects, Some(inbox))
+        .unwrap();
+    store.advance_notified_until("alice").unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(3, "c@x", &[], now - 5_000, false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 3"]);
+}
+
+#[test]
+fn mail_moved_into_a_folder_shown_in_all_inboxes_does_not_raise_its_notification_floor() {
+    let (store, _directory, _inbox, trash) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    let first_folder_mail_received_at = a_moment_later();
+    let late_folder_mail_received_at = a_moment_later();
+    let moved_mail_received_at = a_moment_later();
+    store
+        .insert_messages(
+            "alice",
+            trash,
+            &[message(1, "a@x", &[], moved_mail_received_at, true)],
+        )
+        .unwrap();
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(2, "b@x", &[], first_folder_mail_received_at, false)],
+        )
+        .unwrap();
+    assert_eq!(new_mail_subjects(&store), ["Subject 2"]);
+    store
+        .move_emails(&[latest_email_in(&store, trash)], trash, Some(projects))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    store.advance_notified_until("alice").unwrap();
+
+    store
+        .insert_messages(
+            "alice",
+            projects,
+            &[message(3, "c@x", &[], late_folder_mail_received_at, false)],
+        )
+        .unwrap();
+
+    assert_eq!(new_mail_subjects(&store), ["Subject 3"]);
+}
+
+#[test]
 fn unread_mail_in_a_folder_shown_in_all_inboxes_counts_as_unread_in_the_inboxes() {
     let (store, _directory, _inbox, _) = setup();
     let projects = projects_folder(&store);
