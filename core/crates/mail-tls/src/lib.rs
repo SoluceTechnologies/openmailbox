@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use mail_model::CertificateInfo;
 use rustls::client::WebPkiServerVerifier;
@@ -60,6 +61,8 @@ fn pinned_config(trusted_certificate: &str) -> Arc<ClientConfig> {
 }
 
 pub type PresentedCertificate = Arc<Mutex<Option<Vec<u8>>>>;
+
+pub const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn capturing_config() -> (Arc<ClientConfig>, PresentedCertificate) {
     let presented = Arc::new(Mutex::new(None));

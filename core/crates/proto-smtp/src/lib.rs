@@ -12,7 +12,6 @@ use mail_model::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(60);
-const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn transport(
     endpoint: &ServerEndpoint,
@@ -182,7 +181,9 @@ pub async fn verify(
             .await
         {
             Ok(connected) => connected,
-            Err(error) => return Err(transport_error(endpoint, error, CAPTURE_TIMEOUT).await),
+            Err(error) => {
+                return Err(transport_error(endpoint, error, mail_tls::CAPTURE_TIMEOUT).await);
+            }
         },
     };
     if connected {
@@ -221,7 +222,7 @@ pub async fn send(
                 .send_raw(&envelope, raw)
                 .await
             {
-                return Err(transport_error(endpoint, error, CAPTURE_TIMEOUT).await);
+                return Err(transport_error(endpoint, error, mail_tls::CAPTURE_TIMEOUT).await);
             }
         }
     }
