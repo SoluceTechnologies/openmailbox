@@ -65,10 +65,10 @@ describe('account settings', () => {
   it('picks the color that marks the account from its row', async () => {
     renderWithProviders(<AccountSettingsScreen />);
     expect(screen.queryByRole('radio', { name: 'Mint' })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Color, Blue' }));
-    expect(screen.getByRole('radio', { name: 'Blue' })).toBeChecked();
+    fireEvent.press(screen.getByRole('button', { name: 'Color, Green' }));
+    expect(screen.getByRole('radio', { name: 'Green' })).toBeChecked();
     fireEvent.press(screen.getByRole('radio', { name: 'Mint' }));
-    expect(core.setAccountColor).toHaveBeenCalledWith('account-1', 11);
+    expect(core.setAccountColor).toHaveBeenCalledWith('account-1', 10);
     expect(await screen.findByRole('button', { name: 'Color, Mint' })).toBeOnTheScreen();
   });
 

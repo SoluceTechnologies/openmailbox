@@ -37,6 +37,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0017_body_bcc.sql"),
     include_str!("migrations/0018_future_notified_until.sql"),
     include_str!("migrations/0019_reminders.sql"),
+    include_str!("migrations/0020_account_colors_without_blue.sql"),
 ];
 
 pub struct Store {
@@ -209,3 +210,7 @@ mod early_notified_until_tests;
 #[cfg(test)]
 #[path = "../../../tests/mail_store/correspondent_migration_tests.rs"]
 mod correspondent_migration_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/mail_store/account_color_migration_tests.rs"]
+mod account_color_migration_tests;
