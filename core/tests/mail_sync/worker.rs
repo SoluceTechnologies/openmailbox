@@ -197,13 +197,25 @@ fn a_background_sync_includes_a_folder_shown_in_all_inboxes_never_opened() {
 }
 
 #[test]
-fn the_inbox_sync_covers_the_inbox_first_then_folders_shown_in_all_inboxes() {
+fn the_inbox_sync_forces_the_inbox_only_then_syncs_folders_shown_in_all_inboxes() {
     let (worker, inbox, projects, receipts) = worker_with_folders();
-    assert_eq!(worker.inbox_ids(), Some(vec![inbox]));
+    assert_eq!(worker.inbox_syncs(), vec![(vec![inbox], true)]);
     worker.store.set_mailbox_in_unified(receipts, true).unwrap();
     worker.store.set_mailbox_in_unified(projects, true).unwrap();
-    let ids = worker.inbox_ids().unwrap();
-    assert_eq!(ids[0], inbox);
-    assert_eq!(ids.len(), 3);
-    assert!(ids.contains(&projects) && ids.contains(&receipts));
+    let syncs = worker.inbox_syncs();
+    assert_eq!(syncs.len(), 2);
+    assert_eq!(syncs[0], (vec![inbox], true));
+    let (folder_ids, force) = &syncs[1];
+    assert!(!force);
+    assert_eq!(folder_ids.len(), 2);
+    assert!(folder_ids.contains(&projects) && folder_ids.contains(&receipts));
+}
+
+#[test]
+fn an_unpinned_sync_leaves_the_opened_folders_in_the_active_list() {
+    let (mut worker, inbox, projects, receipts) = worker_with_folders();
+    worker.targets(Some(vec![receipts])).unwrap();
+    worker.pin_active_mailboxes = false;
+    worker.targets(Some(vec![inbox, projects])).unwrap();
+    assert_eq!(worker.active_mailboxes, VecDeque::from([receipts]));
 }

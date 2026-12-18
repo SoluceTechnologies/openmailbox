@@ -74,6 +74,7 @@ pub struct Worker {
     connection: Option<ImapConnection>,
     connection_used_at: i64,
     active_mailboxes: VecDeque<i64>,
+    pin_active_mailboxes: bool,
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
     synced_at: Option<i64>,
@@ -103,6 +104,7 @@ impl Worker {
             connection: None,
             connection_used_at: 0,
             active_mailboxes: VecDeque::new(),
+            pin_active_mailboxes: true,
             mailbox_list_refreshed_at: None,
             failed: false,
             synced_at: None,
@@ -188,8 +190,11 @@ impl Worker {
             },
             Command::Disconnect => self.disconnect().await,
             Command::SyncInboxes { reply } => {
-                let inboxes = self.inbox_ids();
-                self.sync(inboxes, true).await;
+                self.pin_active_mailboxes = false;
+                for (ids, force) in self.inbox_syncs() {
+                    self.sync(Some(ids), force).await;
+                }
+                self.pin_active_mailboxes = true;
                 let _ = reply.send(());
             }
             urgent => self.handle_urgent(urgent).await,
@@ -415,32 +420,38 @@ impl Worker {
         Ok(())
     }
 
-    fn inbox_ids(&self) -> Option<Vec<i64>> {
-        let inbox = self
+    fn inbox_syncs(&self) -> Vec<(Vec<i64>, bool)> {
+        let mut syncs = Vec::new();
+        if let Ok(Some(inbox)) = self
             .store
             .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
-            .ok()
-            .flatten()?;
-        let mut ids = vec![inbox.id];
-        if let Ok(mailboxes) = self.store.list_mailboxes(Some(&self.account.id)) {
-            ids.extend(
-                mailboxes
-                    .into_iter()
-                    .filter(|mailbox| mailbox.in_unified && mailbox.selectable)
-                    .map(|mailbox| mailbox.id),
-            );
+        {
+            syncs.push((vec![inbox.id], true));
         }
-        Some(ids)
+        let folder_ids: Vec<i64> = self
+            .store
+            .list_mailboxes(Some(&self.account.id))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|mailbox| mailbox.in_unified && mailbox.selectable)
+            .map(|mailbox| mailbox.id)
+            .collect();
+        if !folder_ids.is_empty() {
+            syncs.push((folder_ids, false));
+        }
+        syncs
     }
 
     fn targets(&mut self, mailbox_ids: Option<Vec<i64>>) -> Result<Vec<Mailbox>> {
         let mailboxes = self.store.list_mailboxes(Some(&self.account.id))?;
         if let Some(ids) = mailbox_ids {
-            for id in &ids {
-                self.active_mailboxes.retain(|active| active != id);
-                self.active_mailboxes.push_front(*id);
+            if self.pin_active_mailboxes {
+                for id in &ids {
+                    self.active_mailboxes.retain(|active| active != id);
+                    self.active_mailboxes.push_front(*id);
+                }
+                self.active_mailboxes.truncate(MAX_ACTIVE_MAILBOXES);
             }
-            self.active_mailboxes.truncate(MAX_ACTIVE_MAILBOXES);
             return Ok(mailboxes
                 .into_iter()
                 .filter(|mailbox| ids.contains(&mailbox.id) && mailbox.selectable)
