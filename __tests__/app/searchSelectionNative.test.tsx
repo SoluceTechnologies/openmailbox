@@ -94,10 +94,11 @@ describe('selecting search results on iOS', () => {
 
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
-    expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
-      ['mailbox-inbox', 'thread-7'],
-      ['mailbox-inbox', 'thread-9'],
+    expect(core.moveEmails.mock.calls.map(([emailIds, fromMailboxId]) => [emailIds, fromMailboxId])).toEqual([
+      [['email-7'], 'mailbox-inbox'],
+      [['email-9'], 'mailbox-inbox'],
     ]);
+    expect(core.moveThread).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.getByText('Devis signé')).toBeOnTheScreen();
     expect(mockSearchBarLife).toEqual({ mounts: 1, unmounts: 0 });
@@ -116,8 +117,8 @@ describe('selecting search results on iOS', () => {
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.getByText('Relance facture')).toBeOnTheScreen();
     expect(mockSearchBarLife).toEqual({ mounts: 1, unmounts: 0 });
-    expect(core.moveThread).not.toHaveBeenCalled();
-    expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    expect(core.moveEmails).not.toHaveBeenCalled();
+    expect(core.setKeywords).not.toHaveBeenCalled();
   });
 
   it('selects results from the search of the mailboxes screen', async () => {
@@ -130,7 +131,8 @@ describe('selecting search results on iOS', () => {
     expect(screen.getByText('1 selected')).toBeOnTheScreen();
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
-    expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-9']]);
+    expect(core.moveEmails.mock.calls.map(([emailIds, fromMailboxId]) => [emailIds, fromMailboxId])).toEqual([[['email-9'], 'mailbox-inbox']]);
+    expect(core.moveThread).not.toHaveBeenCalled();
     expect(screen.getByText('Devis signé')).toBeOnTheScreen();
   });
 });

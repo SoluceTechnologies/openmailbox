@@ -5,13 +5,13 @@ import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Destination, type ThreadSummary } from '@openmailbox/mail-core';
 
-import { setThreadFlagged, setThreadRead } from '@/core/actions';
+import { setThreadFlagged, setThreadRead, wholeConversation, type ThreadReference } from '@/core/actions';
 import { useMailboxes } from '@/core/hooks';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { ActionList, IconButton, Sheet } from '@/ui/components';
 
-import { deleteThreadsForever, moveWithUndo, threadKey } from '../moves';
+import { deleteThreadsForever, moveWithUndo, referenceKey } from '../moves';
 import {
   availableThreadActions,
   deletesForGood,
@@ -34,9 +34,17 @@ export interface SelectionActions {
   picker: ReactElement;
 }
 
-export function useSelectionActions(selected: ThreadSummary[], onDone: () => void): SelectionActions {
+const distinct = <Item,>(items: Item[], keyOf: (item: Item) => string) => [...new Map(items.map((item) => [keyOf(item), item])).values()];
+
+export function useSelectionActions(
+  selected: ThreadSummary[],
+  onDone: () => void,
+  referenceOf: (thread: ThreadSummary) => ThreadReference = wholeConversation,
+): SelectionActions {
   const { t } = useTranslation();
-  const threads = [...new Map(selected.map((thread) => [threadKey(thread), thread])).values()];
+  const threads = distinct(selected, (thread) => referenceKey(referenceOf(thread)));
+  const references = threads.map(referenceOf);
+  const marked = distinct(references, (reference) => reference.emailIds?.join(',') ?? referenceKey(reference));
   const mailboxes = useMailboxes();
   const [moving, setMoving] = useState(false);
 
@@ -48,12 +56,13 @@ export function useSelectionActions(selected: ThreadSummary[], onDone: () => voi
     work.catch(() => undefined);
     onDone();
   };
-  const each = (action: (thread: ThreadSummary) => Promise<void>) => finish(Promise.all(threads.map(action)));
+  const each = (action: (reference: ThreadReference) => Promise<void>) => finish(Promise.all(marked.map(action)));
 
   const remove = async () => {
-    const forGood = threads.filter((_, position) => deletesForGood(contexts[position]));
-    const toTrash = threads.filter((_, position) => !deletesForGood(contexts[position]));
-    if (forGood.length > 0) await deleteThreadsForever(forGood);
+    const forGood = references.filter((_, position) => deletesForGood(contexts[position]));
+    const toTrash = references.filter((_, position) => !deletesForGood(contexts[position]));
+    if (forGood.length > 0 && !(await deleteThreadsForever(forGood))) return;
+    onDone();
     if (toTrash.length > 0) await moveWithUndo(toTrash, new Destination.Trash(), t('undo.trashed'));
   };
 
@@ -62,14 +71,16 @@ export function useSelectionActions(selected: ThreadSummary[], onDone: () => voi
     canMove: !empty && accountIds.size === 1,
     canArchive: !empty && contexts.every((context) => availableThreadActions(context).includes('archive')),
     mark: (action) =>
-      each((thread) =>
+      each((reference) =>
         action === 'markRead' || action === 'markUnread'
-          ? setThreadRead(thread, action === 'markRead')
-          : setThreadFlagged(thread, action === 'flag'),
+          ? setThreadRead(reference, action === 'markRead')
+          : setThreadFlagged(reference, action === 'flag'),
       ),
     move: () => setMoving(true),
-    archive: () => finish(moveWithUndo(threads, new Destination.Archive(), t('undo.archived'))),
-    remove: () => finish(remove()),
+    archive: () => finish(moveWithUndo(references, new Destination.Archive(), t('undo.archived'))),
+    remove: () => {
+      remove().catch(() => undefined);
+    },
     picker: (
       <MailboxPicker
         accountId={threads[0]?.accountId}
@@ -78,7 +89,7 @@ export function useSelectionActions(selected: ThreadSummary[], onDone: () => voi
         onClose={() => setMoving(false)}
         onSelect={(mailbox) =>
           finish(
-            moveWithUndo(threads, new Destination.Mailbox({ mailboxId: mailbox.id }), t('undo.moved', { mailbox: mailboxName(mailbox, t) })),
+            moveWithUndo(references, new Destination.Mailbox({ mailboxId: mailbox.id }), t('undo.moved', { mailbox: mailboxName(mailbox, t) })),
           )
         }
       />
@@ -90,14 +101,15 @@ interface SelectionToolbarProps {
   threads: ThreadSummary[];
   onDone: () => void;
   inline?: boolean;
+  referenceOf?: (thread: ThreadSummary) => ThreadReference;
 }
 
-export function SelectionToolbar({ threads, onDone, inline = false }: SelectionToolbarProps) {
+export function SelectionToolbar({ threads, onDone, inline = false, referenceOf }: SelectionToolbarProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [marking, setMarking] = useState(false);
-  const actions = useSelectionActions(threads, onDone);
+  const actions = useSelectionActions(threads, onDone, referenceOf);
   const mark = (action: MarkAction) => () => {
     setMarking(false);
     actions.mark(action);

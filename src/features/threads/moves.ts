@@ -11,10 +11,18 @@ import i18n from '@/utils/i18n';
 
 export const UNDO_HOLD_MS = UNDO_VISIBLE_MS;
 
-export const threadKey = (thread: ThreadReference) => `${thread.mailboxId}:${thread.threadId}`;
+const threadKey = (thread: ThreadReference) => `${thread.mailboxId}:${thread.threadId}`;
+
+export const referenceKey = (reference: ThreadReference) => `${threadKey(reference)}:${reference.emailIds?.join(',') ?? ''}`;
+
+const relocate = (reference: ThreadReference, destination: Destination, holdMs: number) =>
+  reference.emailIds
+    ? mailCore().moveEmails(reference.emailIds, reference.mailboxId, destination, holdMs)
+    : mailCore().moveThread(reference.mailboxId, reference.threadId, destination, holdMs);
 
 export function hideFromLists(threads: ThreadReference[]): void {
-  const gone = new Set(threads.map(threadKey));
+  const gone = new Set(threads.filter((thread) => !thread.emailIds).map(threadKey));
+  if (gone.size === 0) return;
   queryClient.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: ['threads'] }, (data) =>
     data
       ? { ...data, pages: data.pages.map((page) => ({ ...page, threads: page.threads.filter((thread) => !gone.has(threadKey(thread))) })) }
@@ -27,7 +35,7 @@ export async function moveWithUndo(threads: ThreadReference[], destination: Dest
   hideFromLists(threads);
   const results = await Promise.allSettled(
     threads.map(async (thread) => ({
-      relocation: await mailCore().moveThread(thread.mailboxId, thread.threadId, destination, UNDO_HOLD_MS),
+      relocation: await relocate(thread, destination, UNDO_HOLD_MS),
       sourceMailboxId: thread.mailboxId,
     })),
   );
@@ -54,7 +62,7 @@ export function deleteThreadsForever(threads: ThreadReference[], slideAway?: () 
               haptic();
               hideFromLists(threads);
               return Promise.all(
-                threads.map((thread) => mailCore().moveThread(thread.mailboxId, thread.threadId, new Destination.Trash(), 0)),
+                threads.map((thread) => relocate(thread, new Destination.Trash(), 0)),
               );
             })
             .then(() => resolve(true))

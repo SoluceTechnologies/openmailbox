@@ -7,6 +7,7 @@ import { FlashList } from '@shopify/flash-list';
 import { ChevronRight, Reply, Search } from 'lucide-react-native';
 import { type SearchHit, type ThreadSummary } from '@openmailbox/mail-core';
 
+import { shownMessage } from '@/core/actions';
 import { useSearch } from '@/core/hooks';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
@@ -143,7 +144,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const threads = useMemo(() => (results.data ?? []).map(threadOfHit), [results.data]);
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
-  const { run, actionsFor, moveTo } = useThreadActions(setMoving);
+  const { run, actionsFor, moveTo } = useThreadActions(setMoving, undefined, shownMessage);
   const actionsOf = useCallback((thread: ThreadSummary) => actionsFor(thread).filter((action) => action !== 'categorize'), [actionsFor]);
   const selection = useThreadSelection();
   const { active: selecting, selected, toggle } = selection;
@@ -232,7 +233,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 />
               </View>
             ) : null}
-            {selecting && NATIVE_CHROME ? <SelectionToolbar inline threads={selectedThreads} onDone={selection.end} /> : null}
+            {selecting && NATIVE_CHROME ? <SelectionToolbar inline threads={selectedThreads} onDone={selection.end} referenceOf={shownMessage} /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -254,7 +255,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
         onSelect={(target) => moving && moveTo(moving, target)}
         onClose={() => setMoving(null)}
       />
-      {selecting && !NATIVE_CHROME ? <SelectionToolbar threads={selectedThreads} onDone={selection.end} /> : null}
+      {selecting && !NATIVE_CHROME ? <SelectionToolbar threads={selectedThreads} onDone={selection.end} referenceOf={shownMessage} /> : null}
     </>
   );
 }
