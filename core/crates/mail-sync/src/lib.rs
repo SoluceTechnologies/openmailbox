@@ -146,6 +146,7 @@ impl Engine {
             Arc::new(RwLock::new(None)),
             Arc::new(tokio::sync::Mutex::new(token)),
             None,
+            CertificateBlocks::default(),
         );
         self.accounts().insert(handle.account.id.clone(), handle);
     }
@@ -157,9 +158,11 @@ impl Engine {
         smtp_secret: Secret,
         tokens: TokenCache,
         idle: Option<JoinHandle<()>>,
+        blocks: CertificateBlocks,
     ) -> AccountHandle {
         let (commands, receiver) = mpsc::unbounded_channel();
-        let worker = Worker::new(
+        let blocks = Arc::new(blocks);
+        let mut worker = Worker::new(
             account.clone(),
             secret.clone(),
             smtp_secret.clone(),
@@ -168,8 +171,8 @@ impl Engine {
             self.events.clone(),
             receiver,
         );
+        worker.blocks = Arc::clone(&blocks);
         let heartbeat = worker.heartbeat.clone();
-        let blocks = worker.blocks.clone();
         AccountHandle {
             worker: self.runtime.spawn(worker.run()),
             account,
@@ -204,6 +207,7 @@ impl Engine {
                 handle.smtp_secret.clone(),
                 handle.tokens.clone(),
                 None,
+                CertificateBlocks::default(),
             );
             let _ = handle.commands.send(Command::Sync {
                 mailbox_ids: None,
@@ -620,7 +624,7 @@ impl Engine {
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = smtp_secret;
         }
-        self.restart_account(account_id)
+        self.restart_account(account_id, CertificateBlocks::default())
     }
 
     pub async fn trust_certificate(
@@ -639,24 +643,28 @@ impl Engine {
             ServerKind::Imap => (&account.imap, &account.smtp, ServerKind::Smtp),
             ServerKind::Smtp => (&account.smtp, &account.imap, ServerKind::Imap),
         };
-        let other_failed_with_it = self
+        let other_block = self
             .accounts()
             .get(account_id)
-            .and_then(|handle| handle.blocks.held(other_server))
-            .is_some_and(|held| held.certificate.sha256 == sha256);
-        let trusted_together = other.host.eq_ignore_ascii_case(&trusted.host)
-            && other.trusted_certificate == trusted.trusted_certificate
-            && (trusted.trusted_certificate.is_some() || other_failed_with_it);
+            .and_then(|handle| handle.blocks.held(other_server));
         self.store
             .set_trusted_certificate(account_id, server, Some(sha256))?;
-        if trusted_together {
-            self.store
-                .set_trusted_certificate(account_id, other_server, Some(sha256))?;
+        let still_blocked = CertificateBlocks::default();
+        match other_block {
+            Some(block)
+                if block.certificate.sha256 == sha256
+                    && other.host.eq_ignore_ascii_case(&trusted.host) =>
+            {
+                self.store
+                    .set_trusted_certificate(account_id, other_server, Some(sha256))?;
+            }
+            Some(block) => still_blocked.hold(block),
+            None => {}
         }
-        self.restart_account(account_id)
+        self.restart_account(account_id, still_blocked)
     }
 
-    fn restart_account(&self, account_id: &str) -> Result<()> {
+    fn restart_account(&self, account_id: &str, blocks: CertificateBlocks) -> Result<()> {
         let account = self.store.account(account_id)?;
         if let Some(handle) = self.accounts().get_mut(account_id) {
             handle.worker.abort();
@@ -670,6 +678,7 @@ impl Engine {
                 handle.smtp_secret.clone(),
                 handle.tokens.clone(),
                 None,
+                blocks,
             );
         }
         if self.watching() {

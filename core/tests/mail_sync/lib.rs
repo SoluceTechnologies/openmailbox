@@ -2076,9 +2076,9 @@ fn endpoint(host: &str, trusted_certificate: Option<&str>) -> ServerEndpoint {
     }
 }
 
-fn untrusted_smtp_certificate(host: &str, sha256: &str) -> UntrustedCertificate {
+fn untrusted_certificate(server: ServerKind, host: &str, sha256: &str) -> UntrustedCertificate {
     UntrustedCertificate {
-        server: ServerKind::Smtp,
+        server,
         host: host.into(),
         port: 9,
         certificate: CertificateInfo {
@@ -2092,88 +2092,165 @@ fn untrusted_smtp_certificate(host: &str, sha256: &str) -> UntrustedCertificate 
     }
 }
 
-#[test]
-fn trust_copies_the_pin_to_the_same_host_only() {
-    let previous = "a".repeat(64);
-    let renewed = "b".repeat(64);
-    let directory = std::env::temp_dir().join(format!("mail-sync-trust-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&directory).unwrap();
-    {
-        let store = Store::open(&directory.join("mail.db")).unwrap();
-        let servers = [
-            (
-                "same",
-                "mail.example.org",
-                Some(&previous),
-                "MAIL.example.org",
-                Some(&previous),
-            ),
-            (
-                "other",
-                "imap.example.org",
-                Some(&previous),
-                "smtp.example.org",
-                Some(&previous),
-            ),
-            (
-                "differing",
-                "mail.example.org",
-                Some(&previous),
-                "mail.example.org",
-                None,
-            ),
-            (
-                "unpinned",
-                "mail.example.org",
-                None,
-                "mail.example.org",
-                None,
-            ),
-            ("failed", "mail.example.org", None, "mail.example.org", None),
-            (
-                "untouched",
-                "mail.example.org",
-                Some(&previous),
-                "mail.example.org",
-                Some(&previous),
-            ),
-        ];
-        for (id, imap_host, imap_pin, smtp_host, smtp_pin) in servers {
-            let mut configured = account(id);
-            configured.imap = endpoint(imap_host, imap_pin.map(String::as_str));
-            configured.smtp = endpoint(smtp_host, smtp_pin.map(String::as_str));
-            store.insert_account(&configured).unwrap();
+fn account_on(
+    id: &str,
+    imap_host: &str,
+    smtp_host: &str,
+    trusted_certificate: Option<&str>,
+) -> Account {
+    let mut configured = account(id);
+    configured.imap = endpoint(imap_host, trusted_certificate);
+    configured.smtp = endpoint(smtp_host, trusted_certificate);
+    configured
+}
+
+impl Fixture {
+    fn with_locked_accounts(accounts: &[Account]) -> Fixture {
+        let directory =
+            std::env::temp_dir().join(format!("mail-sync-trust-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        {
+            let store = Store::open(&directory.join("mail.db")).unwrap();
+            for configured in accounts {
+                store.insert_account(configured).unwrap();
+            }
+        }
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
+        Fixture {
+            engine,
+            _runtime: runtime,
         }
     }
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
-    engine.accounts()["failed"]
-        .blocks
-        .hold(untrusted_smtp_certificate("mail.example.org", &renewed));
 
-    for account_id in ["same", "other", "differing", "unpinned", "failed"] {
-        runtime
-            .block_on(engine.trust_certificate(account_id, ServerKind::Imap, &renewed))
+    fn block(&self, account_id: &str, server: ServerKind, sha256: &str) {
+        let stored = self.engine.store.account(account_id).unwrap();
+        let host = match server {
+            ServerKind::Imap => stored.imap.host,
+            ServerKind::Smtp => stored.smtp.host,
+        };
+        self.engine.accounts()[account_id]
+            .blocks
+            .hold(untrusted_certificate(server, &host, sha256));
+    }
+
+    fn blocked_with(&self, account_id: &str, server: ServerKind) -> Option<String> {
+        self.engine.accounts()[account_id]
+            .blocks
+            .held(server)
+            .map(|blocked| blocked.certificate.sha256)
+    }
+
+    fn trust(&self, account_id: &str, server: ServerKind, sha256: &str) {
+        self._runtime
+            .block_on(self.engine.trust_certificate(account_id, server, sha256))
             .unwrap();
     }
 
-    let pins = |account_id: &str| {
-        let stored = engine.store.account(account_id).unwrap();
+    fn pins(&self, account_id: &str) -> (Option<String>, Option<String>) {
+        let stored = self.engine.store.account(account_id).unwrap();
         (
             stored.imap.trusted_certificate,
             stored.smtp.trusted_certificate,
         )
-    };
-    let trusted = Some(renewed.clone());
-    assert_eq!(pins("same"), (trusted.clone(), trusted.clone()));
-    assert_eq!(pins("other"), (trusted.clone(), Some(previous.clone())));
-    assert_eq!(pins("differing"), (trusted.clone(), None));
-    assert_eq!(pins("unpinned"), (trusted.clone(), None));
-    assert_eq!(pins("failed"), (trusted.clone(), trusted.clone()));
+    }
+}
+
+#[test]
+fn trusting_one_port_leaves_a_port_with_another_certificate_alone() {
+    let previous = "a".repeat(64);
+    let renewed_on_imap = "c".repeat(64);
+    let renewed_on_smtp = "d".repeat(64);
+    let fixture = Fixture::with_locked_accounts(&[account_on(
+        "alice",
+        "mail.example.org",
+        "mail.example.org",
+        Some(&previous),
+    )]);
+    fixture.block("alice", ServerKind::Imap, &renewed_on_imap);
+    fixture.block("alice", ServerKind::Smtp, &renewed_on_smtp);
+
+    fixture.trust("alice", ServerKind::Imap, &renewed_on_imap);
+
     assert_eq!(
-        pins("untouched"),
-        (Some(previous.clone()), Some(previous.clone()))
+        fixture.pins("alice"),
+        (Some(renewed_on_imap.clone()), Some(previous.clone()))
     );
+    assert_eq!(fixture.blocked_with("alice", ServerKind::Imap), None);
+    assert_eq!(
+        fixture.blocked_with("alice", ServerKind::Smtp),
+        Some(renewed_on_smtp.clone())
+    );
+
+    fixture.trust("alice", ServerKind::Smtp, &renewed_on_smtp);
+
+    assert_eq!(
+        fixture.pins("alice"),
+        (Some(renewed_on_imap), Some(renewed_on_smtp))
+    );
+    assert_eq!(fixture.blocked_with("alice", ServerKind::Smtp), None);
+}
+
+#[test]
+fn trusting_copies_the_pin_to_a_port_blocked_with_the_same_certificate() {
+    let previous = "a".repeat(64);
+    let renewed = "c".repeat(64);
+    let fixture = Fixture::with_locked_accounts(&[account_on(
+        "alice",
+        "mail.example.org",
+        "MAIL.example.org",
+        Some(&previous),
+    )]);
+    fixture.block("alice", ServerKind::Imap, &renewed);
+    fixture.block("alice", ServerKind::Smtp, &renewed);
+
+    fixture.trust("alice", ServerKind::Imap, &renewed);
+
+    assert_eq!(
+        fixture.pins("alice"),
+        (Some(renewed.clone()), Some(renewed))
+    );
+    assert_eq!(fixture.blocked_with("alice", ServerKind::Smtp), None);
+}
+
+#[test]
+fn trusting_never_copies_to_another_host() {
+    let previous = "a".repeat(64);
+    let renewed = "c".repeat(64);
+    let fixture = Fixture::with_locked_accounts(&[
+        account_on(
+            "alice",
+            "imap.example.org",
+            "smtp.example.org",
+            Some(&previous),
+        ),
+        account_on(
+            "bob",
+            "imap.example.org",
+            "imap.example.org",
+            Some(&previous),
+        ),
+    ]);
+    for account_id in ["alice", "bob"] {
+        fixture.block(account_id, ServerKind::Imap, &renewed);
+        fixture.block(account_id, ServerKind::Smtp, &renewed);
+    }
+
+    fixture.trust("alice", ServerKind::Imap, &renewed);
+
+    assert_eq!(
+        fixture.pins("alice"),
+        (Some(renewed.clone()), Some(previous.clone()))
+    );
+    assert_eq!(
+        fixture.blocked_with("alice", ServerKind::Smtp),
+        Some(renewed.clone())
+    );
+    assert_eq!(
+        fixture.pins("bob"),
+        (Some(previous.clone()), Some(previous))
+    );
+    assert_eq!(fixture.blocked_with("bob", ServerKind::Imap), Some(renewed));
 }
 
 #[test]
@@ -2265,7 +2342,8 @@ fn an_oauth_account_behind_an_untrusted_certificate_keeps_retrying_as_before() {
 
 #[test]
 fn an_oauth_sign_in_reports_an_untrusted_certificate_as_before() {
-    let untrusted = Error::UntrustedCertificate(Box::new(untrusted_smtp_certificate(
+    let untrusted = Error::UntrustedCertificate(Box::new(untrusted_certificate(
+        ServerKind::Smtp,
         "smtp.example.org",
         &"b".repeat(64),
     )));
