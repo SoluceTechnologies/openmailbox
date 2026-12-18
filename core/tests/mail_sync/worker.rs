@@ -47,3 +47,14 @@ fn a_summary_shows_the_preview_the_server_made() {
     assert_eq!(message.headers.preview.as_deref(), Some("Lunch at noon?"));
     assert_eq!(message.headers.subject.as_deref(), Some("Hi"));
 }
+
+#[test]
+fn a_server_error_drops_the_connection_like_a_network_error() {
+    assert!(breaks_connection(&Error::Server(
+        "BAD No mailbox selected".into()
+    )));
+    assert!(breaks_connection(&Error::Network("connection lost".into())));
+    assert!(breaks_connection(&Error::Auth));
+    assert!(!breaks_connection(&Error::NotFound));
+    assert!(!breaks_connection(&Error::Storage("disk full".into())));
+}

@@ -319,7 +319,7 @@ impl Worker {
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
-        if matches!(error, Error::Network(_) | Error::Auth) {
+        if breaks_connection(error) {
             self.connection = None;
         }
     }
@@ -359,7 +359,7 @@ impl Worker {
         }
         self.set_status(SyncStatus::Syncing);
         let mut result = self.sync_once(mailbox_ids.clone(), force).await;
-        if matches!(result, Err(Error::Network(_))) {
+        if matches!(result, Err(Error::Network(_) | Error::Server(_))) {
             self.connection = None;
             result = self.sync_once(mailbox_ids, force).await;
         }
@@ -454,7 +454,7 @@ impl Worker {
         }
         .await;
         self.beat();
-        if !matches!(result, Err(Error::Network(_) | Error::Auth)) {
+        if !result.as_ref().is_err_and(breaks_connection) {
             self.keep_connection(connection);
         }
         result
@@ -967,6 +967,10 @@ fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
         size: summary.size,
         headers,
     }
+}
+
+fn breaks_connection(error: &Error) -> bool {
+    matches!(error, Error::Network(_) | Error::Auth | Error::Server(_))
 }
 
 fn retry_on_new_connection<T>(result: &Result<T>) -> bool {
