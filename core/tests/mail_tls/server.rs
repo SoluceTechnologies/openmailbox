@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -6,29 +7,40 @@ use rcgen::{
     KeyPair, KeyUsagePurpose,
 };
 use tokio::net::{TcpListener, TcpStream};
-use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use tokio_rustls::rustls::pki_types::{PrivateKeyDer, ServerName};
 use tokio_rustls::rustls::{ClientConfig, ServerConfig};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-pub async fn serve(validity_days: u32) -> (u16, CertificateDer<'static>) {
-    let mut authority_params = CertificateParams::default();
-    authority_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    authority_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    authority_params
+pub type Authority = CertifiedIssuer<'static, KeyPair>;
+
+pub fn authority() -> Authority {
+    let mut params = CertificateParams::default();
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    params
         .distinguished_name
         .push(DnType::CommonName, "Open Mailbox test authority");
-    let authority =
-        CertifiedIssuer::self_signed(authority_params, KeyPair::generate().unwrap()).unwrap();
+    CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
+}
 
+pub fn validity(from_days: i32, until_days: i32) -> Range<SystemTime> {
+    let now = SystemTime::now();
+    let at = |days: i32| match u32::try_from(days) {
+        Ok(ahead) => now + DAY * ahead,
+        Err(_) => now - DAY * days.unsigned_abs(),
+    };
+    at(from_days)..at(until_days)
+}
+
+pub async fn serve(authority: &Authority, validity: Range<SystemTime>) -> u16 {
     let server_key = KeyPair::generate().unwrap();
     let mut server_params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
-    let yesterday = SystemTime::now() - DAY;
-    server_params.not_before = yesterday.into();
-    server_params.not_after = (yesterday + DAY * validity_days).into();
+    server_params.not_before = validity.start.into();
+    server_params.not_after = validity.end.into();
     server_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let certificate = server_params.signed_by(&server_key, &authority).unwrap();
+    let certificate = server_params.signed_by(&server_key, authority).unwrap();
 
     let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
     let config = ServerConfig::builder_with_provider(provider)
@@ -51,12 +63,16 @@ pub async fn serve(validity_days: u32) -> (u16, CertificateDer<'static>) {
             });
         }
     });
-    (port, authority.der().clone())
+    port
 }
 
-pub async fn handshake(config: Arc<ClientConfig>, port: u16) -> std::io::Result<()> {
+pub async fn handshake(
+    config: Arc<ClientConfig>,
+    port: u16,
+    server_name: &str,
+) -> std::io::Result<()> {
     let stream = TcpStream::connect(("127.0.0.1", port)).await?;
-    let server_name = ServerName::try_from("localhost").unwrap();
+    let server_name = ServerName::try_from(server_name.to_owned()).unwrap();
     TlsConnector::from(config)
         .connect(server_name, stream)
         .await

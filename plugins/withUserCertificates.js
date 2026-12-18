@@ -1,16 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { AndroidConfig, withAndroidManifest, withDangerousMod, withProjectBuildGradle } = require('expo/config-plugins');
-
-const ALL_PROJECTS_REPOSITORIES = 'allprojects {\n  repositories {\n';
-
-const VERIFIER_REPOSITORY = `    exclusiveContent {
-      forRepository {
-        maven { url 'https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/' }
-      }
-      filter { includeGroup 'org.rustls' }
-    }
-`;
+const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
 
 const SOURCE_SETS = [
   { name: 'main', cleartextTrafficPermitted: false },
@@ -30,18 +20,6 @@ function networkSecurityConfig({ cleartextTrafficPermitted }) {
   </base-config>
 </network-security-config>
 `;
-}
-
-function withVerifierRepository(config) {
-  return withProjectBuildGradle(config, (gradle) => {
-    const contents = gradle.modResults.contents;
-    if (contents.includes("includeGroup 'org.rustls'")) return gradle;
-    if (!contents.includes(ALL_PROJECTS_REPOSITORIES)) {
-      throw new Error('The project build.gradle has no allprojects repositories to add the certificate verifier to');
-    }
-    gradle.modResults.contents = contents.replace(ALL_PROJECTS_REPOSITORIES, ALL_PROJECTS_REPOSITORIES + VERIFIER_REPOSITORY);
-    return gradle;
-  });
 }
 
 function withUserCertificates(config) {
@@ -66,8 +44,4 @@ function withUserCertificates(config) {
   ]);
 }
 
-function withPlatformCertificateVerifier(config) {
-  return withUserCertificates(withVerifierRepository(config));
-}
-
-module.exports = withPlatformCertificateVerifier;
+module.exports = withUserCertificates;

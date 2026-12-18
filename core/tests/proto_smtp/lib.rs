@@ -16,8 +16,9 @@ mod tls_server;
 
 #[tokio::test]
 async fn an_untrusted_server_is_refused_with_the_verdict_of_the_shared_verifier() {
-    let (port, _) = tls_server::serve(3650).await;
-    let verdict = tls_server::handshake(mail_tls::client_config(), port)
+    let authority = tls_server::authority();
+    let port = tls_server::serve(&authority, tls_server::validity(-1, 3649)).await;
+    let verdict = tls_server::handshake(mail_tls::client_config(), port, "localhost")
         .await
         .unwrap_err()
         .to_string();

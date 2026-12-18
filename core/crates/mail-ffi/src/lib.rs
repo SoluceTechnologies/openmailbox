@@ -1312,15 +1312,18 @@ impl From<mail_model::NewMessage> for NewMessage {
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-unsafe extern "C" fn mail_ffi_initialize_certificate_verifier(
+unsafe extern "C" fn mail_ffi_trust_device_certificates(
     env: *mut jni::sys::JNIEnv,
-    context: jni::sys::jobject,
+    pem: jni::sys::jbyteArray,
 ) {
     let mut unowned = unsafe { jni::EnvUnowned::from_raw(env) };
-    let _ = unowned
+    let outcome = unowned
         .with_env(|env| {
-            let context = unsafe { jni::objects::JObject::from_raw(env, context) };
-            mail_tls::initialize_android(env, context)
+            let pem = unsafe { jni::objects::JByteArray::from_raw(env, pem) };
+            env.convert_byte_array(&pem)
         })
         .into_outcome();
+    if let jni::Outcome::Ok(pem) = outcome {
+        mail_tls::trust_device_roots(&pem);
+    }
 }

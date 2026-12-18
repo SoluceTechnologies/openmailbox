@@ -1406,7 +1406,6 @@ dependencies = [
 name = "mail-tls"
 version = "0.1.0"
 dependencies = [
- "jni",
  "rcgen",
  "rustls",
  "rustls-platform-verifier",

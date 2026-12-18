@@ -42,10 +42,10 @@ Java_com_openmailbox_mailcore_MailCoreModule_nativeCleanupRustCrate(JNIEnv *env,
     return openmailbox_mailcore::cleanupRustCrate(*runtime);
 }
 
-extern "C" void mail_ffi_initialize_certificate_verifier(JNIEnv *env, jobject context);
+extern "C" void mail_ffi_trust_device_certificates(JNIEnv *env, jbyteArray pem);
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_openmailbox_mailcore_MailCoreModule_nativeInitializeCertificateVerifier(JNIEnv *env, jobject thiz, jobject context) {
-    mail_ffi_initialize_certificate_verifier(env, context);
+Java_com_openmailbox_mailcore_MailCoreModule_nativeTrustDeviceCertificates(JNIEnv *env, jobject thiz, jbyteArray pem) {
+    mail_ffi_trust_device_certificates(env, pem);
 }

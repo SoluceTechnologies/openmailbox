@@ -12,6 +12,9 @@ mail-model.workspace = true
 mail-tls.workspace = true
 lettre.workspace = true
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+lettre = { workspace = true, features = ["rustls-platform-verifier"] }
+
 [dev-dependencies]
 rcgen.workspace = true
 tokio.workspace = true

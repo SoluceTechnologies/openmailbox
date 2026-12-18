@@ -9,11 +9,10 @@ test-ca = []
 
 [dependencies]
 rustls.workspace = true
-rustls-platform-verifier.workspace = true
 webpki-roots.workspace = true
 
-[target.'cfg(target_os = "android")'.dependencies]
-jni.workspace = true
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true

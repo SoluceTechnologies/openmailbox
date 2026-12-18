@@ -126,8 +126,6 @@ repositories {
 }
 
 def kotlin_version = getExtOrDefault("kotlinVersion")
-def rustlsPlatformVerifierVersion = new File(projectDir.canonicalFile, "../../../core/Cargo.lock").text
-  .find(/name = "rustls-platform-verifier-android"\nversion = "([^"]+)"/) { match, version -> version }
 
 dependencies {
   // For < 0.71, this will be from the local maven repo
@@ -135,7 +133,6 @@ dependencies {
   //noinspection GradleDynamicVersion
   implementation "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-  implementation "org.rustls:rustls-platform-verifier:$rustlsPlatformVerifierVersion"
 }
 
 if (isNewArchitectureEnabled()) {
