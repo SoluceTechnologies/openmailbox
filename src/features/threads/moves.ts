@@ -11,7 +11,7 @@ import i18n from '@/utils/i18n';
 
 export const UNDO_HOLD_MS = UNDO_VISIBLE_MS;
 
-const threadKey = (thread: ThreadReference) => `${thread.mailboxId}:${thread.threadId}`;
+export const threadKey = (thread: ThreadReference) => `${thread.mailboxId}:${thread.threadId}`;
 
 export function hideFromLists(threads: ThreadReference[]): void {
   const gone = new Set(threads.map(threadKey));

@@ -15,7 +15,8 @@ import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThrea
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import type { RowSurface } from '@/features/threads/components/ThreadRow';
 import { useThreadActions } from '@/features/threads/useThreadActions';
-import { EmptyState, Typography } from '@/ui/components';
+import { selectedAmong, type ThreadSelection } from '@/features/threads/useThreadSelection';
+import { Checkbox, EmptyState, Typography } from '@/ui/components';
 import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
@@ -60,11 +61,13 @@ function SearchResultRow({
   query,
   surface,
   onOpen,
+  selected,
 }: {
   thread: ThreadSummary;
   query: string;
   surface: RowSurface;
   onOpen: (thread: ThreadSummary) => void;
+  selected?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -81,6 +84,11 @@ function SearchResultRow({
         onAccessibilityAction={surface.onAccessibilityAction}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}
       >
+        {selected !== undefined ? (
+          <View style={styles.checkbox}>
+            <Checkbox checked={selected} onPress={() => onOpen(thread)} accessibilityLabel={senderName} />
+          </View>
+        ) : null}
         <View style={styles.indicator}>
           {!email.isSeen ? (
             <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
@@ -118,19 +126,29 @@ function SearchResultRow({
   );
 }
 
-interface SearchResultsProps {
-  query: string;
-  currentMailboxIds?: string[];
-}
-
-export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) {
-  const { t } = useTranslation();
-  const router = useRouter();
-  const { colors } = useTheme();
+export function useSearchResults(query: string, currentMailboxIds?: string[]) {
   const [scope, setScope] = useState<Scope>('all');
   const deferredQuery = useDeferredValue(query);
   const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
   const threads = useMemo(() => (results.data ?? []).map(threadOfHit), [results.data]);
+  return { query: deferredQuery, scoped: currentMailboxIds !== undefined, scope, setScope, threads, fetching: results.isFetching };
+}
+
+export type SearchResultsState = ReturnType<typeof useSearchResults>;
+
+interface SearchResultsProps {
+  search: SearchResultsState;
+  selection?: ThreadSelection;
+}
+
+export function SearchResults({ search, selection }: SearchResultsProps) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { query: deferredQuery, scoped, scope, setScope, threads } = search;
+  const selecting = selection?.active === true;
+  const selected = selection?.selected;
+  const toggle = selection?.toggle;
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const { run, actionsFor, moveTo } = useThreadActions(setMoving);
@@ -145,13 +163,23 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const renderItem = useCallback(
     ({ item }: { item: ThreadSummary }) => {
       const actions = actionsOf(item);
+      const onOpen = selecting && toggle ? toggle : open;
+      const checked = selecting ? selected?.has(item.key) === true : undefined;
       return (
-        <SwipeableThreadRow thread={item} canArchive={actions.includes('archive')} menuActions={actions} onOpen={open} onAction={run} onMore={setSheetThread}>
-          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={open} />}
+        <SwipeableThreadRow
+          thread={item}
+          canArchive={actions.includes('archive')}
+          menuActions={selecting ? undefined : actions}
+          onOpen={onOpen}
+          onAction={run}
+          onMore={setSheetThread}
+          selected={checked}
+        >
+          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={onOpen} selected={checked} />}
         </SwipeableThreadRow>
       );
     },
-    [actionsOf, open, run, deferredQuery],
+    [actionsOf, open, run, deferredQuery, selecting, selected, toggle],
   );
 
   return (
@@ -160,17 +188,21 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
         data={threads}
         keyExtractor={(thread) => thread.key}
         renderItem={renderItem}
+        extraData={selected}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={
           <View style={styles.header}>
-            {currentMailboxIds ? (
+            {scoped ? (
               <View style={styles.scope}>
                 <SegmentedPicker
                   accessibilityLabel={t('search.title')}
                   value={scope}
-                  onChange={setScope}
+                  onChange={(nextScope) => {
+                    selection?.clear();
+                    setScope(nextScope);
+                  }}
                   options={[
                     { value: 'all', label: t('search.allMailboxes') },
                     { value: 'current', label: t('search.currentMailbox') },
@@ -180,13 +212,13 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
             ) : null}
             {threads.length > 0 ? (
               <Typography weight="600" style={[styles.section, { color: colors.textSecondary, borderBottomColor: colors.border }]}>
-                {t('search.topResults')}
+                {selecting && selected ? t('threads.selectedCount', { count: selectedAmong(selected, threads).length }) : t('search.topResults')}
               </Typography>
             ) : null}
           </View>
         }
         ListEmptyComponent={
-          deferredQuery.trim().length > 1 && !results.isFetching ? (
+          deferredQuery.trim().length > 1 && !search.fetching ? (
             <EmptyState icon={<Search />} title={t('search.noResults')} description={t('search.localOnly')} />
           ) : null
         }
@@ -213,6 +245,7 @@ const styles = StyleSheet.create({
   scope: { paddingHorizontal: 16, paddingBottom: 16 },
   section: { fontSize: 15, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 12 },
+  checkbox: { paddingLeft: 14, paddingTop: 20 },
   indicator: { width: 22, alignItems: 'center', paddingTop: 16 },
   unreadDot: { width: 9, height: 9, borderRadius: 4.5 },
   content: { flex: 1, marginLeft: 10, paddingRight: 16, paddingBottom: 12, gap: 1, borderBottomWidth: StyleSheet.hairlineWidth },

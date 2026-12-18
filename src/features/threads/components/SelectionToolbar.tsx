@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from 'expo-router';
+import { Stack, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Destination, type ThreadSummary } from '@openmailbox/mail-core';
 
@@ -11,7 +11,7 @@ import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
 import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { ActionList, IconButton, Sheet } from '@/ui/components';
 
-import { deleteThreadsForever, moveWithUndo } from '../moves';
+import { deleteThreadsForever, moveWithUndo, threadKey } from '../moves';
 import {
   availableThreadActions,
   deletesForGood,
@@ -22,6 +22,8 @@ import {
 } from '../threadActions';
 
 export type MarkAction = 'markRead' | 'markUnread' | 'flag' | 'unflag';
+
+const MARK_ACTIONS: MarkAction[] = ['markRead', 'markUnread', 'flag', 'unflag'];
 
 export interface SelectionActions {
   empty: boolean;
@@ -34,8 +36,9 @@ export interface SelectionActions {
   picker: ReactElement;
 }
 
-export function useSelectionActions(threads: ThreadSummary[], onDone: () => void): SelectionActions {
+export function useSelectionActions(selected: ThreadSummary[], onDone: () => void): SelectionActions {
   const { t } = useTranslation();
+  const threads = [...new Map(selected.map((thread) => [threadKey(thread), thread])).values()];
   const mailboxes = useMailboxes();
   const [moving, setMoving] = useState(false);
 
@@ -83,6 +86,40 @@ export function useSelectionActions(threads: ThreadSummary[], onDone: () => void
       />
     ),
   };
+}
+
+export function NativeSelectionToolbar({ actions }: { actions: SelectionActions }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  return (
+    <Stack.Toolbar placement="bottom">
+      <Stack.Toolbar.Menu icon="flag.badge.ellipsis" accessibilityLabel={t('threads.mark')} disabled={actions.empty}>
+        {MARK_ACTIONS.map((action) => (
+          <Stack.Toolbar.MenuAction key={action} icon={THREAD_ACTION_PRESENTATION[action].symbol} onPress={() => actions.mark(action)}>
+            {t(THREAD_ACTION_PRESENTATION[action].label)}
+          </Stack.Toolbar.MenuAction>
+        ))}
+      </Stack.Toolbar.Menu>
+      <Stack.Toolbar.Spacer />
+      <Stack.Toolbar.Button
+        icon={THREAD_ACTION_PRESENTATION.move.symbol}
+        accessibilityLabel={t('threads.move')}
+        disabled={!actions.canMove}
+        onPress={actions.move}
+      />
+      <Stack.Toolbar.Spacer />
+      {actions.canArchive ? (
+        <Stack.Toolbar.Button icon={THREAD_ACTION_PRESENTATION.archive.symbol} accessibilityLabel={t('threads.archive')} onPress={actions.archive} />
+      ) : null}
+      <Stack.Toolbar.Button
+        icon={THREAD_ACTION_PRESENTATION.delete.symbol}
+        accessibilityLabel={t('threads.delete')}
+        tintColor={colors.danger}
+        disabled={actions.empty}
+        onPress={actions.remove}
+      />
+    </Stack.Toolbar>
+  );
 }
 
 interface SelectionToolbarProps {

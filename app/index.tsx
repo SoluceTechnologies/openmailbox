@@ -12,8 +12,10 @@ import { accountsQuery, useAccounts, useMailboxes } from '@/core/hooks';
 import { UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
-import { SearchResults } from '@/features/search/SearchResults';
+import { SearchResults, useSearchResults } from '@/features/search/SearchResults';
 import { useSyncLabel } from '@/features/sync/useSyncLabel';
+import { NativeSelectionToolbar, useSelectionActions } from '@/features/threads/components/SelectionToolbar';
+import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { accountColor } from '@/theme';
@@ -127,6 +129,16 @@ export default function MailboxesScreen() {
   const syncLabel = useSyncLabel(accounts.map((account) => account.id));
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
+  const searching = searchActive || query.trim().length > 1;
+  const search = useSearchResults(query);
+  const selection = useThreadSelection();
+  const endSelection = () => {
+    selection.end();
+    setQuery('');
+    setSearchActive(false);
+  };
+  const selectionActions = useSelectionActions(selectedAmong(selection.selected, search.threads), endSelection);
+  const allSelected = selection.active && everySelected(selection.selected, search.threads);
 
   const mailboxesByAccount = useMemo(() => {
     const grouped = new Map<string, Mailbox[]>();
@@ -157,8 +169,8 @@ export default function MailboxesScreen() {
   if (accounts.length === 0) return <Redirect href="/onboarding" />;
 
   const list =
-    searchActive || query.trim().length > 1 ? (
-      <SearchResults query={query} />
+    searching ? (
+      <SearchResults search={search} selection={selection} />
     ) : (
       <ScrollView
         style={{ backgroundColor: colors.groupedBackground }}
@@ -202,6 +214,7 @@ export default function MailboxesScreen() {
     return (
       <>
         {list}
+        {selectionActions.picker}
         <Stack.Screen
           options={{
             headerShown: true,
@@ -211,23 +224,41 @@ export default function MailboxesScreen() {
             headerShadowVisible: false,
           }}
         />
-        <Stack.SearchBar
-          placeholder={t('search.placeholder')}
-          hideWhenScrolling={false}
-          onChangeText={(event) => setQuery(event.nativeEvent.text)}
-          onFocus={() => setSearchActive(true)}
-          onCancelButtonPress={() => {
-            setQuery('');
-            setSearchActive(false);
-          }}
-        />
+        {selection.active ? null : (
+          <Stack.SearchBar
+            placeholder={t('search.placeholder')}
+            hideWhenScrolling={false}
+            hideNavigationBar={false}
+            onChangeText={(event) => setQuery(event.nativeEvent.text)}
+            onFocus={() => setSearchActive(true)}
+            onCancelButtonPress={() => {
+              setQuery('');
+              setSearchActive(false);
+            }}
+          />
+        )}
         <Stack.Toolbar placement="right">
-          {LIQUID_GLASS ? null : (
+          {LIQUID_GLASS || selection.active ? null : (
             <Stack.Toolbar.Button icon="square.and.pencil" accessibilityLabel={t('compose.newMessage')} onPress={() => router.push('/compose')} />
           )}
-          <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('settings.title')} onPress={() => router.push('/settings')} />
+          {searching ? (
+            <Stack.Toolbar.Button onPress={selection.active ? endSelection : selection.start} disabled={!selection.active && search.threads.length === 0}>
+              {selection.active ? t('threads.selectDone') : t('threads.select')}
+            </Stack.Toolbar.Button>
+          ) : (
+            <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('settings.title')} onPress={() => router.push('/settings')} />
+          )}
         </Stack.Toolbar>
-        {LIQUID_GLASS ? (
+        {selection.active ? (
+          <>
+            <Stack.Toolbar placement="left">
+              <Stack.Toolbar.Button onPress={() => selection.toggleAll(search.threads)}>
+                {allSelected ? t('threads.deselectAll') : t('threads.selectAll')}
+              </Stack.Toolbar.Button>
+            </Stack.Toolbar>
+            <NativeSelectionToolbar actions={selectionActions} />
+          </>
+        ) : LIQUID_GLASS ? (
           <Stack.Toolbar placement="bottom">
             <Stack.Toolbar.SearchBarSlot />
             <Stack.Toolbar.Spacer />

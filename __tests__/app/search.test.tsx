@@ -1,5 +1,5 @@
-import { screen } from '@testing-library/react-native';
-import { MailboxRole } from '@openmailbox/mail-core';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import SearchScreen from '../../app/search';
 import { queryClient, queryKeys } from '@/core/queryClient';
@@ -38,5 +38,95 @@ describe('search screen', () => {
     renderWithProviders(<SearchScreen />);
     expect(screen.getByLabelText('Search')).toHaveProp('value', '');
     expect(core.search).not.toHaveBeenCalled();
+  });
+
+  describe('selection', () => {
+    const quote = { email: makeEmail({ id: 'email-7', threadId: 'thread-7', subject: 'Devis signé' }), mailboxId: 'mailbox-inbox' };
+    const quoteReply = { email: makeEmail({ id: 'email-8', threadId: 'thread-7', subject: 'Re: Devis signé' }), mailboxId: 'mailbox-inbox' };
+    const reminder = {
+      email: makeEmail({ id: 'email-9', threadId: 'thread-9', accountId: 'account-2', subject: 'Relance facture' }),
+      mailboxId: 'bob-inbox',
+    };
+
+    beforeEach(() => {
+      mockParams.query = 'claire';
+      queryClient.setQueryData(queryKeys.mailboxes, [
+        makeMailbox({ role: MailboxRole.Inbox }),
+        makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
+        makeMailbox({ id: 'bob-inbox', accountId: 'account-2' }),
+        makeMailbox({ id: 'bob-archive', accountId: 'account-2', name: 'Archive', role: MailboxRole.Archive }),
+      ]);
+      core.search.mockResolvedValue([quote, quoteReply, reminder]);
+    });
+
+    it('archives the selected results of two accounts, each in its own mailbox', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+      expect(screen.getByLabelText('Search')).toHaveProp('editable', false);
+
+      fireEvent.press(screen.getByText('Re: Devis signé'));
+      fireEvent.press(screen.getByText('Relance facture'));
+      expect(screen.getByText('2 selected')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Move…' })).toBeDisabled();
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+
+      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
+        ['mailbox-inbox', 'thread-7'],
+        ['bob-inbox', 'thread-9'],
+      ]);
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    });
+
+    it('marks a conversation read once when several of its results are selected', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Select All' }));
+      expect(screen.getByText('3 selected')).toBeOnTheScreen();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Mark' }));
+      await act(async () => fireEvent.press(await screen.findByText('Read')));
+
+      expect(core.setThreadKeywords.mock.calls.map(([mailboxId, threadId, add]) => [mailboxId, threadId, add])).toEqual([
+        ['mailbox-inbox', 'thread-7', [Keyword.Seen]],
+        ['bob-inbox', 'thread-9', [Keyword.Seen]],
+      ]);
+    });
+
+    it('leaves out a selected result that is no longer listed', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Devis signé'));
+      fireEvent.press(screen.getByText('Relance facture'));
+
+      core.search.mockResolvedValue([quoteReply, reminder]);
+      await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }));
+      await waitFor(() => expect(screen.queryByText('Devis signé')).toBeNull());
+      expect(screen.getByText('1 selected')).toBeOnTheScreen();
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+
+      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['bob-inbox', 'thread-9']]);
+    });
+
+    it('goes back to the results when done', async () => {
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Back' })).toBeOnTheScreen();
+      expect(screen.getByLabelText('Search')).toHaveProp('editable', true);
+      expect(core.moveThread).not.toHaveBeenCalled();
+      expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    });
   });
 });
