@@ -1017,3 +1017,68 @@ fn mail_arriving_in_a_folder_shown_in_all_inboxes_is_listed_there() {
 
     assert_eq!(unified_subjects(&store), ["Subject 1"]);
 }
+
+fn refresh_projects_folder(store: &Store, role: Option<MailboxRole>, selectable: bool) {
+    let remote = |name: &str, role, selectable| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox), true),
+                remote("Trash", Some(MailboxRole::Trash), true),
+                remote("Projects", role, selectable),
+            ],
+        )
+        .unwrap();
+}
+
+#[test]
+fn an_unchanged_folder_refresh_keeps_its_threads_in_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, None, true);
+
+    assert!(store.mailbox(projects).unwrap().in_unified);
+    assert_eq!(unified_subjects(&store), ["Subject 1"]);
+}
+
+#[test]
+fn a_folder_that_gets_a_special_role_leaves_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, Some(MailboxRole::Junk), true);
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+    assert!(unified_subjects(&store).is_empty());
+}
+
+#[test]
+fn a_folder_that_stops_being_selectable_leaves_all_inboxes() {
+    let (store, _directory, _inbox, _) = setup();
+    let projects = projects_folder(&store);
+    store.set_mailbox_in_unified(projects, true).unwrap();
+    store
+        .insert_messages("alice", projects, &[message(1, "a@x", &[], 1_000, false)])
+        .unwrap();
+
+    refresh_projects_folder(&store, None, false);
+
+    assert!(!store.mailbox(projects).unwrap().in_unified);
+    assert!(unified_subjects(&store).is_empty());
+}

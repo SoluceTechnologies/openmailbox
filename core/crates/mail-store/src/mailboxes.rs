@@ -106,7 +106,9 @@ impl Store {
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT (account_id, remote_name) DO UPDATE SET
                        name = excluded.name, depth = excluded.depth,
-                       role = excluded.role, selectable = excluded.selectable",
+                       role = excluded.role, selectable = excluded.selectable,
+                       in_unified = CASE WHEN excluded.role IS NULL AND excluded.selectable
+                         THEN mailbox.in_unified ELSE 0 END",
                 )
                 .storage()?;
             let mut remember = transaction
@@ -125,6 +127,15 @@ impl Store {
                     .storage()?;
                 remember.execute([&mailbox.remote_name]).storage()?;
             }
+            transaction
+                .execute(
+                    "UPDATE mailbox_thread SET unified = 0
+                     WHERE account_id = ?1 AND unified = 1 AND mailbox_id IN (
+                       SELECT id FROM mailbox
+                       WHERE account_id = ?1 AND role IS NOT 'inbox' AND in_unified = 0)",
+                    [account_id],
+                )
+                .storage()?;
             transaction
                 .execute(
                     "DELETE FROM mailbox WHERE account_id = ?1
