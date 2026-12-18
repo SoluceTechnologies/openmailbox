@@ -58,3 +58,20 @@ fn a_server_error_drops_the_connection_like_a_network_error() {
     assert!(!breaks_connection(&Error::NotFound));
     assert!(!breaks_connection(&Error::Storage("disk full".into())));
 }
+
+#[test]
+fn the_idle_disconnect_counts_from_the_last_imap_exchange() {
+    let used_at = 1_000_000;
+    assert_eq!(
+        idle_disconnect_delay(used_at, used_at),
+        CONNECTION_IDLE_TIMEOUT
+    );
+    assert_eq!(
+        idle_disconnect_delay(used_at, used_at + 4 * 60 * 1000),
+        Duration::from_secs(60)
+    );
+    assert_eq!(
+        idle_disconnect_delay(used_at, used_at + 6 * 60 * 1000),
+        Duration::ZERO
+    );
+}

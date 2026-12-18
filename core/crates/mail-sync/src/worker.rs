@@ -113,13 +113,14 @@ impl Worker {
                 Some(command) => command,
                 None => {
                     let retry_delay = self.next_retry_delay();
+                    let idle_delay = idle_disconnect_delay(self.connection_used_at, now_millis());
                     tokio::select! {
                         command = self.receiver.recv() => match command {
                             Some(command) => command,
                             None => break,
                         },
                         _ = tokio::time::sleep(retry_delay.unwrap_or_default()), if retry_delay.is_some() => Command::DrainOperations,
-                        _ = tokio::time::sleep(CONNECTION_IDLE_TIMEOUT), if self.connection.is_some() => Command::Disconnect,
+                        _ = tokio::time::sleep(idle_delay), if self.connection.is_some() => Command::Disconnect,
                     }
                 }
             };
@@ -967,6 +968,11 @@ fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
         size: summary.size,
         headers,
     }
+}
+
+fn idle_disconnect_delay(used_at: i64, now: i64) -> Duration {
+    let unused_for = Duration::from_millis(now.saturating_sub(used_at).max(0) as u64);
+    CONNECTION_IDLE_TIMEOUT.saturating_sub(unused_for)
 }
 
 fn breaks_connection(error: &Error) -> bool {
