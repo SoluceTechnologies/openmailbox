@@ -136,6 +136,7 @@ pub struct Mailbox {
     pub selectable: bool,
     pub total_count: u32,
     pub unread_count: u32,
+    pub in_unified: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -555,6 +556,7 @@ impl From<mail_model::Mailbox> for Mailbox {
             selectable: mailbox.selectable,
             total_count: mailbox.total_count,
             unread_count: mailbox.unread_count,
+            in_unified: mailbox.in_unified,
         }
     }
 }
@@ -947,6 +949,16 @@ impl MailCore {
 
     pub async fn rename_account(&self, account_id: String, display_name: String) -> CoreResult<()> {
         self.blocking(move |engine| engine.rename_account(&account_id, &display_name))
+            .await
+    }
+
+    pub async fn set_mailbox_in_unified(
+        &self,
+        mailbox_id: String,
+        in_unified: bool,
+    ) -> CoreResult<()> {
+        let mailbox_id = parse_id(&mailbox_id)?;
+        self.blocking(move |engine| engine.set_mailbox_in_unified(mailbox_id, in_unified))
             .await
     }
 

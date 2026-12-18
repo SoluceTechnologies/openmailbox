@@ -655,6 +655,21 @@ impl Engine {
         Ok(())
     }
 
+    pub fn set_mailbox_in_unified(&self, mailbox_id: i64, in_unified: bool) -> Result<()> {
+        self.store.set_mailbox_in_unified(mailbox_id, in_unified)?;
+        if in_unified {
+            let mailbox = self.store.mailbox(mailbox_id)?;
+            self.dispatch(
+                &mailbox.account_id,
+                Command::Sync {
+                    mailbox_ids: Some(vec![mailbox_id]),
+                    force: true,
+                },
+            );
+        }
+        Ok(())
+    }
+
     pub fn remove_account(&self, account_id: &str) -> Result<()> {
         if let Some(handle) = self.accounts().remove(account_id) {
             handle.worker.abort();

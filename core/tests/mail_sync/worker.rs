@@ -127,3 +127,83 @@ fn a_flag_change_the_server_refused_is_retried_for_about_a_minute() {
         1
     ));
 }
+
+fn worker_with_folders() -> (Worker, i64, i64, i64) {
+    let store = Arc::new(crate::test_support::store());
+    let account = crate::test_support::account("alice");
+    store.insert_account(&account).unwrap();
+    let remote = |name: &str, role| mail_model::RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Projects", None),
+                remote("Receipts", None),
+            ],
+        )
+        .unwrap();
+    let id = |name: &str| {
+        store
+            .list_mailboxes(Some("alice"))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.name == name)
+            .unwrap()
+            .id
+    };
+    let (inbox, projects, receipts) = (id("INBOX"), id("Projects"), id("Receipts"));
+    let (_commands, receiver) = mpsc::unbounded_channel();
+    let worker = Worker::new(
+        account,
+        Secret::default(),
+        Secret::default(),
+        TokenCache::default(),
+        store,
+        Events::default(),
+        receiver,
+    );
+    (worker, inbox, projects, receipts)
+}
+
+fn target_ids(worker: &mut Worker) -> Vec<i64> {
+    let mut ids: Vec<i64> = worker
+        .targets(None)
+        .unwrap()
+        .into_iter()
+        .map(|mailbox| mailbox.id)
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn a_background_sync_includes_a_folder_shown_in_all_inboxes_never_opened() {
+    let (mut worker, inbox, projects, _receipts) = worker_with_folders();
+    assert_eq!(target_ids(&mut worker), vec![inbox]);
+    worker.store.set_mailbox_in_unified(projects, true).unwrap();
+    assert_eq!(target_ids(&mut worker), vec![inbox, projects]);
+    worker
+        .store
+        .set_mailbox_in_unified(projects, false)
+        .unwrap();
+    assert_eq!(target_ids(&mut worker), vec![inbox]);
+}
+
+#[test]
+fn the_inbox_sync_covers_the_inbox_first_then_folders_shown_in_all_inboxes() {
+    let (worker, inbox, projects, receipts) = worker_with_folders();
+    assert_eq!(worker.inbox_ids(), Some(vec![inbox]));
+    worker.store.set_mailbox_in_unified(receipts, true).unwrap();
+    worker.store.set_mailbox_in_unified(projects, true).unwrap();
+    let ids = worker.inbox_ids().unwrap();
+    assert_eq!(ids[0], inbox);
+    assert_eq!(ids.len(), 3);
+    assert!(ids.contains(&projects) && ids.contains(&receipts));
+}

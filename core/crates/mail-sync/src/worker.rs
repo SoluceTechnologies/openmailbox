@@ -188,12 +188,7 @@ impl Worker {
             },
             Command::Disconnect => self.disconnect().await,
             Command::SyncInboxes { reply } => {
-                let inboxes = self
-                    .store
-                    .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
-                    .ok()
-                    .flatten()
-                    .map(|inbox| vec![inbox.id]);
+                let inboxes = self.inbox_ids();
                 self.sync(inboxes, true).await;
                 let _ = reply.send(());
             }
@@ -420,6 +415,24 @@ impl Worker {
         Ok(())
     }
 
+    fn inbox_ids(&self) -> Option<Vec<i64>> {
+        let inbox = self
+            .store
+            .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
+            .ok()
+            .flatten()?;
+        let mut ids = vec![inbox.id];
+        if let Ok(mailboxes) = self.store.list_mailboxes(Some(&self.account.id)) {
+            ids.extend(
+                mailboxes
+                    .into_iter()
+                    .filter(|mailbox| mailbox.in_unified && mailbox.selectable)
+                    .map(|mailbox| mailbox.id),
+            );
+        }
+        Some(ids)
+    }
+
     fn targets(&mut self, mailbox_ids: Option<Vec<i64>>) -> Result<Vec<Mailbox>> {
         let mailboxes = self.store.list_mailboxes(Some(&self.account.id))?;
         if let Some(ids) = mailbox_ids {
@@ -440,6 +453,7 @@ impl Worker {
                 mailbox
                     .role
                     .is_some_and(MailboxRole::is_synced_in_background)
+                    || mailbox.in_unified
                     || self.active_mailboxes.contains(&mailbox.id)
             })
             .collect())

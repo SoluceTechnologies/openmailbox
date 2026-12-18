@@ -1448,3 +1448,63 @@ fn saves_an_attachment_of_a_saved_message() {
         Err(Error::NotFound)
     ));
 }
+
+#[test]
+fn showing_a_folder_in_all_inboxes_saves_it_and_syncs_that_folder() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    fixture
+        .engine
+        .store
+        .replace_mailboxes(
+            "alice",
+            &[
+                RemoteMailbox {
+                    remote_name: "INBOX".into(),
+                    name: "INBOX".into(),
+                    depth: 0,
+                    role: Some(MailboxRole::Inbox),
+                    selectable: true,
+                },
+                RemoteMailbox {
+                    remote_name: "Projects".into(),
+                    name: "Projects".into(),
+                    depth: 0,
+                    role: None,
+                    selectable: true,
+                },
+            ],
+        )
+        .unwrap();
+    let projects = fixture
+        .engine
+        .store
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.name == "Projects")
+        .unwrap()
+        .id;
+    let (commands, mut received) = mpsc::unbounded_channel();
+    fixture.engine.accounts().get_mut("alice").unwrap().commands = commands;
+    fixture
+        .engine
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    assert!(fixture.engine.store.mailbox(projects).unwrap().in_unified);
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::Sync { mailbox_ids: Some(ids), force: true }) if ids == vec![projects]
+    ));
+    fixture
+        .engine
+        .set_mailbox_in_unified(projects, false)
+        .unwrap();
+    assert!(!fixture.engine.store.mailbox(projects).unwrap().in_unified);
+    assert!(received.try_recv().is_err());
+    let inbox = fixture.id(MailboxRole::Inbox);
+    assert!(matches!(
+        fixture.engine.set_mailbox_in_unified(inbox, true),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(received.try_recv().is_err());
+}
