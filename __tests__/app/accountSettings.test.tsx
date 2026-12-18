@@ -276,6 +276,52 @@ describe('account settings', () => {
       expect(screen.getByRole('button', { name: 'Review Certificate' })).toBeOnTheScreen();
     });
 
+    it('keeps a newer certificate that arrives while the trust is being saved', async () => {
+      let finishTrust: () => void = () => {};
+      core.trustCertificate.mockReturnValueOnce(new Promise<void>((resolve) => (finishTrust = resolve)));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      const newerCertificate = makeUntrustedCertificate({
+        previouslyTrusted: true,
+        certificate: { ...untrusted.certificate, sha256: 'ff'.repeat(32) },
+      });
+      act(() =>
+        useSyncStore.getState().setStatus(
+          'account-1',
+          new SyncStatus.Failed({ kind: SyncErrorKind.UntrustedCertificate, message: 'changed again', certificate: newerCertificate }),
+        ),
+      );
+      await act(async () => finishTrust());
+
+      expect(useSyncStore.getState().untrustedCertificates['account-1']).toEqual(newerCertificate);
+    });
+
+    it('cannot be reviewed again while the trust is being saved', async () => {
+      let finishTrust: () => void = () => {};
+      core.trustCertificate.mockReturnValueOnce(new Promise<void>((resolve) => (finishTrust = resolve)));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      expect(screen.queryByRole('button', { name: 'Review Certificate' })).toBeNull();
+      await act(async () => finishTrust());
+    });
+
+    it('removes an earlier trust error once the certificate is trusted', async () => {
+      core.trustCertificate.mockRejectedValueOnce(new CoreError.Storage({ message: 'disk full' }));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+      expect(await screen.findByText(i18n.t('errors.generic'))).toBeOnTheScreen();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      await waitFor(() => expect(screen.queryByText(i18n.t('errors.generic'))).toBeNull());
+    });
+
     it('forgets the certificate with the account', async () => {
       const alert = jest.spyOn(Alert, 'alert');
       renderWithProviders(<AccountSettingsScreen />);

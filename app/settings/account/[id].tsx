@@ -174,7 +174,7 @@ export default function AccountSettingsScreen() {
             <CertificateReviewRow
               accountId={account.id}
               untrusted={untrustedCertificate}
-              onError={(text) => setSignInMessage({ text, failed: true })}
+              onError={(text) => setSignInMessage(text ? { text, failed: true } : null)}
             />
           ) : null}
         </FormSection>
