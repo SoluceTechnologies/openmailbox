@@ -3,6 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 import { version } from './package.json';
 import withGradleHeap from './plugins/withGradleHeap';
 import withMailtoSendTo from './plugins/withMailtoSendTo';
+import withPlatformCertificateVerifier from './plugins/withPlatformCertificateVerifier';
 import withShareScheme from './plugins/withShareScheme';
 
 const [major, minor, patch] = version.split('.').map(Number);
@@ -116,4 +117,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withGradleHeap(withShareScheme(withMailtoSendTo(config)));
+export default withGradleHeap(withShareScheme(withMailtoSendTo(withPlatformCertificateVerifier(config))));
