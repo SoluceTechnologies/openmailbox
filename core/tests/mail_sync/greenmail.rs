@@ -2098,3 +2098,103 @@ async fn a_server_refusing_flag_changes_sees_one_per_backoff() {
         failures.lock().unwrap()
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_folder_shown_in_all_inboxes_syncs_into_the_unified_list() {
+    let folder = format!("Unified{}", uuid::Uuid::new_v4().simple());
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.create_mailbox(&folder).await.unwrap();
+    let raw = format!(
+        "From: bob@example.com\r\nTo: alice@example.com\r\nSubject: Folder {token}\r\nMessage-ID: <{token}@example.com>\r\nDate: Thu, 01 Jan 2026 10:00:00 +0000\r\n\r\nBody\r\n"
+    );
+    connection.append("INBOX", raw.as_bytes()).await.unwrap();
+    connection.append(&folder, raw.as_bytes()).await.unwrap();
+    let reply = raw.replace(&format!("Message-ID: <{token}@example.com>"), &format!("Message-ID: <r{token}@example.com>\r\nIn-Reply-To: <{token}@example.com>\r\nReferences: <{token}@example.com>"));
+    connection.append(&folder, reply.as_bytes()).await.unwrap();
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = statuses.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState { status, .. } = event {
+            sink.lock().unwrap().push(status);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "alice@example.com".into(),
+                display_name: "Alice".into(),
+                username: "alice@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mailbox = eventually(&engine, || {
+        engine
+            .list_mailboxes(Some(&account.id))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.name == folder)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    engine.set_mailbox_in_unified(mailbox.id, true).unwrap();
+    engine.sync_now(None);
+    engine.sync_now(Some(&account.id));
+    let started = Instant::now();
+    while thread_with(&engine, &token).is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the folder never reached the unified list: {:?}",
+            statuses.lock().unwrap().last()
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let second = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: bob@example.com\r\nTo: alice@example.com\r\nSubject: Folder {second}\r\nMessage-ID: <{second}@example.com>\r\nDate: Thu, 01 Jan 2026 11:00:00 +0000\r\n\r\nBody\r\n"
+    );
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.append(&folder, raw.as_bytes()).await.unwrap();
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(
+        thread_with(&engine, &second).is_some(),
+        "{:?}",
+        statuses.lock().unwrap()
+    );
+    assert!(
+        !statuses
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|status| matches!(status, mail_model::SyncStatus::Failed { .. })),
+        "{:?}",
+        statuses.lock().unwrap()
+    );
+}
