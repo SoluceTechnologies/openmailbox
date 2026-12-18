@@ -291,7 +291,11 @@
     "markUnreadFromHere": "Marquer comme non lu à partir d'ici",
     "messageActions": "Actions du message",
     "moreMessages_one": "{{count}} message de plus",
-    "moreMessages_other": "{{count}} messages de plus"
+    "moreMessages_other": "{{count}} messages de plus",
+    "messageCount_one": "{{count}} message",
+    "toFirstAndMore_one": "À : {{first}} et {{count}} autre",
+    "messageCount_other": "{{count}} messages",
+    "toFirstAndMore_other": "À : {{first}} et {{count}} autres"
   },
   "reminders": {
     "action": "Me rappeler…",

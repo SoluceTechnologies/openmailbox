@@ -8,15 +8,13 @@ import { Ellipsis, Flag, FolderInput, Forward, Reply, ReplyAll, Trash2 } from 'l
 import { Category, Destination, Keyword, type EmailSummary, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { setThreadRead } from '@/core/actions';
-import { useMailboxes, useThreadEmails, useThreadReminder } from '@/core/hooks';
+import { useThreadEmails, useThreadReminder } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { openSource } from '@/features/attachments/openAttachment';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
-import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { MessageCard } from '@/features/reader/components/MessageCard';
-import { SubjectTitle } from '@/features/reader/components/SubjectTitle';
 import type { MessageActionId } from '@/features/reader/messageActions';
 import { layoutThread, openingState } from '@/features/reader/threadLayout';
 import type { ComposeMode } from '@/features/composer/prefill';
@@ -59,7 +57,6 @@ export default function ThreadScreen() {
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const headerOverlap = useRef(0);
   headerOverlap.current = isPreview ? 0 : headerHeight;
-  const mailboxes = useMailboxes();
   const emailsQuery = useThreadEmails(threadId, mailboxId);
   const reminder = useThreadReminder(threadId, mailboxId);
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
@@ -77,7 +74,7 @@ export default function ThreadScreen() {
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
   const threadActions = useThreadActions(setMoving, setCategorizing);
 
-  const mailbox = mailboxes.find((candidate) => candidate.id === mailboxId);
+  const title = emails.length >= 2 ? t('reader.messageCount', { count: emails.length }) : '';
   const latest = emails[emails.length - 1];
   const flagged = emails.some((email) => email.isFlagged);
   const thread: ThreadSummary | null = useMemo(
@@ -247,7 +244,7 @@ export default function ThreadScreen() {
   return (
     <ViewContainer grouped>
       <SafeAreaView edges={NATIVE_CHROME ? [] : ['top']} style={styles.flex}>
-        {NATIVE_CHROME ? null : <ScreenHeader onBack={goBack} />}
+        {NATIVE_CHROME ? null : <ScreenHeader onBack={goBack} title={title} />}
         {gone ? (
           <EmptyState title={t('reader.threadGone')} />
         ) : !start ? (
@@ -259,14 +256,6 @@ export default function ThreadScreen() {
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={styles.content}
           >
-            <View style={styles.titleBlock}>
-              <SubjectTitle subject={latest?.subject || t('reader.noSubject')} />
-              {mailbox ? (
-                <Typography variant="caption" color={colors.textSecondary} style={styles.mailbox}>
-                  {mailboxName(mailbox, t)}
-                </Typography>
-              ) : null}
-            </View>
             {items.map((item) =>
               item.kind === 'fold' ? (
                 <Pressable
@@ -335,7 +324,7 @@ export default function ThreadScreen() {
       <CategoryPicker sender={categorizing?.latest.from[0]} onClose={() => setCategorizing(null)} />
       {NATIVE_CHROME && !isPreview ? (
         <>
-          <Stack.Screen options={{ headerShown: true, title: '', ...translucentHeader(colors.groupedBackground), headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen options={{ headerShown: true, title, ...translucentHeader(colors.groupedBackground), headerBackButtonDisplayMode: 'minimal' }} />
           <Stack.Toolbar placement="right">
             <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('threads.more')} disabled={!thread}>
               {MORE_MENU.filter((action) => actions.includes(action)).map((action) => (
@@ -371,8 +360,6 @@ export default function ThreadScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingBottom: 40 },
-  titleBlock: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 10 },
-  mailbox: { marginTop: 4, fontSize: 13 },
   fold: {
     marginHorizontal: 8,
     marginVertical: 4,

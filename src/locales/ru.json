@@ -305,7 +305,15 @@
     "moreMessages_one": "Ещё {{count}} сообщение",
     "moreMessages_other": "Ещё {{count}} сообщений",
     "moreMessages_few": "Ещё {{count}} сообщения",
-    "moreMessages_many": "Ещё {{count}} сообщений"
+    "moreMessages_many": "Ещё {{count}} сообщений",
+    "messageCount_one": "{{count}} сообщение",
+    "toFirstAndMore_one": "Кому: {{first}} и ещё {{count}}",
+    "messageCount_other": "{{count}} сообщений",
+    "toFirstAndMore_other": "Кому: {{first}} и ещё {{count}}",
+    "messageCount_few": "{{count}} сообщения",
+    "toFirstAndMore_few": "Кому: {{first}} и ещё {{count}}",
+    "messageCount_many": "{{count}} сообщений",
+    "toFirstAndMore_many": "Кому: {{first}} и ещё {{count}}"
   },
   "reminders": {
     "action": "Напомнить…",

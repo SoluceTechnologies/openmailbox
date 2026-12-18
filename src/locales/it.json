@@ -291,7 +291,11 @@
     "markUnreadFromHere": "Segna come da leggere da qui",
     "messageActions": "Azioni del messaggio",
     "moreMessages_one": "{{count}} messaggio in più",
-    "moreMessages_other": "{{count}} messaggi in più"
+    "moreMessages_other": "{{count}} messaggi in più",
+    "messageCount_one": "{{count}} messaggio",
+    "toFirstAndMore_one": "A: {{first}} e altri {{count}}",
+    "messageCount_other": "{{count}} messaggi",
+    "toFirstAndMore_other": "A: {{first}} e altri {{count}}"
   },
   "reminders": {
     "action": "Ricordamelo…",

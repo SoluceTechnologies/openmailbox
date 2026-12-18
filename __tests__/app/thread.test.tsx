@@ -93,6 +93,19 @@ describe('reader', () => {
     );
   });
 
+  it('titles the header with the message count only for a conversation', async () => {
+    core.threadEmails.mockResolvedValue(conversation(3, true));
+    renderWithProviders(<ThreadScreen />);
+    expect(await screen.findByText('3 Messages')).toBeOnTheScreen();
+    expect(screen.queryByText('Inbox')).toBeNull();
+    screen.unmount();
+    queryClient.clear();
+    core.threadEmails.mockResolvedValue(conversation(1, true));
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Sender 1');
+    expect(screen.queryByText(/^\d+ Messages?$/)).toBeNull();
+  });
+
   it('opens the latest message and leaves read ones collapsed to their preview', async () => {
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');

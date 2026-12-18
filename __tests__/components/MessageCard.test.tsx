@@ -256,7 +256,7 @@ describe('MessageCard', () => {
 
   it('keeps room for the buttons while they are not mounted so a drag can reveal them', () => {
     setup();
-    expect(placeholderStyles().map((style) => style.width)).toEqual([62, 182]);
+    expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
   });
 
   it('centres the swipe circles on the card within one screen height', () => {
@@ -321,5 +321,53 @@ describe('MessageCard', () => {
     expect(later.length).toBeGreaterThan(0);
     later.forEach((style) => expect(Object.keys(style)).toEqual(['width']));
     expect(later).toEqual(early);
+  });
+  it('dims the header of a collapsed read card only', () => {
+    setup({ email: READ_EMAIL });
+    expect(StyleSheet.flatten(screen.getByTestId('message-header').props.style).opacity).toBe(0.55);
+    screen.unmount();
+    setup({ email: UNREAD_EMAIL });
+    expect(StyleSheet.flatten(screen.getByTestId('message-header').props.style).opacity).toBe(1);
+    screen.unmount();
+    setup({ email: READ_EMAIL, expanded: true });
+    expect(StyleSheet.flatten(screen.getByTestId('message-header').props.style).opacity).toBe(1);
+  });
+
+  it('shows the subject of an open card, or a placeholder without one', () => {
+    setup({ expanded: true });
+    expect(screen.getByTestId('message-subject')).toHaveTextContent('Lancement du projet Atlas');
+    screen.unmount();
+    setup({ email: makeEmail({ subject: '' }), expanded: true });
+    expect(screen.getByTestId('message-subject')).toHaveTextContent('No Subject');
+    screen.unmount();
+    setup();
+    expect(screen.queryByTestId('message-subject')).toBeNull();
+  });
+
+  it('names the first recipient and counts the others on the To line', () => {
+    setup({
+      email: makeEmail({
+        to: [{ name: 'Clément Roy', email: 'clement@example.com' }],
+        cc: [
+          { name: 'Charlotte Vial', email: 'charlotte@example.com' },
+          { name: 'Kilian Noel', email: 'kilian@example.com' },
+        ],
+      }),
+      expanded: true,
+    });
+    expect(screen.getByText('To: Clément Roy & 2 more')).toBeOnTheScreen();
+    screen.unmount();
+    setup({ email: makeEmail({ to: [{ name: 'Clément Roy', email: 'clement@example.com' }] }), expanded: true });
+    expect(screen.getByText('To: Clément Roy')).toBeOnTheScreen();
+  });
+
+  it('marks attachments and answered messages', () => {
+    setup({ email: makeEmail({ hasAttachment: true, isAnswered: true }) });
+    expect(screen.getByTestId('message-attachment')).toBeOnTheScreen();
+    expect(screen.getByTestId('message-answered')).toBeOnTheScreen();
+    screen.unmount();
+    setup();
+    expect(screen.queryByTestId('message-attachment')).toBeNull();
+    expect(screen.queryByTestId('message-answered')).toBeNull();
   });
 });

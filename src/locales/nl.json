@@ -291,7 +291,11 @@
     "markUnreadFromHere": "Vanaf hier als ongelezen markeren",
     "messageActions": "Berichtacties",
     "moreMessages_one": "{{count}} bericht meer",
-    "moreMessages_other": "{{count}} berichten meer"
+    "moreMessages_other": "{{count}} berichten meer",
+    "messageCount_one": "{{count}} bericht",
+    "toFirstAndMore_one": "Aan: {{first}} en {{count}} meer",
+    "messageCount_other": "{{count}} berichten",
+    "toFirstAndMore_other": "Aan: {{first}} en {{count}} meer"
   },
   "reminders": {
     "action": "Herinner mij…",

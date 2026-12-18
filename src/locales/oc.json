@@ -291,7 +291,11 @@
     "markUnreadFromHere": "Marcar coma pas legit a partir d'aquí",
     "messageActions": "Accions del messatge",
     "moreMessages_one": "{{count}} messatge de mai",
-    "moreMessages_other": "{{count}} messatges de mai"
+    "moreMessages_other": "{{count}} messatges de mai",
+    "messageCount_one": "{{count}} messatge",
+    "toFirstAndMore_one": "A : {{first}} e {{count}} de mai",
+    "messageCount_other": "{{count}} messatges",
+    "toFirstAndMore_other": "A : {{first}} e {{count}} de mai"
   },
   "reminders": {
     "action": "Me rapelar…",

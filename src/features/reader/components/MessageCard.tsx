@@ -4,7 +4,7 @@ import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSw
 import Animated from 'react-native-reanimated';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Flag } from 'lucide-react-native';
+import { ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
@@ -23,7 +23,8 @@ import { MessageBody } from './MessageBody';
 import { MessageMenu } from './MessageMenu';
 
 const DETAILS_ACTION = 'details';
-const CARD_INSET = 8;
+const CARD_INSET = 0;
+const COLLAPSED_READ_OPACITY = 0.55;
 const TO_LINE_HIT_SLOP = { bottom: 10 };
 
 interface MessageCardProps {
@@ -56,7 +57,12 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(email.id);
   const sender = email.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
-  const recipientsLine = t('reader.toRecipients', { recipients: [...email.to, ...email.cc].map(displayName).join(', ') });
+  const recipients = [...email.to, ...email.cc];
+  const otherRecipients = recipients.length - 1;
+  const recipientsLine =
+    otherRecipients >= 1
+      ? t('reader.toFirstAndMore', { first: displayName(recipients[0]), count: otherRecipients })
+      : t('reader.toRecipients', { recipients: recipients.map(displayName).join(', ') });
   const showDetails = expanded && details;
   const readAction = email.isSeen ? 'markUnread' : 'markRead';
   const flagAction = email.isFlagged ? 'unflag' : 'flag';
@@ -112,12 +118,23 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     else onMenuAction(actionName as MessageActionId);
   };
 
-  const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={44} business={isBusinessCategory(email.category)} />;
+  const avatar = <ContactAvatar email={email.originalSender ?? sender?.email} name={senderName} size={40} business={isBusinessCategory(email.category)} />;
+
+  const attachment = email.hasAttachment ? (
+    <View testID="message-attachment">
+      <Paperclip size={14} color={colors.textTertiary} />
+    </View>
+  ) : null;
 
   return (
     <Animated.View ref={removalRef} style={[styles.removable, removalStyle]} onLayout={onLayout ? handleLayout : undefined}>
       <SwipeableItem itemKey={email.id} swipeableRef={swipeable} items={swipeItems} contentInset={CARD_INSET} hidden>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
+          {email.isAnswered ? (
+            <View testID="message-answered" style={styles.answered}>
+              <Reply size={12} color={colors.textTertiary} />
+            </View>
+          ) : null}
           {showDetails ? (
             <View style={styles.header}>
               {avatar}
@@ -140,8 +157,9 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
               onAccessibilityAction={onHeaderAccessibilityAction}
               onAccessibilityTap={toggle}
               onPress={toggle}
-              style={styles.header}
+              style={styles.headerPressable}
             >
+              <View testID="message-header" style={[styles.headerRow, { opacity: expanded || !email.isSeen ? 1 : COLLAPSED_READ_OPACITY }]}>
               {avatar}
               <View style={styles.headerText}>
                 <View style={styles.line}>
@@ -160,18 +178,26 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
                       {recipientsLine}
                     </Typography>
                     <ChevronRight size={14} color={colors.textTertiary} />
+                    {attachment}
                   </Pressable>
                 ) : (
-                  <Typography numberOfLines={1} style={[styles.secondary, { color: colors.textSecondary }]}>
-                    {email.preview ?? ''}
-                  </Typography>
+                  <View style={styles.line}>
+                    <Typography numberOfLines={1} style={[styles.secondary, styles.shrink, { color: colors.textSecondary }]}>
+                      {email.preview ?? ''}
+                    </Typography>
+                    {attachment}
+                  </View>
                 )}
+              </View>
               </View>
             </Pressable>
           )}
           {expanded ? (
             <>
               <View style={[styles.separator, { backgroundColor: colors.border }]} />
+              <Typography testID="message-subject" style={[styles.subject, { color: colors.text }]}>
+                {email.subject || t('reader.noSubject')}
+              </Typography>
               <MessageBody emailId={email.id} accountId={email.accountId} />
               <View style={styles.footer}>
                 <MessageMenu email={email} isLast={isLast} onAction={onMenuAction} />
@@ -188,9 +214,13 @@ export const MessageCard = memo(MessageCardImpl);
 
 const styles = StyleSheet.create({
   removable: { overflow: 'hidden' },
-  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 14, gap: 14, borderRadius: NATIVE_CHROME ? 24 : 16 },
+  card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: NATIVE_CHROME ? 24 : 16 },
+  headerPressable: { paddingHorizontal: 16 },
+  answered: { position: 'absolute', left: 2, top: 18 },
+  subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
-  headerText: { flex: 1, gap: 3, minHeight: 44, justifyContent: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  headerText: { flex: 1, gap: 3, minHeight: 40, justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   addressLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   label: { fontSize: 15, lineHeight: 22 },
