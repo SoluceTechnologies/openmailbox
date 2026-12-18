@@ -741,12 +741,7 @@ impl Worker {
                 }
                 Err(error) => {
                     let attempts = pending.attempts + 1;
-                    if attempts >= MAX_ATTEMPTS
-                        || matches!(
-                            error,
-                            Error::Server(_) | Error::InvalidInput(_) | Error::NotFound
-                        )
-                    {
+                    if gives_up(&operation, &error, attempts) {
                         self.store.fail_operation(pending.id, &error.to_string())?;
                         self.events.emit(CoreEvent::OpFailed {
                             account_id: self.account.id.clone(),
@@ -977,6 +972,15 @@ fn idle_disconnect_delay(used_at: i64, now: i64) -> Duration {
 
 fn breaks_connection(error: &Error) -> bool {
     matches!(error, Error::Network(_) | Error::Auth | Error::Server(_))
+}
+
+fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
+    attempts >= MAX_ATTEMPTS
+        || match error {
+            Error::Server(_) => !matches!(operation, Operation::SetKeywords { .. }),
+            Error::InvalidInput(_) | Error::NotFound => true,
+            _ => false,
+        }
 }
 
 fn retry_on_new_connection<T>(result: &Result<T>) -> bool {
