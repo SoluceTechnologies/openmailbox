@@ -100,16 +100,20 @@ fn untrusted_statuses(events: &Mutex<Vec<CoreEvent>>) -> Vec<UntrustedCertificat
         .collect()
 }
 
-fn last_status(events: &Mutex<Vec<CoreEvent>>) -> Option<SyncStatus> {
+fn sync_statuses(events: &Mutex<Vec<CoreEvent>>) -> Vec<SyncStatus> {
     events
         .lock()
         .unwrap()
         .iter()
-        .rev()
-        .find_map(|event| match event {
+        .filter_map(|event| match event {
             CoreEvent::SyncState { status, .. } => Some(status.clone()),
             _ => None,
         })
+        .collect()
+}
+
+fn last_status(events: &Mutex<Vec<CoreEvent>>) -> Option<SyncStatus> {
+    sync_statuses(events).pop()
 }
 
 impl Fixture {
@@ -258,18 +262,6 @@ fn silent_server(runtime: &tokio::runtime::Runtime) -> u16 {
         });
         port
     })
-}
-
-fn sync_statuses(events: &Mutex<Vec<CoreEvent>>) -> Vec<SyncStatus> {
-    events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|event| match event {
-            CoreEvent::SyncState { status, .. } => Some(status.clone()),
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]
