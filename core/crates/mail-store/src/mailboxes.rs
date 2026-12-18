@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use mail_model::{Error, Mailbox, MailboxRole, RemoteMailbox, Result};
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -38,6 +40,46 @@ fn mailbox_from_row(row: &Row) -> rusqlite::Result<Mailbox> {
         total_count: row.get(7)?,
         unread_count: row.get(8)?,
     })
+}
+
+fn in_tree_order(mailboxes: Vec<Mailbox>) -> Vec<Mailbox> {
+    let position_of_id: HashMap<i64, usize> = mailboxes
+        .iter()
+        .enumerate()
+        .map(|(position, mailbox)| (mailbox.id, position))
+        .collect();
+    let mut children = vec![Vec::new(); mailboxes.len()];
+    let mut roots = Vec::new();
+    for (position, mailbox) in mailboxes.iter().enumerate() {
+        match mailbox
+            .parent_id
+            .and_then(|parent| position_of_id.get(&parent))
+        {
+            Some(&parent_position) if parent_position != position => {
+                children[parent_position].push(position)
+            }
+            _ => roots.push(position),
+        }
+    }
+    let mut visited = vec![false; mailboxes.len()];
+    let mut order = Vec::with_capacity(mailboxes.len());
+    let mut stack = Vec::new();
+    let leftovers: Vec<usize> = (0..mailboxes.len()).collect();
+    for start in roots.into_iter().chain(leftovers) {
+        stack.push(start);
+        while let Some(position) = stack.pop() {
+            if std::mem::replace(&mut visited[position], true) {
+                continue;
+            }
+            order.push(position);
+            stack.extend(children[position].iter().rev());
+        }
+    }
+    let mut slots: Vec<Option<Mailbox>> = mailboxes.into_iter().map(Some).collect();
+    order
+        .into_iter()
+        .filter_map(|position| slots[position].take())
+        .collect()
 }
 
 impl Store {
@@ -103,11 +145,12 @@ impl Store {
                  ORDER BY a.created_at, {ROLE_ORDER}, m.remote_name"
             ))
             .storage()?;
-        statement
+        let mailboxes: Vec<Mailbox> = statement
             .query_map([account_id], mailbox_from_row)
             .storage()?
             .collect::<rusqlite::Result<_>>()
-            .storage()
+            .storage()?;
+        Ok(in_tree_order(mailboxes))
     }
 
     pub fn mailbox(&self, mailbox_id: i64) -> Result<Mailbox> {
