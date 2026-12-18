@@ -53,6 +53,7 @@ export function useSyncLabel(accountIds: string[]): string | null {
 export function useSyncFailureMessage(accountId: string): string | null {
   return useSyncStore((state) => {
     const status = state.statuses[accountId];
-    return status && SyncStatus.Failed.instanceOf(status) ? status.inner.message : null;
+    if (!status || !SyncStatus.Failed.instanceOf(status)) return null;
+    return status.inner.kind === SyncErrorKind.UntrustedCertificate ? null : status.inner.message;
   });
 }

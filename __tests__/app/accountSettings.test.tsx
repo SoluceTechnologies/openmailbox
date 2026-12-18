@@ -241,6 +241,20 @@ describe('account settings', () => {
       expect(screen.queryByText('Certificate Changed')).toBeNull();
     });
 
+    it('shows only the label, not the raw message, for an untrusted certificate', () => {
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.getByText(i18n.t('sync.certificateChanged'))).toBeOnTheScreen();
+      expect(screen.queryByText(/untrusted certificate for imap/)).toBeNull();
+    });
+
+    it('keeps the label and message for other failures', () => {
+      act(() =>
+        useSyncStore.getState().setStatus('account-1', new SyncStatus.Failed({ kind: SyncErrorKind.Network, message: 'timeout' })),
+      );
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.getByText(`${i18n.t('sync.failed')} · timeout`)).toBeOnTheScreen();
+    });
+
     it('closes the review without trusting anything', () => {
       renderWithProviders(<AccountSettingsScreen />);
       fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
