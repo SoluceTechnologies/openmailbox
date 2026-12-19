@@ -1,5 +1,6 @@
 const MAX_TEXT_NODES = 500;
 const MAX_CHARACTERS = 20_000;
+const STORED_TEXT_NODES = "document[Symbol.for('openmailbox.textNodesForTranslation')]";
 
 const COLLECT_TEXT_NODES = `
 function collectTextNodes() {
@@ -15,7 +16,7 @@ function collectTextNodes() {
     if (characters > ${MAX_CHARACTERS}) break;
     entries.push({ node: node, original: node.nodeValue });
   }
-  document.textNodesForTranslation = entries;
+  ${STORED_TEXT_NODES} = entries;
   return entries;
 }
 `;
@@ -32,7 +33,7 @@ true;
 export const applyTranslationsScript = (texts: string[]) => `
 (function (translations) {
   ${COLLECT_TEXT_NODES}
-  var entries = document.textNodesForTranslation || collectTextNodes();
+  var entries = ${STORED_TEXT_NODES} || collectTextNodes();
   entries.forEach(function (entry, index) {
     var translation = (translations[index] || '').trim();
     if (!translation) return;
@@ -46,7 +47,7 @@ true;
 `;
 
 export const restoreOriginalScript = () => `
-(document.textNodesForTranslation || []).forEach(function (entry) {
+(${STORED_TEXT_NODES} || []).forEach(function (entry) {
   entry.node.nodeValue = entry.original;
 });
 true;

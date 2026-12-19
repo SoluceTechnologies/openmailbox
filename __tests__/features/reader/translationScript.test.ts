@@ -21,9 +21,19 @@ function collect(): string[] {
   return parseCollectedTexts(message.slice(MESSAGE_PREFIX.length));
 }
 
+const TEXT_NODES_KEY = Symbol.for('openmailbox.textNodesForTranslation');
+
 function freshPage(html: string) {
-  delete (document as unknown as { textNodesForTranslation?: unknown }).textNodesForTranslation;
+  delete (document as unknown as Record<symbol, unknown>)[TEXT_NODES_KEY];
+  delete (document as unknown as Record<string, unknown>).textNodesForTranslation;
   document.body.innerHTML = html;
+}
+
+function nameAnElementLikeWebKit(name: string) {
+  const image = document.createElement('img');
+  image.setAttribute('name', name);
+  document.body.appendChild(image);
+  Object.defineProperty(document, name, { configurable: true, get: () => image, set: () => undefined });
 }
 
 const GREETING = '<p>Hej <b>kære</b> ven,</p>\n  <p>Tak for sidst.</p>';
@@ -140,6 +150,18 @@ describe('restoreOriginalScript', () => {
     expect(collect()).toEqual(['Hej', 'kære', 'ven,', 'Tak for sidst.']);
     run(applyTranslationsScript(['Hey', 'dear', 'friend,', 'Thanks!']));
     expect(document.body.innerHTML).toBe('<p>Hey <b>dear</b> friend,</p>\n  <p>Thanks!</p>');
+  });
+
+  it('restores the original on a page that names an element like the stored texts', () => {
+    freshPage(GREETING);
+    nameAnElementLikeWebKit('textNodesForTranslation');
+    const original = document.body.innerHTML;
+    collect();
+    run(applyTranslationsScript(['Hi', 'dear', 'friend,', 'Thanks for last time.']));
+
+    run(restoreOriginalScript());
+
+    expect(document.body.innerHTML).toBe(original);
   });
 
   it('does nothing on a page that was never translated', () => {
