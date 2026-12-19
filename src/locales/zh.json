@@ -299,6 +299,14 @@
     "share": "分享",
     "source": "邮件源代码",
     "threadGone": "此会话已不存在。",
+    "translation": {
+      "inLanguage": "此邮件为{{language}}。",
+      "translateTo": "翻译为{{language}}",
+      "translate": "翻译",
+      "translatedFrom": "已从{{language}}翻译。",
+      "showOriginal": "显示原文",
+      "unavailable": "暂不支持翻译{{language}}。"
+    },
     "undisclosedRecipients": "未公开的收件人",
     "unsubscribe": "退订",
     "unsubscribeMessage": "将要求该列表的发件人停止发送此类邮件。",

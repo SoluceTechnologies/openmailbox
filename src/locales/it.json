@@ -299,6 +299,14 @@
     "share": "Condividi",
     "source": "Sorgente del messaggio",
     "threadGone": "Questa conversazione non è più disponibile.",
+    "translation": {
+      "inLanguage": "Questo messaggio è in {{language}}.",
+      "translateTo": "Traduci in {{language}}",
+      "translate": "Traduci",
+      "translatedFrom": "Tradotto dall'originale in {{language}}.",
+      "showOriginal": "Mostra originale",
+      "unavailable": "La traduzione non è disponibile per i messaggi in {{language}}."
+    },
     "undisclosedRecipients": "Destinatari nascosti",
     "unsubscribe": "Annulla iscrizione",
     "unsubscribeMessage": "Il mittente della lista viene invitato a non inviare più questi messaggi.",

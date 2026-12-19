@@ -299,6 +299,14 @@
     "share": "Teilen",
     "source": "Quelltext der E-Mail",
     "threadGone": "Diese Konversation ist nicht mehr verfügbar.",
+    "translation": {
+      "inLanguage": "Diese Nachricht ist auf {{language}}.",
+      "translateTo": "Auf {{language}} übersetzen",
+      "translate": "Übersetzen",
+      "translatedFrom": "Übersetzt (Original auf {{language}}).",
+      "showOriginal": "Original anzeigen",
+      "unavailable": "Für {{language}} ist keine Übersetzung verfügbar."
+    },
     "undisclosedRecipients": "Nicht angegebene Empfänger",
     "unsubscribe": "Abmelden",
     "unsubscribeMessage": "Der Absender der Liste wird gebeten, diese Nachrichten nicht mehr zu senden.",

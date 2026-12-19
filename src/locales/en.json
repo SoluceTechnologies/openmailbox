@@ -299,6 +299,14 @@
     "share": "Share",
     "source": "Message Source",
     "threadGone": "This conversation is no longer available.",
+    "translation": {
+      "inLanguage": "This email is in {{language}}.",
+      "translateTo": "Translate to {{language}}",
+      "translate": "Translate",
+      "translatedFrom": "Translated from {{language}}.",
+      "showOriginal": "Show Original",
+      "unavailable": "Translation isn't available for {{language}}."
+    },
     "undisclosedRecipients": "Undisclosed recipients",
     "unsubscribe": "Unsubscribe",
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
