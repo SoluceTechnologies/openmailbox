@@ -50,8 +50,12 @@ function detectBodyLanguage(html: string | undefined, text: string): string | nu
   return mailCore().detectLanguage(html?.slice(0, HTML_DETECTION_LIMIT), text.slice(0, TEXT_DETECTION_LIMIT)) ?? null;
 }
 
+const CURRENT_LANGUAGE_CODES: Record<string, string> = { in: 'id', iw: 'he', ji: 'yi' };
+
 function phoneLanguageCodes(): string[] {
-  return getLocales().flatMap((locale) => (locale.languageCode ? [locale.languageCode] : []));
+  return getLocales().flatMap((locale) =>
+    locale.languageCode ? [CURRENT_LANGUAGE_CODES[locale.languageCode] ?? locale.languageCode] : [],
+  );
 }
 
 async function inPlaceTarget(source: string, appLanguage: string, phoneLanguages: string[]): Promise<string | null> {
@@ -128,7 +132,13 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
   const translate = useCallback(() => {
     if (!offer) return;
     if (offer.mode === 'handOff') {
-      if (!handOffTranslation(text)) setProgress(UNAVAILABLE);
+      if (!html) {
+        if (!handOffTranslation(text)) setProgress(UNAVAILABLE);
+        return;
+      }
+      setProgress((current) =>
+        current.state === 'idle' ? { ...IDLE, state: 'translating', collectRequested: true } : current,
+      );
       return;
     }
     setProgress((current) => {
@@ -141,9 +151,19 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
     setProgress((current) => (current.state === 'translated' ? { ...IDLE, restoreRequested: true } : current));
   }, []);
 
-  const onTextsCollected = useCallback((texts: string[]) => {
-    setProgress((current) => (current.collectRequested ? translating(texts) : current));
-  }, []);
+  const handingOff = offer?.mode === 'handOff';
+  const collectRequested = progress.collectRequested;
+
+  const onTextsCollected = useCallback(
+    (texts: string[]) => {
+      if (!handingOff) {
+        setProgress((current) => (current.collectRequested ? translating(texts) : current));
+        return;
+      }
+      if (collectRequested) setProgress(handOffTranslation(texts.join('\n')) ? IDLE : UNAVAILABLE);
+    },
+    [handingOff, collectRequested],
+  );
 
   const onTranslated = useCallback((texts: string[]) => {
     setProgress((current) =>

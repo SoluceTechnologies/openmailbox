@@ -101,6 +101,16 @@ describe('useMessageTranslation when the setting is off', () => {
 });
 
 describe('useMessageTranslation offer', () => {
+  it('treats the legacy Android code in for Indonesian as a phone language', async () => {
+    detectLanguage.mockReturnValue('id');
+    phoneLanguages('in');
+
+    const { result } = await renderTranslation();
+
+    expect(result.current.offer).toBeNull();
+    expect(mockAvailability).not.toHaveBeenCalled();
+  });
+
   it('offers to translate a Danish message in place on iOS', async () => {
     const { result } = await renderTranslation();
 
@@ -346,20 +356,45 @@ describe('useMessageTranslation plain-text limit', () => {
 describe('useMessageTranslation hand-off', () => {
   beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
 
-  it('hands the plain text to the translation app and stays idle', async () => {
-    const { result } = await renderTranslation();
+  it('hands the plain text of a plain-text body to the translation app and stays idle', async () => {
+    const { result } = await renderTranslation(danishText);
 
     act(() => result.current.translate());
 
-    expect(mockHandOff).toHaveBeenCalledWith(danishHtml.text);
+    expect(mockHandOff).toHaveBeenCalledWith(danishText.text);
     expect(result.current.state).toBe('idle');
     expect(result.current.collectRequested).toBe(false);
     expect(result.current.textsToTranslate).toBeNull();
   });
 
-  it('becomes unavailable when no app takes the text', async () => {
+  it('hands the text the reader shows to the translation app for an HTML body', async () => {
+    const { result } = await renderTranslation({ html: '<p>Hej</p><p>med dig</p>', text: 'View this email in your browser.' });
+
+    act(() => result.current.translate());
+
+    expect(mockHandOff).not.toHaveBeenCalled();
+    expect(result.current.collectRequested).toBe(true);
+
+    act(() => result.current.onTextsCollected(['Hej', 'med dig']));
+
+    expect(mockHandOff).toHaveBeenCalledWith('Hej\nmed dig');
+    expect(result.current.state).toBe('idle');
+    expect(result.current.collectRequested).toBe(false);
+  });
+
+  it('becomes unavailable when no app takes the collected text', async () => {
     mockHandOff.mockReturnValue(false);
     const { result } = await renderTranslation();
+
+    act(() => result.current.translate());
+    act(() => result.current.onTextsCollected(['Hej']));
+
+    expect(result.current.state).toBe('unavailable');
+  });
+
+  it('becomes unavailable when no app takes the text', async () => {
+    mockHandOff.mockReturnValue(false);
+    const { result } = await renderTranslation(danishText);
 
     act(() => result.current.translate());
 
