@@ -240,8 +240,10 @@ export default function ThreadScreen() {
         return setMessageKeywords([email.id], [Keyword.Seen], []);
       case 'markUnread':
         return markUnread([email.id]);
-      case 'markUnreadFromHere':
-        return markUnread(emails.slice(emails.findIndex((candidate) => candidate.id === email.id)).map((candidate) => candidate.id));
+      case 'markUnreadFromHere': {
+        const from = emails.findIndex((candidate) => candidate.id === email.id);
+        return from < 0 ? undefined : markUnread(emails.slice(from).map((candidate) => candidate.id));
+      }
       case 'flag':
         return setMessageKeywords([email.id], [Keyword.Flagged], []);
       case 'unflag':
