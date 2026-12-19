@@ -82,6 +82,36 @@ impl Store {
             .storage()
     }
 
+    pub fn local_uids_received_before(&self, mailbox_id: i64, before: i64) -> Result<Vec<u32>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT em.uid FROM email_mailbox em JOIN email e ON e.id = em.email_id
+                 WHERE em.mailbox_id = ?1 AND em.uid IS NOT NULL AND e.received_at < ?2",
+            )
+            .storage()?;
+        statement
+            .query_map(params![mailbox_id, before], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
+    pub fn unconfirmed_message_ids(&self, mailbox_id: i64) -> Result<Vec<String>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT DISTINCT e.message_id FROM email_mailbox em JOIN email e ON e.id = em.email_id
+                 WHERE em.mailbox_id = ?1 AND em.uid IS NULL AND e.message_id IS NOT NULL",
+            )
+            .storage()?;
+        statement
+            .query_map([mailbox_id], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
     pub fn insert_messages(
         &self,
         account_id: &str,

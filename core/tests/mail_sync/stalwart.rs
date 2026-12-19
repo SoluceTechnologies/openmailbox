@@ -45,7 +45,7 @@ async fn stalwart_sends_message_previews() {
     assert!(connection.capabilities.preview);
     connection.select("INBOX").await.unwrap();
     let batch: Vec<u32> = connection
-        .search_since(0)
+        .search_since(0, &[])
         .await
         .unwrap()
         .into_iter()

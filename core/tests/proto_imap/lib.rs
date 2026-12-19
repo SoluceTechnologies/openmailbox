@@ -159,6 +159,28 @@ fn uid_set_collapses_consecutive_uids() {
 }
 
 #[test]
+fn the_window_search_also_asks_for_older_uids_kept_locally() {
+    let since = 1_765_000_000_000;
+    assert_eq!(since_query(since, &[]), "SINCE 06-Dec-2025");
+    assert_eq!(
+        since_query(since, &[9, 3, 4]),
+        "OR SINCE 06-Dec-2025 UID 3:4,9"
+    );
+}
+
+#[test]
+fn message_ids_are_searched_in_one_quoted_or_chain() {
+    assert_eq!(
+        message_id_query(&["a@x".into()]),
+        "HEADER Message-ID \"<a@x>\""
+    );
+    assert_eq!(
+        message_id_query(&["a@x".into(), "b\"c@x".into(), "d@x".into()]),
+        "OR OR HEADER Message-ID \"<a@x>\" HEADER Message-ID \"<b\\\"c@x>\" HEADER Message-ID \"<d@x>\""
+    );
+}
+
+#[test]
 fn roles_fall_back_to_localized_names() {
     assert_eq!(role_of("INBOX", &[]), Some(MailboxRole::Inbox));
     assert_eq!(role_of("INBOX.Envoy&AOk-s", &[]), Some(MailboxRole::Sent));
