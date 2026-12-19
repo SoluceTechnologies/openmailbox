@@ -349,6 +349,31 @@ async fn read_line(tcp: &mut TcpStream) -> Result<String> {
     Ok(String::from_utf8_lossy(&line).trim_end().to_owned())
 }
 
+fn message_id_query(message_ids: &[String]) -> String {
+    let keys: Vec<String> = message_ids
+        .iter()
+        .map(|message_id| {
+            let quoted = message_id.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("HEADER Message-ID \"<{quoted}>\"")
+        })
+        .collect();
+    format!(
+        "{}{}",
+        "OR ".repeat(keys.len().saturating_sub(1)),
+        keys.join(" ")
+    )
+}
+
+fn since_query(since_millis: i64, older_uids: &[u32]) -> String {
+    let date = chrono::DateTime::from_timestamp_millis(since_millis)
+        .unwrap_or_default()
+        .format("%d-%b-%Y");
+    if older_uids.is_empty() {
+        return format!("SINCE {date}");
+    }
+    format!("OR SINCE {date} UID {}", uid_set(older_uids))
+}
+
 pub fn uid_set(uids: &[u32]) -> String {
     let mut sorted = uids.to_vec();
     sorted.sort_unstable();
@@ -568,20 +593,24 @@ impl ImapConnection {
     }
 
     pub async fn search_message_id(&mut self, message_id: &str) -> Result<Vec<u32>> {
-        let quoted = message_id.replace('\\', "\\\\").replace('"', "\\\"");
-        let uids = search_complete(
-            &mut self.session,
-            format!("HEADER Message-ID \"<{quoted}>\""),
-        )
-        .await?;
+        self.search_message_ids(&[message_id.to_owned()]).await
+    }
+
+    pub async fn search_message_ids(&mut self, message_ids: &[String]) -> Result<Vec<u32>> {
+        if message_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let uids = search_complete(&mut self.session, message_id_query(message_ids)).await?;
         Ok(uids.into_iter().collect())
     }
 
-    pub async fn search_since(&mut self, since_millis: i64) -> Result<Vec<u32>> {
-        let date = chrono::DateTime::from_timestamp_millis(since_millis)
-            .unwrap_or_default()
-            .format("%d-%b-%Y");
-        let uids = search_complete(&mut self.session, format!("SINCE {date}")).await?;
+    pub async fn search_since(
+        &mut self,
+        since_millis: i64,
+        older_uids: &[u32],
+    ) -> Result<Vec<u32>> {
+        let uids =
+            search_complete(&mut self.session, since_query(since_millis, older_uids)).await?;
         Ok(uids.into_iter().collect())
     }
 

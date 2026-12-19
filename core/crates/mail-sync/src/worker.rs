@@ -20,6 +20,7 @@ use crate::events::Events;
 use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
 
 const FETCH_BATCH_SIZE: usize = 50;
+const MESSAGE_ID_SEARCH_BATCH_SIZE: usize = 20;
 const RECLASSIFY_BATCHES: usize = 20;
 const CONNECTION_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const CONNECTION_CHECK_AFTER_MS: i64 = 30 * 1000;
@@ -635,9 +636,12 @@ impl Worker {
                 window_start = window_start.min(date - ONE_DAY_MS);
             }
         }
+        let older_uids = self
+            .store
+            .local_uids_received_before(mailbox.id, window_start + ONE_DAY_MS)?;
         let server_uids: HashSet<u32> = self
             .with_imap(Some(remote_name), async |connection| {
-                connection.search_since(window_start).await
+                connection.search_since(window_start, &older_uids).await
             })
             .await?
             .into_iter()
@@ -701,6 +705,9 @@ impl Worker {
         let mut changed = !removed.is_empty();
         if !local_changes_pending {
             changed |= self.store.update_flags(mailbox.id, &updates)?;
+            changed |= self
+                .confirm_moved_in(mailbox, &local_uids, &server_uids)
+                .await?;
             changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
         }
         self.store.save_mailbox_sync_state(
@@ -721,6 +728,45 @@ impl Worker {
             self.events.mailboxes_changed([mailbox.id]);
         }
         Ok(true)
+    }
+
+    async fn confirm_moved_in(
+        &mut self,
+        mailbox: &Mailbox,
+        local_uids: &HashSet<u32>,
+        server_uids: &HashSet<u32>,
+    ) -> Result<bool> {
+        let message_ids = self.store.unconfirmed_message_ids(mailbox.id)?;
+        let mut found = HashSet::new();
+        for batch in message_ids.chunks(MESSAGE_ID_SEARCH_BATCH_SIZE) {
+            found.extend(
+                self.with_imap(Some(&mailbox.remote_name), async |connection| {
+                    connection.search_message_ids(batch).await
+                })
+                .await?,
+            );
+        }
+        let moved_in: Vec<u32> = found
+            .into_iter()
+            .filter(|uid| !local_uids.contains(uid) && !server_uids.contains(uid))
+            .collect();
+        let mut confirmed = false;
+        for batch in moved_in.chunks(FETCH_BATCH_SIZE) {
+            let summaries = self
+                .with_imap(Some(&mailbox.remote_name), async |connection| {
+                    connection.fetch_summaries(batch).await
+                })
+                .await?;
+            let messages: Vec<FetchedMessage> = summaries
+                .into_iter()
+                .filter(|summary| !summary.flags.deleted)
+                .map(fetched_message)
+                .collect();
+            self.store
+                .insert_messages(&self.account.id, mailbox.id, &messages)?;
+            confirmed |= !messages.is_empty();
+        }
+        Ok(confirmed)
     }
 
     async fn fetch_raw(&mut self, email_id: i64) -> Result<Vec<u8>> {

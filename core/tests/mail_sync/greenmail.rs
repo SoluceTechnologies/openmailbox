@@ -58,7 +58,7 @@ async fn server_subjects_in(mailbox: &str) -> Vec<String> {
     .await
     .unwrap();
     connection.select(mailbox).await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     if uids.is_empty() {
         return Vec::new();
     }
@@ -1154,7 +1154,7 @@ async fn classifies_mail_from_the_headers_the_server_sends() {
     }
 
     connection.select("INBOX").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     let appended: Vec<u32> = connection
         .fetch_summaries(&uids)
         .await
@@ -1382,7 +1382,7 @@ async fn server_drafts_with(token: &str) -> Vec<(String, bool)> {
     .await
     .unwrap();
     connection.select("Drafts").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     if uids.is_empty() {
         return Vec::new();
     }
@@ -1484,7 +1484,7 @@ async fn saves_a_draft_and_replaces_it_when_saved_again() {
     .await
     .unwrap();
     connection.select("Drafts").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     connection.delete_messages(&uids).await.unwrap();
 }
 
@@ -1548,7 +1548,7 @@ async fn flagged_on_server(token: &str) -> bool {
     .await
     .unwrap();
     connection.select("INBOX").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     connection
         .fetch_summaries(&uids)
         .await
@@ -2131,7 +2131,7 @@ async fn a_folder_shown_in_all_inboxes_syncs_into_the_unified_list() {
     .unwrap();
     let _ = connection.delete_mailbox(&folder).await;
     connection.select("INBOX").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     if !uids.is_empty() {
         let leftovers: Vec<u32> = connection
             .fetch_summaries(&uids)
@@ -2256,5 +2256,173 @@ async fn folder_shown_in_all_inboxes(folder: String, token: String) {
             .any(|status| matches!(status, mail_model::SyncStatus::Failed { .. })),
         "{:?}",
         statuses.lock().unwrap()
+    );
+}
+
+type ImapStream = tokio::io::BufReader<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>;
+
+async fn expect_line(stream: &mut ImapStream, prefix: &str) {
+    use tokio::io::AsyncBufReadExt;
+    loop {
+        let mut line = String::new();
+        assert!(
+            stream.read_line(&mut line).await.unwrap() > 0,
+            "the server closed the connection"
+        );
+        if line.starts_with(prefix) {
+            return;
+        }
+        let tag = prefix.split(' ').next().unwrap_or_default();
+        assert!(
+            !line.starts_with(&format!("{tag} ")),
+            "the server answered {line}"
+        );
+    }
+}
+
+async fn append_received_in_2020(mailbox: &str, raw: &str) {
+    use tokio::io::AsyncWriteExt;
+    let tcp = tokio::net::TcpStream::connect(("localhost", 3993))
+        .await
+        .unwrap();
+    let server_name = tokio_rustls::rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let tls = tokio_rustls::TlsConnector::from(mail_tls::client_config())
+        .connect(server_name, tcp)
+        .await
+        .unwrap();
+    let mut stream = tokio::io::BufReader::new(tls);
+    expect_line(&mut stream, "* OK").await;
+    stream
+        .write_all(b"a LOGIN bob@example.com secret\r\n")
+        .await
+        .unwrap();
+    expect_line(&mut stream, "a OK").await;
+    let command = format!(
+        "b APPEND \"{mailbox}\" (\\Seen) \"15-Mar-2020 10:00:00 +0000\" {{{}}}\r\n",
+        raw.len()
+    );
+    stream.write_all(command.as_bytes()).await.unwrap();
+    expect_line(&mut stream, "+").await;
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    stream.write_all(b"\r\n").await.unwrap();
+    expect_line(&mut stream, "b OK").await;
+    stream.write_all(b"c LOGOUT\r\n").await.unwrap();
+}
+
+fn raw_message(subject: &str, message_id: &str) -> String {
+    format!(
+        "From: Alice <alice@example.com>\r\nTo: Bob <bob@example.com>\r\nSubject: {subject}\r\n\
+         Date: Sun, 15 Mar 2020 10:00:00 +0000\r\nMessage-ID: <{message_id}>\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\nBody\r\n"
+    )
+}
+
+async fn bob_connection() -> proto_imap::ImapConnection {
+    proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_message_moved_into_a_folder_stays_there_when_older_than_the_folder_window() {
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let source_name = format!("Old-{token}");
+    let destination_name = format!("Recent-{token}");
+    let old_subject = format!("Old {token}");
+    let recent_subject = format!("Recent {token}");
+    let mut connection = bob_connection().await;
+    connection.create_mailbox(&source_name).await.unwrap();
+    connection.create_mailbox(&destination_name).await.unwrap();
+    connection
+        .append(
+            &destination_name,
+            raw_message(&recent_subject, &format!("recent-{token}@example.com")).as_bytes(),
+        )
+        .await
+        .unwrap();
+    connection.logout().await;
+    append_received_in_2020(
+        &source_name,
+        &raw_message(&old_subject, &format!("old-{token}@example.com")),
+    )
+    .await;
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mailbox_named = |name: &str| {
+        engine
+            .list_mailboxes(Some(&account.id))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.remote_name == name)
+    };
+    let thread_in = |mailbox_id: i64, subject: &str| {
+        engine
+            .list_threads(
+                ThreadScope::Mailbox(mailbox_id),
+                &ThreadFilter::default(),
+                None,
+                None,
+                100,
+            )
+            .unwrap()
+            .threads
+            .into_iter()
+            .find(|thread| thread.latest.subject.as_deref() == Some(subject))
+    };
+    let source = eventually(&engine, || mailbox_named(&source_name)).await;
+    let destination = eventually(&engine, || mailbox_named(&destination_name)).await;
+    engine.open_mailbox(source.id).unwrap();
+    engine.open_mailbox(destination.id).unwrap();
+    let thread = eventually(&engine, || thread_in(source.id, &old_subject)).await;
+    eventually(&engine, || thread_in(destination.id, &recent_subject)).await;
+
+    engine
+        .move_thread(
+            source.id,
+            thread.thread_id,
+            Destination::Mailbox(destination.id),
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert!(thread_in(destination.id, &old_subject).is_some());
+    wait_on_server(&destination_name, &old_subject, true).await;
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        engine.sync_now(Some(&account.id));
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let kept = thread_in(destination.id, &old_subject);
+
+    let mut connection = bob_connection().await;
+    connection.delete_mailbox(&source_name).await.unwrap();
+    connection.delete_mailbox(&destination_name).await.unwrap();
+    connection.logout().await;
+    assert!(
+        kept.is_some(),
+        "the moved message left the folder it was moved to"
     );
 }

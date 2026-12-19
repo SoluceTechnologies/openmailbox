@@ -443,6 +443,65 @@ fn removed_uids_delete_orphan_emails_and_search_finds_the_rest() {
 }
 
 #[test]
+fn a_mailbox_lists_its_uids_received_before_a_date() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, false),
+                message(2, "b@x", &[], 2_000, false),
+                message(3, "c@x", &[], 3_000, false),
+            ],
+        )
+        .unwrap();
+    let mut uids = store.local_uids_received_before(inbox, 3_000).unwrap();
+    uids.sort_unstable();
+    assert_eq!(uids, vec![1, 2]);
+}
+
+#[test]
+fn a_message_moved_in_and_not_yet_on_the_server_is_listed_by_its_message_id() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, false),
+                message(2, "b@x", &[], 2_000, false),
+            ],
+        )
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(5, "c@x", &[], 3_000, false)])
+        .unwrap();
+    let email_id = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads
+        .into_iter()
+        .find(|thread| thread.latest.subject.as_deref() == Some("Subject 1"))
+        .unwrap()
+        .latest
+        .id;
+    store.move_emails(&[email_id], inbox, Some(trash)).unwrap();
+    assert_eq!(store.unconfirmed_message_ids(trash).unwrap(), vec!["a@x"]);
+    assert!(store.unconfirmed_message_ids(inbox).unwrap().is_empty());
+    store
+        .insert_messages("alice", trash, &[message(6, "a@x", &[], 1_000, false)])
+        .unwrap();
+    assert!(store.unconfirmed_message_ids(trash).unwrap().is_empty());
+}
+
+#[test]
 fn search_keeps_to_the_mailboxes_asked_and_says_where_each_hit_is() {
     let (store, _directory, inbox, trash) = setup();
     store
