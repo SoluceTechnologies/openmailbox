@@ -15,10 +15,16 @@ import { formatSize } from '@/utils/sizes';
 import { Button, Spinner, Typography } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
+import type { useMessageTranslation } from '../useMessageTranslation';
 import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
 
 import { HtmlBody } from './HtmlBody';
 import { UnsubscribeBanner } from './UnsubscribeBanner';
+
+type BodyTranslation = Pick<
+  ReturnType<typeof useMessageTranslation>,
+  'collectRequested' | 'translatedTexts' | 'restoreRequested' | 'onTextsCollected'
+>;
 
 function attachmentIcon(mimeType: string): LucideIcon {
   if (mimeType === 'message/rfc822') return Mail;
@@ -81,18 +87,21 @@ export function BodyContent({
   hasRemoteContent,
   attachments,
   onOpen,
+  translation,
 }: {
   html?: string;
   text: string;
   hasRemoteContent: boolean;
   attachments: Attachment[];
   onOpen: (attachment: Attachment) => Promise<void>;
+  translation?: BodyTranslation;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const loadRemoteImagesByDefault = useSettingsStore((state) => state.loadRemoteImages);
   const [remoteAllowed, setRemoteAllowed] = useState(loadRemoteImagesByDefault);
-  const segments = useMemo(() => splitLinks(text), [text]);
+  const shownText = (!html && translation?.translatedTexts?.[0]) || text;
+  const segments = useMemo(() => splitLinks(shownText), [shownText]);
 
   return (
     <>
@@ -108,8 +117,15 @@ export function BodyContent({
         </Pressable>
       ) : null}
       {html ? (
-        <HtmlBody html={html} allowRemoteContent={remoteAllowed} />
-      ) : text.trim() ? (
+        <HtmlBody
+          html={html}
+          allowRemoteContent={remoteAllowed}
+          collectRequested={translation?.collectRequested}
+          translatedTexts={translation?.translatedTexts}
+          restoreRequested={translation?.restoreRequested}
+          onTextsCollected={translation?.onTextsCollected}
+        />
+      ) : shownText.trim() ? (
         <Typography variant="body1" weight="400" selectable style={styles.text}>
           {segments.map((segment, index) =>
             segment.url ? (

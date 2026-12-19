@@ -1,11 +1,14 @@
+import type { ComponentProps } from 'react';
 import { Alert } from 'react-native';
 import { ThemeProvider } from 'expo-router';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { HtmlBody } from '@/features/reader/components/HtmlBody';
+import { applyTranslationsScript, collectTextNodesScript, restoreOriginalScript } from '@/features/reader/translationScript';
 import { lightTheme } from '@/theme';
 import i18n from '@/utils/i18n';
 
+const { injectJavaScript } = jest.requireMock('react-native-webview') as { injectJavaScript: jest.Mock };
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), router: { push: (href: unknown) => mockPush(href) } }));
 
@@ -49,5 +52,86 @@ describe('HtmlBody links', () => {
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/compose', params: { mailto: 'mailto:bob@example.com?subject=Hi' } });
     expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe('HtmlBody translation', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  type TranslationProps = Pick<ComponentProps<typeof HtmlBody>, 'collectRequested' | 'translatedTexts' | 'restoreRequested'>;
+  const onTextsCollected = jest.fn();
+  const body = (props: TranslationProps = {}) => (
+    <ThemeProvider value={lightTheme}>
+      <HtmlBody html="<p>Hej verden</p>" allowRemoteContent={false} onTextsCollected={onTextsCollected} {...props} />
+    </ThemeProvider>
+  );
+  const show = (props?: TranslationProps) => {
+    const view = render(body(props));
+    fireEvent(screen.root, 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    return view;
+  };
+  const page = () => screen.getByTestId('web-view').props;
+  const send = (data: string) => act(() => page().onMessage({ nativeEvent: { data } }));
+
+  it('hands the collected texts over without touching the height', () => {
+    show();
+
+    send('translation-texts:["Hej","verden"]');
+
+    expect(onTextsCollected).toHaveBeenCalledWith(['Hej', 'verden']);
+    expect(screen.root).toHaveStyle({ height: 120 });
+  });
+
+  it('reports no texts when the page sends something unreadable', () => {
+    show();
+
+    send('translation-texts:[oops');
+
+    expect(onTextsCollected).toHaveBeenCalledWith([]);
+  });
+
+  it('still sizes itself from the page and ignores other messages', () => {
+    show();
+
+    send('480');
+    send('hello');
+
+    expect(screen.root).toHaveStyle({ height: 480 });
+    expect(onTextsCollected).not.toHaveBeenCalled();
+  });
+
+  it('injects nothing new while nothing is translated', () => {
+    show();
+
+    page().onLoadEnd?.();
+
+    expect(injectJavaScript).not.toHaveBeenCalled();
+  });
+
+  it('collects, applies and restores the text when asked', () => {
+    const { rerender } = show();
+
+    rerender(body({ collectRequested: true }));
+    expect(injectJavaScript).toHaveBeenLastCalledWith(collectTextNodesScript('translation-texts:'));
+
+    rerender(body());
+    rerender(body({ translatedTexts: ['Hello', 'world'] }));
+    expect(injectJavaScript).toHaveBeenLastCalledWith(applyTranslationsScript(['Hello', 'world']));
+    send('480');
+    expect(injectJavaScript).toHaveBeenCalledTimes(2);
+
+    rerender(body({ restoreRequested: true }));
+    expect(injectJavaScript).toHaveBeenLastCalledWith(restoreOriginalScript());
+    expect(injectJavaScript).toHaveBeenCalledTimes(3);
+  });
+
+  it('puts the translation back when the page reloads', () => {
+    show({ translatedTexts: ['Hello world'] });
+    fireEvent(screen.root, 'layout', { nativeEvent: { layout: { width: 400, height: 120 } } });
+    injectJavaScript.mockClear();
+
+    act(() => page().onLoadEnd());
+
+    expect(injectJavaScript).toHaveBeenCalledWith(applyTranslationsScript(['Hello world']));
   });
 });

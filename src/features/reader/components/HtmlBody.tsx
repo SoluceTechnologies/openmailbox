@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
@@ -7,9 +7,11 @@ import { useTranslation } from 'react-i18next';
 
 import { confirmOpenLink } from '../openLink';
 import { documentFor, PAGE } from '../readerPage';
+import { applyTranslationsScript, collectTextNodesScript, parseCollectedTexts, restoreOriginalScript } from '../translationScript';
 
 const INITIAL_HEIGHT = 120;
 const BROKEN_IMAGE_MESSAGE = 'broken-image:';
+const TRANSLATION_TEXTS_MESSAGE = 'translation-texts:';
 const MAX_REFETCHED_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export const ADAPT_COLOR = `
@@ -121,9 +123,21 @@ interface HtmlBodyProps {
   html: string;
   allowRemoteContent: boolean;
   background?: string;
+  collectRequested?: boolean;
+  translatedTexts?: string[] | null;
+  restoreRequested?: boolean;
+  onTextsCollected?: (texts: string[]) => void;
 }
 
-function HtmlBodyImpl({ html, allowRemoteContent, background }: HtmlBodyProps) {
+function HtmlBodyImpl({
+  html,
+  allowRemoteContent,
+  background,
+  collectRequested,
+  translatedTexts,
+  restoreRequested,
+  onTextsCollected,
+}: HtmlBodyProps) {
   const { t } = useTranslation();
   const { dark } = useTheme();
   const base = dark ? PAGE.dark : PAGE.light;
@@ -132,9 +146,24 @@ function HtmlBodyImpl({ html, allowRemoteContent, background }: HtmlBodyProps) {
   const [width, setWidth] = useState(0);
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const source = useMemo(() => ({ html: documentFor(html, allowRemoteContent, page) }), [html, allowRemoteContent, page]);
+  const translationScript = useMemo(() => {
+    if (collectRequested) return collectTextNodesScript(TRANSLATION_TEXTS_MESSAGE);
+    if (translatedTexts) return applyTranslationsScript(translatedTexts);
+    return restoreRequested ? restoreOriginalScript() : null;
+  }, [collectRequested, translatedTexts, restoreRequested]);
+
+  const injectTranslationScript = () => {
+    if (translationScript) webViewRef.current?.injectJavaScript(translationScript);
+  };
+
+  useEffect(injectTranslationScript, [translationScript]);
 
   const onMessage = (event: WebViewMessageEvent) => {
     const message = event.nativeEvent.data;
+    if (message.startsWith(TRANSLATION_TEXTS_MESSAGE)) {
+      onTextsCollected?.(parseCollectedTexts(message.slice(TRANSLATION_TEXTS_MESSAGE.length)));
+      return;
+    }
     if (message.startsWith(BROKEN_IMAGE_MESSAGE)) {
       if (!allowRemoteContent) return;
       const url = message.slice(BROKEN_IMAGE_MESSAGE.length);
@@ -166,6 +195,7 @@ function HtmlBodyImpl({ html, allowRemoteContent, background }: HtmlBodyProps) {
           originWhitelist={['*']}
           injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
           onMessage={onMessage}
+          onLoadEnd={injectTranslationScript}
           onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
           scrollEnabled={false}
           nestedScrollEnabled={false}

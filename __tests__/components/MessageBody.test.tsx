@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { openAttachment } from '@/features/attachments/openAttachment';
-import { MessageBody } from '@/features/reader/components/MessageBody';
+import { BodyContent, MessageBody } from '@/features/reader/components/MessageBody';
 import i18n from '@/utils/i18n';
 
 import { core } from '../helpers/fixtures';
@@ -51,5 +51,34 @@ describe('MessageBody attachments', () => {
     await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Open Facture.pdf' })));
 
     expect(alert).toHaveBeenCalledWith(i18n.t('reader.attachmentFailed'));
+  });
+});
+
+describe('BodyContent translation', () => {
+  beforeAll(() => i18n.changeLanguage('en'));
+
+  const translation = (translatedTexts: string[] | null) => ({
+    collectRequested: false,
+    translatedTexts,
+    restoreRequested: false,
+    onTextsCollected: jest.fn(),
+  });
+  const show = (translatedTexts: string[] | null) =>
+    renderWithProviders(
+      <BodyContent text="Hej, se https://x.dk" hasRemoteContent={false} attachments={[]} onOpen={jest.fn()} translation={translation(translatedTexts)} />,
+    );
+
+  it('shows the translated plain text in place of the original, links included', () => {
+    show(['Hi, see https://x.dk']);
+
+    expect(screen.getByText('Hi, see', { exact: false })).toBeOnTheScreen();
+    expect(screen.getByText('https://x.dk')).toBeOnTheScreen();
+    expect(screen.queryByText('Hej, se', { exact: false })).toBeNull();
+  });
+
+  it('shows the original plain text until it is translated', () => {
+    show(null);
+
+    expect(screen.getByText('Hej, se', { exact: false })).toBeOnTheScreen();
   });
 });
