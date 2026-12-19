@@ -445,3 +445,114 @@ fn the_retry_timer_still_schedules_sends_while_imap_operations_are_paused() {
 
     assert!(worker.next_retry_delay().unwrap() < Duration::from_secs(1));
 }
+
+#[test]
+fn a_saved_attachment_is_reused_only_when_whole_and_recent() {
+    let folder = std::env::temp_dir().join(format!("attachment-fresh-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("report.pdf");
+    assert!(!is_fresh(&file, 4), "a missing file is not reused");
+    std::fs::write(&file, b"data").unwrap();
+    assert!(is_fresh(&file, 4));
+    assert!(
+        !is_fresh(&file, 5),
+        "a file of another size is fetched again"
+    );
+    std::fs::write(&file, b"").unwrap();
+    assert!(!is_fresh(&file, 0), "an empty file is never trusted");
+    assert!(!is_fresh(&folder, 4), "a folder is not a saved file");
+    std::fs::write(&file, b"data").unwrap();
+    let stale = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(stale)
+        .unwrap();
+    assert!(
+        !is_fresh(&file, 4),
+        "a file older than a day is fetched again"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_fresh_saved_attachment_opens_without_reaching_the_server() {
+    let (mut worker, store) = worker_with_store();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[mail_model::RemoteMailbox {
+                remote_name: "INBOX".into(),
+                name: "INBOX".into(),
+                depth: 0,
+                role: Some(mail_model::MailboxRole::Inbox),
+                selectable: true,
+            }],
+        )
+        .unwrap();
+    let inbox = store
+        .mailbox_by_role("alice", mail_model::MailboxRole::Inbox)
+        .unwrap()
+        .unwrap()
+        .id;
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[mail_model::FetchedMessage {
+                uid: 1,
+                flags: mail_model::Flags::default(),
+                internal_date: Some(1_000),
+                size: 4,
+                headers: mail_model::ParsedHeaders {
+                    message_id: Some("report@example.org".into()),
+                    ..mail_model::ParsedHeaders::default()
+                },
+            }],
+        )
+        .unwrap();
+    let email_id = store
+        .list_threads(
+            mail_model::ThreadScope::Mailbox(inbox),
+            &mail_model::ThreadFilter::default(),
+            None,
+            None,
+            1,
+        )
+        .unwrap()
+        .threads[0]
+        .latest
+        .id;
+    store
+        .save_body(
+            email_id,
+            &mail_model::RenderedBody {
+                html: None,
+                text: String::new(),
+                bcc: Vec::new(),
+                has_remote_content: false,
+                attachments: vec![mail_model::Attachment {
+                    index: 0,
+                    filename: "report.pdf".into(),
+                    mime_type: "application/pdf".into(),
+                    size: 4,
+                }],
+                unsubscribe: None,
+                calendar: None,
+            },
+        )
+        .unwrap();
+    let directory = std::env::temp_dir().join(format!("attachment-reuse-{}", uuid::Uuid::new_v4()));
+    let saved = directory.join(format!("{email_id}-0")).join("report.pdf");
+    std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    std::fs::write(&saved, b"data").unwrap();
+
+    let opened = worker
+        .save_attachment(email_id, 0, directory.clone())
+        .await
+        .unwrap();
+
+    assert_eq!(opened, saved.to_string_lossy());
+    std::fs::remove_dir_all(&directory).unwrap();
+}

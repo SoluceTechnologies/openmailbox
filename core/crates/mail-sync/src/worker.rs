@@ -27,6 +27,7 @@ const CONNECTION_CHECK_AFTER_MS: i64 = 30 * 1000;
 const MAILBOX_LIST_MAX_AGE: Duration = Duration::from_secs(15 * 60);
 const FLAG_RESYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
+const ATTACHMENT_CACHE_TTL: Duration = Duration::from_millis(ONE_DAY_MS as u64);
 const SYNC_WINDOW_MS: i64 = 30 * ONE_DAY_MS;
 const MAX_ACTIVE_MAILBOXES: usize = 5;
 const MAX_REFUSALS: u32 = 6;
@@ -791,15 +792,31 @@ impl Worker {
         index: u32,
         directory: PathBuf,
     ) -> Result<String> {
+        let folder = directory.join(format!("{email_id}-{index}"));
+        let known = self.store.body(email_id).ok().flatten().and_then(|body| {
+            body.attachments
+                .into_iter()
+                .find(|item| item.index == index)
+        });
+        if let Some(item) = known {
+            let cached = folder.join(crate::safe_file_name(&item.filename));
+            if is_fresh(&cached, item.size) {
+                return Ok(cached.to_string_lossy().into_owned());
+            }
+        }
         let raw = self.fetch_raw(email_id).await?;
         let (filename, bytes) = mail_mime::attachment(&raw, index).ok_or(Error::NotFound)?;
         let safe_name = crate::safe_file_name(&filename);
-        let target = directory
-            .join(format!("{email_id}-{index}"))
-            .join(safe_name);
+        let target = folder.join(safe_name);
         let parent = target.parent().ok_or(Error::NotFound)?;
         std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;
-        std::fs::write(&target, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+        let partial = folder.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+        std::fs::write(&partial, bytes)
+            .and_then(|()| std::fs::rename(&partial, &target))
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&partial);
+                Error::Storage(error.to_string())
+            })?;
         Ok(target.to_string_lossy().into_owned())
     }
 
@@ -1172,6 +1189,15 @@ fn group_by_mailbox(sources: &[Source]) -> BTreeMap<i64, Vec<u32>> {
         }
     }
     groups
+}
+
+fn is_fresh(path: &std::path::Path, size: u64) -> bool {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|meta| meta.is_file() && size > 0 && meta.len() == size)
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|modified| modified.elapsed().ok())
+        .is_some_and(|age| age < ATTACHMENT_CACHE_TTL)
 }
 
 fn sends_through_graph(authentication: Authentication, error: &Error) -> bool {
