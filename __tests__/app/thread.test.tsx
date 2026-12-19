@@ -212,6 +212,21 @@ describe('reader', () => {
     expect(core.setKeywords).toHaveBeenCalledWith(['email-1', 'email-2'], [], [Keyword.Seen]);
   });
 
+  it('marks nothing unread from a message that left the conversation while its menu was open', async () => {
+    renderWithProviders(<ThreadScreen />);
+    fireEvent.press(await screen.findByText('Claire Dubois'));
+    const chooseFromStaleMenu = screen.UNSAFE_root.findAll(
+      (node) => node.props.email?.id === 'email-1' && 'isLast' in node.props && !('onToggle' in node.props),
+    )[0].props.onAction;
+    core.threadEmails.mockResolvedValue([REPLY]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    await waitFor(() => expect(screen.queryByText('Claire Dubois')).toBeNull());
+
+    await act(async () => chooseFromStaleMenu('markUnreadFromHere'));
+
+    expect(core.setKeywords).not.toHaveBeenCalledWith(['email-2'], [], [Keyword.Seen]);
+  });
+
   it('replies to and shows the source of the message whose menu is used', async () => {
     core.saveSource.mockResolvedValue('/cache/attachments/1-source/Atlas.txt');
     renderWithProviders(<ThreadScreen />);
