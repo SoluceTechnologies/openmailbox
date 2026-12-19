@@ -116,6 +116,7 @@ export function BodyContent({
           target={offer.targetLanguage}
           texts={textsToTranslate}
           onTranslated={translation.onTranslated}
+          onPrepared={translation.onTranslationPrepared}
           onFailed={translation.onTranslationFailed}
         />
       ) : null}

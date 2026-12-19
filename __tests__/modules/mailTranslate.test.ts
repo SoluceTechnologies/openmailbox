@@ -16,6 +16,7 @@ const hostProps = {
   target: 'en',
   texts: ['Hej', 'Tak'],
   onTranslated: jest.fn(),
+  onPrepared: jest.fn(),
   onFailed: jest.fn(),
 };
 
@@ -102,7 +103,9 @@ describe('mail-translate with its native module', () => {
     expect(element.props).toMatchObject({ source: 'da', target: 'en', texts: ['Hej', 'Tak'] });
 
     element.props.onTranslated({ nativeEvent: { texts: ['Hi', 'Thanks'] } });
+    element.props.onPrepared({ nativeEvent: {} });
     element.props.onFailed({ nativeEvent: { reason: 'declined' } });
+    expect(hostProps.onPrepared).toHaveBeenCalledTimes(1);
     expect(hostProps.onTranslated).toHaveBeenCalledWith(['Hi', 'Thanks']);
     expect(hostProps.onFailed).toHaveBeenCalledWith('declined');
   });

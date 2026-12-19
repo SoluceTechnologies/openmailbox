@@ -7,6 +7,7 @@ final class TranslationHostProps: ExpoSwiftUI.ViewProps {
   @Field var target: String = ""
   @Field var texts: [String] = []
   var onTranslated = EventDispatcher()
+  var onPrepared = EventDispatcher()
   var onFailed = EventDispatcher()
 }
 
@@ -48,6 +49,11 @@ private struct TranslationTaskView: View {
       TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
     }
     do {
+      try await session.prepareTranslation()
+      guard !Task.isCancelled else {
+        return
+      }
+      props.onPrepared()
       let responses = try await session.translations(from: requests)
       guard !Task.isCancelled else {
         return

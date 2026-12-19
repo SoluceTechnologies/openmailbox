@@ -16,12 +16,14 @@ export type TranslationHostProps = {
   target: string;
   texts: string[];
   onTranslated(texts: string[]): void;
+  onPrepared(): void;
   onFailed(reason: string): void;
 };
 
 type NativeTranslationHostProps = Pick<TranslationHostProps, 'source' | 'target' | 'texts'> & {
   style: ViewStyle;
   onTranslated(event: { nativeEvent: { texts: string[] } }): void;
+  onPrepared(): void;
   onFailed(event: { nativeEvent: { reason: string } }): void;
 };
 
@@ -59,7 +61,7 @@ export function handOffTranslation(text: string): boolean {
   return MailTranslate?.handOffTranslation(text) ?? false;
 }
 
-export function TranslationHost({ source, target, texts, onTranslated, onFailed }: TranslationHostProps) {
+export function TranslationHost({ source, target, texts, onTranslated, onPrepared, onFailed }: TranslationHostProps) {
   const NativeTranslationHost = loadNativeTranslationHost();
   if (!NativeTranslationHost) return null;
   return createElement(NativeTranslationHost, {
@@ -68,6 +70,7 @@ export function TranslationHost({ source, target, texts, onTranslated, onFailed 
     texts,
     style: hiddenHostStyle,
     onTranslated: (event) => onTranslated(event.nativeEvent.texts),
+    onPrepared: () => onPrepared(),
     onFailed: (event) => onFailed(event.nativeEvent.reason),
   });
 }

@@ -401,3 +401,67 @@ describe('useMessageTranslation hand-off', () => {
     expect(result.current.state).toBe('unavailable');
   });
 });
+
+describe('useMessageTranslation timeout', () => {
+  const thirtySeconds = 30_000;
+
+  afterEach(() => jest.useRealTimers());
+
+  it('becomes unavailable when Apple never answers once the languages are ready', async () => {
+    const { result } = await renderTranslation(danishText);
+    jest.useFakeTimers();
+
+    act(() => result.current.translate());
+    act(() => result.current.onTranslationPrepared());
+    act(() => jest.advanceTimersByTime(thirtySeconds));
+
+    expect(result.current.state).toBe('unavailable');
+    expect(result.current.textsToTranslate).toBeNull();
+  });
+
+  it('waits without a limit while Apple asks to download the languages', async () => {
+    const { result } = await renderTranslation(danishText);
+    jest.useFakeTimers();
+
+    act(() => result.current.translate());
+    act(() => jest.advanceTimersByTime(10 * 60_000));
+
+    expect(result.current.state).toBe('translating');
+  });
+
+  it('keeps a translation that arrives before the limit', async () => {
+    const { result } = await renderTranslation(danishText);
+    jest.useFakeTimers();
+
+    act(() => result.current.translate());
+    act(() => result.current.onTranslationPrepared());
+    act(() => jest.advanceTimersByTime(thirtySeconds - 1));
+    act(() => result.current.onTranslated(['Hi there, how are you?']));
+    act(() => jest.advanceTimersByTime(thirtySeconds));
+
+    expect(result.current.state).toBe('translated');
+  });
+
+  it('becomes unavailable when the message view never returns its texts', async () => {
+    const { result } = await renderTranslation(danishHtml);
+    jest.useFakeTimers();
+
+    act(() => result.current.translate());
+    act(() => jest.advanceTimersByTime(thirtySeconds));
+
+    expect(result.current.state).toBe('unavailable');
+    expect(result.current.collectRequested).toBe(false);
+  });
+
+  it('becomes unavailable on Android when the message view never returns the text to hand off', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const { result } = await renderTranslation(danishHtml);
+    jest.useFakeTimers();
+
+    act(() => result.current.translate());
+    act(() => jest.advanceTimersByTime(thirtySeconds));
+
+    expect(result.current.state).toBe('unavailable');
+    expect(mockHandOff).not.toHaveBeenCalled();
+  });
+});

@@ -30,10 +30,12 @@ type Progress = {
   textsToTranslate: string[] | null;
   translatedTexts: string[] | null;
   restoreRequested: boolean;
+  prepared: boolean;
 };
 
 const HTML_DETECTION_LIMIT = 64 * 1024;
 const TEXT_DETECTION_LIMIT = 16 * 1024;
+const TRANSLATION_TIMEOUT_MS = 30_000;
 
 const IDLE: Progress = {
   state: 'idle',
@@ -42,6 +44,7 @@ const IDLE: Progress = {
   textsToTranslate: null,
   translatedTexts: null,
   restoreRequested: false,
+  prepared: false,
 };
 
 const UNAVAILABLE: Progress = { ...IDLE, state: 'unavailable' };
@@ -173,9 +176,24 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
     );
   }, []);
 
+  const onTranslationPrepared = useCallback(() => {
+    setProgress((current) =>
+      current.state === 'translating' && current.textsToTranslate ? { ...current, prepared: true } : current,
+    );
+  }, []);
+
   const onTranslationFailed = useCallback(() => {
     setProgress((current) => (current.state === 'translating' ? UNAVAILABLE : current));
   }, []);
+
+  const waitingWithoutThePerson =
+    progress.state === 'translating' && (progress.textsToTranslate === null || progress.prepared);
+
+  useEffect(() => {
+    if (!waitingWithoutThePerson) return;
+    const timeout = setTimeout(onTranslationFailed, TRANSLATION_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [waitingWithoutThePerson, onTranslationFailed]);
 
   return {
     offer,
@@ -188,6 +206,7 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
     showOriginal,
     onTextsCollected,
     onTranslated,
+    onTranslationPrepared,
     onTranslationFailed,
   };
 }
