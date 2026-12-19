@@ -11,7 +11,7 @@ import {
   languageName,
   translationAvailability,
 } from '../../../modules/mail-translate';
-import { isForeignLanguage, mergeTranslations, translationTarget } from './translation';
+import { isForeignLanguage, mergeTranslations, splitAtTranslationLimit, translationTarget } from './translation';
 
 export type TranslationOffer = {
   sourceLanguage: string;
@@ -89,6 +89,17 @@ function translating(texts: string[]): Progress {
   return { ...IDLE, state: 'translating', collectedTexts: texts, textsToTranslate };
 }
 
+function translatingPlainText(text: string): Progress {
+  const [translatedPart, ...untranslatedRest] = splitAtTranslationLimit(text);
+  if (!translatedPart.trim()) return UNAVAILABLE;
+  return {
+    ...IDLE,
+    state: 'translating',
+    collectedTexts: [translatedPart, ...untranslatedRest],
+    textsToTranslate: [translatedPart],
+  };
+}
+
 export function useMessageTranslation({ html, text }: { html?: string; text: string }) {
   const appLanguage = useSettingsStore((state) => (state.translationEnabled ? state.language : null));
   const enabled = appLanguage !== null;
@@ -122,7 +133,7 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
     }
     setProgress((current) => {
       if (current.state !== 'idle') return current;
-      return html ? { ...IDLE, state: 'translating', collectRequested: true } : translating([text]);
+      return html ? { ...IDLE, state: 'translating', collectRequested: true } : translatingPlainText(text);
     });
   }, [offer, html, text]);
 

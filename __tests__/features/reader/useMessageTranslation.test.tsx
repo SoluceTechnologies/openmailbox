@@ -326,6 +326,23 @@ describe('useMessageTranslation in place', () => {
   });
 });
 
+describe('useMessageTranslation plain-text limit', () => {
+  it('translates at most 20 000 characters of a plain-text body and keeps the rest as written', async () => {
+    const line = `${'Hej med dig. '.repeat(7)}\n`;
+    const longText = { html: undefined, text: line.repeat(250) };
+    const { result } = await renderTranslation(longText);
+
+    act(() => result.current.translate());
+    const [translatedPart] = result.current.textsToTranslate!;
+    expect(result.current.textsToTranslate).toHaveLength(1);
+    expect(translatedPart.length).toBeLessThanOrEqual(20_000);
+    expect(longText.text.startsWith(translatedPart)).toBe(true);
+
+    act(() => result.current.onTranslated(['Hi there.']));
+    expect(result.current.translatedTexts).toEqual(['Hi there.', longText.text.slice(translatedPart.length)]);
+  });
+});
+
 describe('useMessageTranslation hand-off', () => {
   beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
 

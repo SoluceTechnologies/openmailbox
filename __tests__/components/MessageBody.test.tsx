@@ -141,6 +141,18 @@ describe('BodyContent translation', () => {
     expect(screen.getByText('This email is in Danish.')).toBeOnTheScreen();
   });
 
+  it('shows the untranslated end of a very long plain-text message after its translated start', async () => {
+    const start = 'Hej med dig. '.repeat(1_500);
+    const end = `\n${'Vi ses i morgen. '.repeat(40)}`;
+    await show({ text: start + end });
+    fireEvent.press(screen.getByRole('button', { name: 'Translate to English' }));
+    expect(lastHostProps().texts).toEqual([start]);
+
+    act(() => lastHostProps().onTranslated(['Hi there.']));
+
+    expect(screen.getByText(`Hi there.${end}`)).toBeOnTheScreen();
+  });
+
   it('says translation is unavailable and drops the host when Apple fails', async () => {
     await show();
     fireEvent.press(screen.getByRole('button', { name: 'Translate to English' }));

@@ -1,4 +1,4 @@
-import { isForeignLanguage, mergeTranslations, translationTarget } from '@/features/reader/translation';
+import { isForeignLanguage, mergeTranslations, splitAtTranslationLimit, translationTarget } from '@/features/reader/translation';
 
 const appleSupports = (code: string) => code !== 'oc';
 
@@ -38,5 +38,30 @@ describe('mergeTranslations', () => {
 
   it('keeps the original when a translation is missing', () => {
     expect(mergeTranslations(['Hej', 'Tak'], ['Hi'])).toEqual(['Hi', 'Tak']);
+  });
+});
+
+describe('splitAtTranslationLimit', () => {
+  it('keeps a text of up to 20 000 characters whole', () => {
+    const text = 'a'.repeat(20_000);
+
+    expect(splitAtTranslationLimit(text)).toEqual([text]);
+  });
+
+  it('cuts a longer text at its last line break before 20 000 characters', () => {
+    const line = `${'a'.repeat(99)}\n`;
+    const text = line.repeat(300);
+
+    const [translated, untranslated] = splitAtTranslationLimit(text);
+
+    expect(translated).toHaveLength(19_999);
+    expect(untranslated.startsWith('\n')).toBe(true);
+    expect(translated + untranslated).toBe(text);
+  });
+
+  it('cuts a longer text without line breaks at 20 000 characters', () => {
+    const text = 'a'.repeat(25_000);
+
+    expect(splitAtTranslationLimit(text)).toEqual(['a'.repeat(20_000), 'a'.repeat(5_000)]);
   });
 });

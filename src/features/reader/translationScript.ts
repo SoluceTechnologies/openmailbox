@@ -1,5 +1,6 @@
+import { TRANSLATION_CHARACTER_LIMIT } from './translation';
+
 const MAX_TEXT_NODES = 500;
-const MAX_CHARACTERS = 20_000;
 const STORED_TEXT_NODES = "document[Symbol.for('openmailbox.textNodesForTranslation')]";
 
 const COLLECT_TEXT_NODES = `
@@ -13,7 +14,7 @@ function collectTextNodes() {
     var text = node.nodeValue.trim();
     if (skippedParent.test(node.parentNode.localName) || !letter.test(text)) continue;
     characters += text.length;
-    if (characters > ${MAX_CHARACTERS}) break;
+    if (characters > ${TRANSLATION_CHARACTER_LIMIT}) break;
     entries.push({ node: node, original: node.nodeValue });
   }
   ${STORED_TEXT_NODES} = entries;

@@ -97,7 +97,7 @@ export function BodyContent({
   const [remoteAllowed, setRemoteAllowed] = useState(loadRemoteImagesByDefault);
   const translation = useMessageTranslation({ html, text });
   const { offer, textsToTranslate } = translation;
-  const shownText = (!html && translation.translatedTexts?.[0]) || text;
+  const shownText = (!html && translation.translatedTexts?.join('')) || text;
   const segments = useMemo(() => splitLinks(shownText), [shownText]);
 
   return (
