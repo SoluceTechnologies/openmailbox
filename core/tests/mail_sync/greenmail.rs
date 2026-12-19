@@ -493,7 +493,6 @@ async fn sends_an_attachment_that_arrives_intact() {
         .await
         .unwrap();
     assert_eq!(std::fs::read(&saved).unwrap(), content);
-    // A same-size file is trusted: the cache checks size and age, not a checksum.
     let tampered = vec![0xFF; content.len()];
     std::fs::write(&saved, &tampered).unwrap();
     let sibling = std::path::Path::new(&saved).with_extension("png");
