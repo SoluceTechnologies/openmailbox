@@ -474,6 +474,7 @@ describe('reader', () => {
     await screen.findByText('Nadia Benali');
     core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
     await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    fireEvent.press(await screen.findByText('Paul Girard'));
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledTimes(1));
 
     fireEvent.press(screen.getByRole('button', { name: 'More' }));
@@ -488,7 +489,7 @@ describe('reader', () => {
     expect(core.setKeywords).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a message that arrives during the visit and marks it read', async () => {
+  it('shows a message that arrives during the visit unread and marks it read once it is expanded', async () => {
     const LATE = makeEmail({
       id: 'email-3',
       from: [{ name: 'Paul Girard', email: 'paul@example.org' }],
@@ -500,10 +501,15 @@ describe('reader', () => {
     core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
     await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
     expect(await screen.findByText('Paul Girard')).toBeOnTheScreen();
+    await act(async () => undefined);
+    expect(core.setKeywords).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText('Paul Girard'));
+
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });
 
-  it('marks a message that arrives under another screen read only once the thread is shown again', async () => {
+  it('keeps a message that arrives under another screen unread when the thread is shown again', async () => {
     const LATE = makeEmail({
       id: 'email-3',
       from: [{ name: 'Paul Girard', email: 'paul@example.org' }],
@@ -520,6 +526,10 @@ describe('reader', () => {
 
     mockFocused = true;
     rerender(<ThreadScreen />);
+    await act(async () => undefined);
+    expect(core.setKeywords).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText('Paul Girard'));
 
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });

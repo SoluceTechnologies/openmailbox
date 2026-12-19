@@ -145,11 +145,17 @@ export default function ThreadScreen() {
 
   useEffect(() => {
     if (!start || isPreview || !focused || left.current) return;
-    const arrived = emails
-      .filter((email) => !email.isSeen && !start.emailIds.has(email.id) && !userUnread.current.has(email.id))
+    const arrivedAndShown = emails
+      .filter(
+        (email) =>
+          !email.isSeen &&
+          !start.emailIds.has(email.id) &&
+          expandedIds?.has(email.id) &&
+          !userUnread.current.has(email.id),
+      )
       .map((email) => email.id);
-    if (arrived.length > 0) mailCore().setKeywords(arrived, [Keyword.Seen], []).catch(() => undefined);
-  }, [emails, start, isPreview, focused]);
+    if (arrivedAndShown.length > 0) mailCore().setKeywords(arrivedAndShown, [Keyword.Seen], []).catch(() => undefined);
+  }, [emails, start, isPreview, focused, expandedIds]);
 
   const toggle = useCallback((emailId: string) => {
     setExpanded((current) => {
