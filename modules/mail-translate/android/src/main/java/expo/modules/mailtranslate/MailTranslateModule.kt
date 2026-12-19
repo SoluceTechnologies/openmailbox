@@ -1,16 +1,12 @@
 package expo.modules.mailtranslate
 
-import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.Locale
 
 class MailTranslateModule : Module() {
-  private val applicationContext: Context
-    get() = requireNotNull(appContext.reactContext).applicationContext
-
   override fun definition() = ModuleDefinition {
     Name("MailTranslate")
 
@@ -32,24 +28,26 @@ class MailTranslateModule : Module() {
     }
   }
 
-  private fun canHandOff() = processTextIntent("").resolveActivity(applicationContext.packageManager) != null
+  private fun canHandOff(): Boolean {
+    val context = appContext.reactContext ?: return false
+    return translationIntent("", context.packageManager) != null
+  }
 
   private fun handOff(text: String): Boolean {
     val activity = appContext.currentActivity ?: return false
-    val intent = processTextIntent(text.take(MAX_TEXT_LENGTH))
-    val googleTranslate = Intent(intent).setPackage(GOOGLE_TRANSLATE_PACKAGE)
-    val launch = when {
-      googleTranslate.resolveActivity(activity.packageManager) != null -> googleTranslate
-      intent.resolveActivity(activity.packageManager) != null -> Intent.createChooser(intent, null)
-      else -> return false
-    }
+    val intent = translationIntent(text.take(MAX_TEXT_LENGTH), activity.packageManager) ?: return false
     return try {
-      activity.startActivity(launch)
+      activity.startActivity(intent)
       true
-    } catch (exception: ActivityNotFoundException) {
+    } catch (exception: RuntimeException) {
       false
     }
   }
+
+  private fun translationIntent(text: String, packageManager: PackageManager): Intent? =
+    knownTranslationApps
+      .map { translationApp -> processTextIntent(text).setPackage(translationApp) }
+      .firstOrNull { intent -> intent.resolveActivity(packageManager) != null }
 
   private fun processTextIntent(text: String) = Intent(Intent.ACTION_PROCESS_TEXT)
     .setType("text/plain")
@@ -58,6 +56,13 @@ class MailTranslateModule : Module() {
 
   companion object {
     private const val MAX_TEXT_LENGTH = 5_000
-    private const val GOOGLE_TRANSLATE_PACKAGE = "com.google.android.apps.translate"
+    private val knownTranslationApps = listOf(
+      "com.google.android.apps.translate",
+      "com.deepl.mobiletranslator",
+      "com.microsoft.translator",
+      "com.naver.labs.translator",
+      "ru.yandex.translate",
+      "com.bnyro.translate",
+    )
   }
 }

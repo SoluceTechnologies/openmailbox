@@ -5,5 +5,10 @@
       <data android:mimeType="text/plain" />
     </intent>
     <package android:name="com.google.android.apps.translate" />
+    <package android:name="com.deepl.mobiletranslator" />
+    <package android:name="com.microsoft.translator" />
+    <package android:name="com.naver.labs.translator" />
+    <package android:name="ru.yandex.translate" />
+    <package android:name="com.bnyro.translate" />
   </queries>
 </manifest>
