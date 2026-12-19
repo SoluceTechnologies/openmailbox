@@ -1,20 +1,6 @@
-import { isForeignLanguage, mergeTranslations, splitAtTranslationLimit, translationTarget } from '@/features/reader/translation';
+import { mergeTranslations, splitAtTranslationLimit, translationTarget } from '@/features/reader/translation';
 
 const appleSupports = (code: string) => code !== 'oc';
-
-describe('isForeignLanguage', () => {
-  it('flags a Danish message for an English app on an English phone', () => {
-    expect(isForeignLanguage('da', 'en', ['en'])).toBe(true);
-  });
-
-  it('leaves a Danish message alone when Danish is one of the phone languages', () => {
-    expect(isForeignLanguage('da', 'en', ['da', 'en'])).toBe(false);
-  });
-
-  it('leaves a message in the app language alone', () => {
-    expect(isForeignLanguage('fr', 'fr', [])).toBe(false);
-  });
-});
 
 describe('translationTarget', () => {
   it('translates into the app language when it is supported', () => {

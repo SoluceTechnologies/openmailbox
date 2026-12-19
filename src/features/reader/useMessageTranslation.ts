@@ -11,7 +11,7 @@ import {
   languageName,
   translationAvailability,
 } from '../../../modules/mail-translate';
-import { isForeignLanguage, mergeTranslations, splitAtTranslationLimit, translationTarget } from './translation';
+import { mergeTranslations, splitAtTranslationLimit, translationTarget } from './translation';
 
 export type TranslationOffer = {
   sourceLanguage: string;
@@ -115,9 +115,8 @@ export function useMessageTranslation({ html, text }: { html?: string; text: str
   const [progress, setProgress] = useState<Progress>(IDLE);
 
   useEffect(() => {
-    if (!appLanguage || !detected) return;
-    const phoneLanguages = phoneLanguageCodes();
-    if (!isForeignLanguage(detected, appLanguage, phoneLanguages)) return;
+    if (!appLanguage || !detected || detected === appLanguage) return;
+    const phoneLanguages = phoneLanguageCodes().filter((code) => code !== detected);
     let active = true;
     findOffer(detected, appLanguage, phoneLanguages).then(
       (offer) => {

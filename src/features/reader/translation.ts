@@ -1,9 +1,5 @@
 export const TRANSLATION_CHARACTER_LIMIT = 20_000;
 
-export function isForeignLanguage(detected: string, appLanguage: string, phoneLanguages: string[]): boolean {
-  return detected !== appLanguage && !phoneLanguages.includes(detected);
-}
-
 export function translationTarget(
   appLanguage: string,
   phoneLanguages: string[],
