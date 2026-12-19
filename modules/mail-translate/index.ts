@@ -30,6 +30,7 @@ const MailTranslate = requireOptionalNativeModule<MailTranslateModule>('MailTran
 const hiddenHostStyle: ViewStyle = { position: 'absolute', width: 0, height: 0 };
 
 let nativeTranslationHost: ComponentType<NativeTranslationHostProps> | null | undefined;
+let handOffAvailable: boolean | undefined;
 
 function loadNativeTranslationHost() {
   if (nativeTranslationHost === undefined) {
@@ -50,7 +51,8 @@ export function languageName(code: string, inLanguage: string): string {
 }
 
 export function canHandOffTranslation(): boolean {
-  return MailTranslate?.canHandOffTranslation() ?? false;
+  handOffAvailable ??= MailTranslate?.canHandOffTranslation() ?? false;
+  return handOffAvailable;
 }
 
 export function handOffTranslation(text: string): boolean {

@@ -79,6 +79,15 @@ describe('mail-translate with its native module', () => {
     expect(nativeModule.handOffTranslation).toHaveBeenCalledWith('Hej');
   });
 
+  it('asks once per launch whether an app can take a translation', () => {
+    const wrapper = loadWithNativeModule('android');
+
+    expect(wrapper.canHandOffTranslation()).toBe(true);
+    expect(wrapper.canHandOffTranslation()).toBe(true);
+
+    expect(nativeModule.canHandOffTranslation).toHaveBeenCalledTimes(1);
+  });
+
   it('does not load the native view on import', () => {
     loadWithNativeModule('ios');
     expect(requireNativeView).not.toHaveBeenCalled();
