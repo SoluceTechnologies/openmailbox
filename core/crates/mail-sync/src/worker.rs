@@ -289,10 +289,9 @@ impl Worker {
     fn next_retry_delay(&self) -> Option<Duration> {
         let retry_at = self
             .blocked_servers
-            .next_retry_at(&self.store, &self.account.id)
+            .next_retry_at(&self.store, &self.account.id, self.operations_paused_until)
             .ok()
-            .flatten()?
-            .max(self.operations_paused_until);
+            .flatten()?;
         Some(Duration::from_millis(
             retry_at.saturating_sub(now_millis()).max(0) as u64,
         ))
@@ -826,18 +825,21 @@ impl Worker {
         Ok(target.to_string_lossy().into_owned())
     }
 
+    fn holds_back(&self, kind: &str, now: i64) -> bool {
+        let server = server_for_operation(kind);
+        self.blocked_servers.contains(server)
+            || (server == ServerKind::Imap && now < self.operations_paused_until)
+    }
+
     pub async fn drain_operations(&mut self) -> Result<Vec<i64>> {
-        if !self.has_secret() || now_millis() < self.operations_paused_until {
+        if !self.has_secret() {
             return Ok(Vec::new());
         }
         let mut changed_mailboxes = HashSet::new();
         let mut drafts_saved = false;
         let mut completed = false;
         for pending in self.store.due_operations(&self.account.id, now_millis())? {
-            if self
-                .blocked_servers
-                .contains(server_for_operation(&pending.kind))
-            {
+            if self.holds_back(&pending.kind, now_millis()) {
                 continue;
             }
             let Some(payload) = self.store.begin_operation(pending.id)? else {
@@ -905,7 +907,6 @@ impl Worker {
                         )?;
                         if matches!(error, Error::Server(_)) {
                             self.operations_paused_until = retry_at;
-                            break;
                         }
                     }
                 }

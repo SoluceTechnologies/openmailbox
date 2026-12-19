@@ -46,16 +46,25 @@ impl BlockedServers {
         *self.slot(ServerKind::Smtp) = None;
     }
 
-    pub fn next_retry_at(&self, store: &Store, account_id: &str) -> Result<Option<i64>> {
-        match (
-            self.contains(ServerKind::Imap),
-            self.contains(ServerKind::Smtp),
-        ) {
-            (false, false) => store.next_operation_retry_at(account_id),
-            (true, false) => store.next_operation_retry_at_of_kind(account_id, SEND_KIND),
-            (false, true) => store.next_operation_retry_at_except_kind(account_id, SEND_KIND),
-            (true, true) => Ok(None),
-        }
+    pub fn next_retry_at(
+        &self,
+        store: &Store,
+        account_id: &str,
+        imap_resumes_at: i64,
+    ) -> Result<Option<i64>> {
+        let imap = if self.contains(ServerKind::Imap) {
+            None
+        } else {
+            store
+                .next_operation_retry_at_except_kind(account_id, SEND_KIND)?
+                .map(|retry_at| retry_at.max(imap_resumes_at))
+        };
+        let smtp = if self.contains(ServerKind::Smtp) {
+            None
+        } else {
+            store.next_operation_retry_at_of_kind(account_id, SEND_KIND)?
+        };
+        Ok(imap.into_iter().chain(smtp).min())
     }
 
     pub fn untrusted_status(&self) -> Option<SyncStatus> {
