@@ -73,6 +73,22 @@ describe('core hooks', () => {
     expect(core.search).toHaveBeenCalledWith('atlas', 100, []);
   });
 
+  it('keeps the last results while typing but drops them once the query is cleared', async () => {
+    core.search.mockResolvedValueOnce([{ email: makeEmail(), mailboxId: 'mailbox-inbox' }]);
+    const { result, rerender } = renderHook(({ query }: { query: string }) => useSearch(query), {
+      wrapper,
+      initialProps: { query: 'atlas' },
+    });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+
+    rerender({ query: 'atlas projet' });
+    expect(result.current.data).toHaveLength(1);
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+    rerender({ query: '' });
+    expect(result.current.data).toBeUndefined();
+  });
+
   it('searches only the mailboxes asked for', async () => {
     const { result } = renderHook(() => useSearch('atlas', ['mailbox-inbox']), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));

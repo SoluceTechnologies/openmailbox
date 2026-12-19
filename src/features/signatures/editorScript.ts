@@ -43,7 +43,7 @@ function sanitize(root) {
       if (!ALLOWED_ATTRIBUTES[attribute.name.toLowerCase()]) node.removeAttribute(attribute.name);
     });
     if (tag === 'IMG') {
-      if (!/^https:/i.test((node.getAttribute('src') || '').trim())) return node.remove();
+      if (!/^(https:|data:image\\/(png|jpe?g|gif|webp);base64,[a-z0-9+\\/=\\s]*$)/i.test((node.getAttribute('src') || '').trim())) return node.remove();
     } else node.removeAttribute('src');
     if (node.hasAttribute('href') && !/^(https?:|mailto:|tel:)/i.test(node.getAttribute('href').trim())) node.removeAttribute('href');
     if (node.hasAttribute('style')) cleanStyle(node);
@@ -403,7 +403,7 @@ export function editorDocument(
   const DARK = palette(options.darkColors);
   return `<!doctype html><html class="${options.dark ? 'dark' : ''}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
 <style>
 :root { ${variables(LIGHT)} }
 html.dark { ${variables(invertedColors(DARK))} background: ${DARK.page}; }

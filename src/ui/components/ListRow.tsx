@@ -17,6 +17,7 @@ interface ListRowProps {
   destructive?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
   accessibilityLabel?: string;
   accessibilityActions?: AccessibilityActionInfo[];
   accessibilityState?: AccessibilityState;
@@ -25,8 +26,8 @@ interface ListRowProps {
 }
 
 function ListRow({
-  title, subtitle, leading, detail, trailing, chevron = true, destructive, disabled, onPress, accessibilityLabel, accessibilityActions,
-  accessibilityState, onAccessibilityAction, testID,
+  title, subtitle, leading, detail, trailing, chevron = true, destructive, disabled, onPress, onLongPress, accessibilityLabel,
+  accessibilityActions, accessibilityState, onAccessibilityAction, testID,
 }: ListRowProps) {
   const { colors } = useTheme();
   const showDetail = detail !== undefined && detail !== '' && detail !== 0;
@@ -75,6 +76,7 @@ function ListRow({
       accessibilityState={accessibilityState}
       onAccessibilityAction={onAccessibilityAction}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}
     >
       {content}

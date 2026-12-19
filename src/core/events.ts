@@ -8,7 +8,7 @@ import i18n from '@/utils/i18n';
 import { queryClient, queryKeys, UNIFIED_SCOPE } from './queryClient';
 import { saveSecret } from './secrets';
 
-function invalidateMailboxes(mailboxIds: Set<string>): void {
+export function invalidateMailboxes(mailboxIds: Set<string>): void {
   queryClient.invalidateQueries({ queryKey: queryKeys.mailboxes });
   queryClient.invalidateQueries({
     predicate: ({ queryKey }) =>

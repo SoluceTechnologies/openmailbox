@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Gib eine gültige E-Mail-Adresse ein.",
     "identityExists": "Dieser Account sendet bereits von dieser Adresse.",
     "syncNow": "Neue E-Mails abrufen",
+    "reviewCertificate": "Zertifikat prüfen",
     "serverSettings": "Servereinstellungen",
     "unchanged": "Unverändert",
     "saveServers": "Sichern"
@@ -110,6 +111,20 @@
     "promotions": "Werbung",
     "transactions": "Transaktionen",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Identität des Servers kann nicht überprüft werden",
+    "changedTitle": "Zertifikat geändert",
+    "body": "Open Mailbox kann die Identität von {{host}} nicht überprüfen.",
+    "changedBody": "Das Zertifikat von {{host}} unterscheidet sich von dem, dem du vertraut hast. Das passiert, wenn der Server sein Zertifikat erneuert oder wenn jemand die Verbindung abfängt.",
+    "fingerprint": "SHA-256-Fingerabdruck",
+    "issuedTo": "Ausgestellt für",
+    "issuedBy": "Ausgestellt von",
+    "validFrom": "Gültig ab",
+    "validUntil": "Gültig bis",
+    "warning": "Fahre nur fort, wenn dieser Fingerabdruck mit dem übereinstimmt, den du von deinem Serveradministrator erhalten hast.",
+    "trust": "Vertrauen",
+    "cancel": "Abbrechen"
   },
   "colors": {
     "black": "Schwarz",
@@ -249,6 +264,7 @@
       "sent": "Gesendet",
       "trash": "Papierkorb"
     },
+    "showInAllInboxes": "In „Alle Eingänge“ zeigen",
     "title": "Postfächer"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Klappt die Nachricht ein",
     "contactCard": "Kontaktkarte anzeigen",
     "expandHint": "Zeigt die vollständige Nachricht",
+    "hasAttachment": "Anhang",
     "loadFailed": "Die Nachricht konnte nicht geladen werden.",
     "loadRemoteContent": "Bilder laden",
     "mailingList": "Diese Nachricht stammt von einer Mailingliste.",
@@ -282,12 +299,28 @@
     "share": "Teilen",
     "source": "Quelltext der E-Mail",
     "threadGone": "Diese Konversation ist nicht mehr verfügbar.",
-    "toRecipients": "An: {{recipients}}",
+    "translation": {
+      "inLanguage": "Diese Nachricht ist auf {{language}}.",
+      "translateTo": "Auf {{language}} übersetzen",
+      "translate": "Übersetzen",
+      "translatedFrom": "Übersetzt (Original auf {{language}}).",
+      "showOriginal": "Original anzeigen",
+      "unavailable": "Für {{language}} ist keine Übersetzung verfügbar."
+    },
+    "undisclosedRecipients": "Nicht angegebene Empfänger",
     "unsubscribe": "Abmelden",
     "unsubscribeMessage": "Der Absender der Liste wird gebeten, diese Nachrichten nicht mehr zu senden.",
     "unsubscribeTitle": "Von dieser Liste abmelden?",
     "unsubscribed": "Von dieser Liste abgemeldet.",
-    "viewSource": "Quelltext anzeigen"
+    "viewSource": "Quelltext anzeigen",
+    "markUnreadFromHere": "Ab hier als ungelesen markieren",
+    "messageActions": "Nachrichtenaktionen",
+    "moreMessages_one": "{{count}} weitere Nachricht",
+    "moreMessages_other": "{{count}} weitere Nachrichten",
+    "messageCount_one": "{{count}} Nachricht",
+    "toFirstAndMore_one": "{{first}} und {{count}} weitere",
+    "messageCount_other": "{{count}} Nachrichten",
+    "toFirstAndMore_other": "{{first}} und {{count}} weitere"
   },
   "reminders": {
     "action": "Erinnern…",
@@ -332,6 +365,8 @@
     "languageHint": "Datumsangaben und Texte folgen dieser Sprache.",
     "loadRemoteImages": "Externe Bilder laden",
     "loadRemoteImagesHint": "Externe Bilder können Absendern verraten, wann du ihre Nachricht öffnest.",
+    "translation": "Übersetzung",
+    "translationHint": "Bietet an, Nachrichten zu übersetzen, die nicht in der Sprache der App verfasst sind. Auf dem iPhone übersetzt Apple sie auf dem Gerät, auf Android übernimmt das deine Übersetzungs-App.",
     "notifications": "Mitteilungen",
     "notificationsDenied": "Mitteilungen für Open Mailbox sind in den Systemeinstellungen deaktiviert.",
     "notificationsOff": "Aus",
@@ -339,6 +374,10 @@
     "notifyNewMail": "Neue E-Mails",
     "notifyThisAccount": "Mitteilungen für dieses Konto",
     "openSystemSettings": "Einstellungen öffnen",
+    "preview": "Vorschau",
+    "previewLines_one": "{{count}} Zeile",
+    "previewLines_other": "{{count}} Zeilen",
+    "previewNone": "Keine",
     "reading": "Lesen",
     "swipe": "Wischoptionen",
     "swipeHint": "Ganz durchwischen führt die äußerste Aktion aus. In Konten ohne Archiv-Postfach verschiebt Archivieren in den Papierkorb.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Passwort erforderlich",
+    "certificateChanged": "Zertifikat geändert",
+    "certificateUntrusted": "Server kann nicht überprüft werden",
     "failed": "Keine Verbindung zum Server",
     "offline": "Offline",
     "syncing": "Neue E-Mails werden abgerufen …",

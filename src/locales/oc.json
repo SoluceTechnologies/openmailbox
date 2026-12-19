@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Picatz una adreça electronica valida.",
     "identityExists": "Aqueste compte manda ja dempuèi aquesta adreça.",
     "syncNow": "Relevar los messatges",
+    "reviewCertificate": "Verificar lo certificat",
     "serverSettings": "Paramètres dels servidors",
     "unchanged": "Sens cambiament",
     "saveServers": "Enregistrar"
@@ -110,6 +111,20 @@
     "promotions": "Promocions",
     "transactions": "Transaccions",
     "updates": "Actualitats"
+  },
+  "certificateTrust": {
+    "title": "Impossible de verificar l'identitat del servidor",
+    "changedTitle": "Certificat modificat",
+    "body": "Open Mailbox pòt pas verificar l'identitat de {{host}}.",
+    "changedBody": "Lo certificat de {{host}} es diferent d'aquel qu'avètz aprovat. Aquò arriba quand lo servidor renovèla son certificat, o quand qualqu'un intercèpta la connexion.",
+    "fingerprint": "Emprenta SHA-256",
+    "issuedTo": "Liurat a",
+    "issuedBy": "Liurat per",
+    "validFrom": "Començament de validitat",
+    "validUntil": "Fin de validitat",
+    "warning": "Contunhatz pas que se aquesta emprenta correspond a la que vos donèt l'administrator de vòstre servidor.",
+    "trust": "Se fisar",
+    "cancel": "Anullar"
   },
   "colors": {
     "black": "Negre",
@@ -249,6 +264,7 @@
       "sent": "Mandats",
       "trash": "Escobilhièr"
     },
+    "showInAllInboxes": "Afichar dins Totas las bóstias",
     "title": "Bóstias de letras"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Plega lo messatge",
     "contactCard": "Veire la fica de contacte",
     "expandHint": "Aficha lo messatge complet",
+    "hasAttachment": "Pèça junta",
     "loadFailed": "Lo messatge a pas pogut èsser telecargat.",
     "loadRemoteContent": "Cargar los imatges",
     "mailingList": "Aqueste messatge ven d'una lista de difusion.",
@@ -282,12 +299,28 @@
     "share": "Partejar",
     "source": "Font del messatge",
     "threadGone": "Aquesta conversacion es pas mai disponibla.",
-    "toRecipients": "A : {{recipients}}",
+    "translation": {
+      "inLanguage": "Aqueste messatge es en {{language}}.",
+      "translateTo": "Traduire en {{language}}",
+      "translate": "Traduire",
+      "translatedFrom": "Traduch de l'original en {{language}}.",
+      "showOriginal": "Afichar l'original",
+      "unavailable": "La traduccion es pas disponibla pels messatges en {{language}}."
+    },
+    "undisclosedRecipients": "Destinataris amagats",
     "unsubscribe": "Se desabonar",
     "unsubscribeMessage": "Lo mandaire de la lista es pregat de pas pus mandar aqueles messatges.",
     "unsubscribeTitle": "Se desabonar d'aquesta lista ?",
     "unsubscribed": "Desabonat d'aquesta lista.",
-    "viewSource": "Veire la font"
+    "viewSource": "Veire la font",
+    "markUnreadFromHere": "Marcar coma pas legit a partir d'aquí",
+    "messageActions": "Accions del messatge",
+    "moreMessages_one": "{{count}} messatge de mai",
+    "moreMessages_other": "{{count}} messatges de mai",
+    "messageCount_one": "{{count}} messatge",
+    "toFirstAndMore_one": "{{first}} e {{count}} de mai",
+    "messageCount_other": "{{count}} messatges",
+    "toFirstAndMore_other": "{{first}} e {{count}} de mai"
   },
   "reminders": {
     "action": "Me rapelar…",
@@ -332,6 +365,8 @@
     "languageHint": "Las datas e los tèxtes seguisson aquesta lenga.",
     "loadRemoteImages": "Cargar los imatges distants",
     "loadRemoteImagesHint": "Los imatges distants pòdon indicar als expeditors que avètz dobèrt lor messatge.",
+    "translation": "Traduccion",
+    "translationHint": "Prepausa de traduire los messatges escrits dins una autra lenga que la de l'aplicacion. Sus iPhone, Apple los tradutz sus l'aparelh ; sus Android, es vòstra aplicacion de traduccion.",
     "notifications": "Notificacions",
     "notificationsDenied": "Las notificacions d'Open Mailbox son desactivadas dins los paramètres del sistèma.",
     "notificationsOff": "Desactivadas",
@@ -339,6 +374,10 @@
     "notifyNewMail": "Messatges novèls",
     "notifyThisAccount": "Notificacions per aqueste compte",
     "openSystemSettings": "Dobrir los paramètres",
+    "preview": "Apercebut",
+    "previewLines_one": "{{count}} linha",
+    "previewLines_other": "{{count}} linhas",
+    "previewNone": "Cap",
     "reading": "Lectura",
     "swipe": "Opcions de lisament",
     "swipeHint": "Un lisament complet lança l’accion la mai a l’exterior. Dins los comptes sens bóstia d’archius, Archivar plaça lo messatge a l’escobilhièr.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Senhal requerit",
+    "certificateChanged": "Certificat modificat",
+    "certificateUntrusted": "Impossible de verificar lo servidor",
     "failed": "Connexion al servidor impossibla",
     "offline": "Fòra linha",
     "syncing": "Relèva en cors…",

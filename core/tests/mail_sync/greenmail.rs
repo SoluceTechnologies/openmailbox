@@ -12,6 +12,7 @@ fn endpoint(port: u16) -> ServerEndpoint {
         host: "localhost".into(),
         port,
         security: Security::Tls,
+        trusted_certificate: None,
     }
 }
 
@@ -57,7 +58,7 @@ async fn server_subjects_in(mailbox: &str) -> Vec<String> {
     .await
     .unwrap();
     connection.select(mailbox).await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     if uids.is_empty() {
         return Vec::new();
     }
@@ -125,6 +126,17 @@ async fn eventually<T>(engine: &Engine, mut probe: impl FnMut() -> Option<T>) ->
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
+}
+
+async fn within_30_seconds<T>(mut probe: impl FnMut() -> Option<T>) -> Option<T> {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(30) {
+        if let Some(value) = probe() {
+            return Some(value);
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    None
 }
 
 fn thread_with(engine: &Engine, token: &str) -> Option<ThreadSummary> {
@@ -480,7 +492,48 @@ async fn sends_an_attachment_that_arrives_intact() {
         )
         .await
         .unwrap();
-    assert_eq!(std::fs::read(saved).unwrap(), content);
+    assert_eq!(std::fs::read(&saved).unwrap(), content);
+    let tampered = vec![0xFF; content.len()];
+    std::fs::write(&saved, &tampered).unwrap();
+    let sibling = std::path::Path::new(&saved).with_extension("png");
+    std::fs::write(&sibling, b"converted").unwrap();
+    let again = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again, saved);
+    assert_eq!(std::fs::read(&again).unwrap(), tampered);
+    assert_eq!(std::fs::read(&sibling).unwrap(), b"converted");
+    std::fs::write(&again, b"").unwrap();
+    let healed = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(healed).unwrap(), content);
+    let stale = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(&again)
+        .unwrap()
+        .set_modified(stale)
+        .unwrap();
+    let refreshed = engine
+        .save_attachment(
+            thread.latest.id,
+            body.attachments[0].index,
+            directory.join("saved"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(refreshed).unwrap(), content);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1142,7 +1195,7 @@ async fn classifies_mail_from_the_headers_the_server_sends() {
     }
 
     connection.select("INBOX").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     let appended: Vec<u32> = connection
         .fetch_summaries(&uids)
         .await
@@ -1370,7 +1423,7 @@ async fn server_drafts_with(token: &str) -> Vec<(String, bool)> {
     .await
     .unwrap();
     connection.select("Drafts").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     if uids.is_empty() {
         return Vec::new();
     }
@@ -1472,7 +1525,7 @@ async fn saves_a_draft_and_replaces_it_when_saved_again() {
     .await
     .unwrap();
     connection.select("Drafts").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     connection.delete_messages(&uids).await.unwrap();
 }
 
@@ -1536,7 +1589,7 @@ async fn flagged_on_server(token: &str) -> bool {
     .await
     .unwrap();
     connection.select("INBOX").await.unwrap();
-    let uids = connection.search_since(0).await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
     connection
         .fetch_summaries(&uids)
         .await
@@ -1581,6 +1634,7 @@ async fn a_dropped_connection_does_not_fail_the_next_change() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -1654,6 +1708,7 @@ async fn a_change_that_goes_through_later_clears_the_failure() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -1709,5 +1764,706 @@ async fn a_change_that_goes_through_later_clears_the_failure() {
         ),
         "the failure stayed after the change went through: {:?}",
         statuses.lock().unwrap().last()
+    );
+}
+
+struct Refusing {
+    port: u16,
+    generation: Arc<std::sync::atomic::AtomicU64>,
+    everywhere: Arc<std::sync::atomic::AtomicBool>,
+    refused: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Refusing {
+    async fn start(target: u16, verb: &'static str) -> Refusing {
+        use std::sync::atomic::Ordering;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        use tokio_rustls::rustls::pki_types::pem::PemObject;
+        use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+        use tokio_rustls::rustls::{ClientConfig, RootCertStore, ServerConfig};
+
+        let certificates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tools/mail-server/.certificates");
+        let chain: Vec<CertificateDer> =
+            CertificateDer::pem_file_iter(certificates.join("server.pem"))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+        let key = PrivateKeyDer::from_pem_file(certificates.join("server.key")).unwrap();
+        let mut roots = RootCertStore::empty();
+        for certificate in CertificateDer::pem_file_iter(certificates.join("ca.pem")).unwrap() {
+            roots.add(certificate.unwrap()).unwrap();
+        }
+        let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(
+            ServerConfig::builder_with_provider(provider.clone())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(chain, key)
+                .unwrap(),
+        ));
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(
+            ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        ));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let current = generation.clone();
+        let everywhere = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refusing_everywhere = everywhere.clone();
+        let refused = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let counted = refused.clone();
+        tokio::spawn(async move {
+            while let Ok((inbound, _)) = listener.accept().await {
+                let opened_in = current.load(Ordering::SeqCst);
+                let current = current.clone();
+                let refusing_everywhere = refusing_everywhere.clone();
+                let counted = counted.clone();
+                let acceptor = acceptor.clone();
+                let connector = connector.clone();
+                tokio::spawn(async move {
+                    let Ok(client) = acceptor.accept(inbound).await else {
+                        return;
+                    };
+                    let outbound = tokio::net::TcpStream::connect(("127.0.0.1", target))
+                        .await
+                        .unwrap();
+                    let server = connector
+                        .connect(ServerName::try_from("localhost").unwrap(), outbound)
+                        .await
+                        .unwrap();
+                    let (client_read, mut client_write) = tokio::io::split(client);
+                    let (mut server_read, mut server_write) = tokio::io::split(server);
+                    let commands = async {
+                        let mut client_read = tokio::io::BufReader::new(client_read);
+                        let mut line = Vec::new();
+                        while client_read.read_until(b'\n', &mut line).await.unwrap_or(0) > 0 {
+                            let text = String::from_utf8_lossy(&line).into_owned();
+                            let mut words = text.split(' ');
+                            let tag = words.next().unwrap_or_default();
+                            let refusable =
+                                words.take(2).any(|word| word.eq_ignore_ascii_case(verb));
+                            if refusable
+                                && (refusing_everywhere.load(Ordering::SeqCst)
+                                    || current.load(Ordering::SeqCst) > opened_in)
+                            {
+                                line = format!("{tag} SELECT \"Unavailable\"\r\n").into_bytes();
+                                counted.fetch_add(1, Ordering::SeqCst);
+                            }
+                            if server_write.write_all(&line).await.is_err()
+                                || server_write.flush().await.is_err()
+                            {
+                                return;
+                            }
+                            line.clear();
+                        }
+                    };
+                    tokio::select! {
+                        () = commands => {}
+                        _ = tokio::io::copy(&mut server_read, &mut client_write) => {}
+                    }
+                });
+            }
+        });
+        Refusing {
+            port,
+            generation,
+            everywhere,
+            refused,
+        }
+    }
+
+    fn refuse_on_open_connections(&self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn refuse_everywhere(&self, refusing: bool) {
+        self.everywhere
+            .store(refusing, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_connection_the_server_keeps_refusing_is_replaced_within_the_same_sync() {
+    ensure_mailboxes().await;
+    let proxy = Refusing::start(3993, "SELECT").await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = statuses.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState { status, .. } = event {
+            recorded.lock().unwrap().push(status);
+        }
+    }));
+    engine.on_foreground();
+    engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                    trusted_certificate: None,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let started = Instant::now();
+    while !statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|status| matches!(status, mail_model::SyncStatus::Idle { .. }))
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the first sync never finished"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    statuses.lock().unwrap().clear();
+
+    proxy.refuse_on_open_connections();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection
+        .append(
+            "INBOX",
+            format!(
+                "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Refused {token}\r\n\
+                 Message-ID: <{token}@example.com>\r\nContent-Type: text/plain\r\n\r\nHello Bob.\r\n"
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    connection.logout().await;
+    engine.sync_now(None);
+
+    let started = Instant::now();
+    while thread_with(&engine, &token).is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "the new message never arrived: {:?}",
+            statuses.lock().unwrap()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let failures: Vec<_> = statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|status| matches!(status, mail_model::SyncStatus::Failed { .. }))
+        .cloned()
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "the refused connection showed as a failure: {failures:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_flag_change_the_server_refuses_is_sent_again() {
+    ensure_mailboxes().await;
+    let proxy = Refusing::start(3993, "STORE").await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let failures = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = failures.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::OpFailed { message, .. } = event {
+            recorded.lock().unwrap().push(message);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                    trusted_certificate: None,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    engine
+        .send(draft(
+            &account.id,
+            format!("Refused {token}"),
+            "Corps",
+            None,
+        ))
+        .unwrap();
+    let thread = eventually(&engine, || thread_with(&engine, &token)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    proxy.refuse_on_open_connections();
+    engine
+        .set_thread_keywords(
+            thread.mailbox_id,
+            thread.thread_id,
+            &[Keyword::Flagged],
+            &[],
+        )
+        .unwrap();
+
+    let started = Instant::now();
+    while !flagged_on_server(&token).await {
+        assert!(
+            failures.lock().unwrap().is_empty(),
+            "the refused flag change was given up: {:?}",
+            failures.lock().unwrap()
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the refused flag change was never sent again: refused {} times, failures {:?}",
+            proxy.refused.load(std::sync::atomic::Ordering::SeqCst),
+            failures.lock().unwrap()
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    assert!(
+        proxy.refused.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the server never refused the flag change"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_server_refusing_flag_changes_sees_one_per_backoff() {
+    ensure_mailboxes().await;
+    let proxy = Refusing::start(3993, "STORE").await;
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let failures = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = failures.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::OpFailed { message, .. } = event {
+            recorded.lock().unwrap().push(message);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: ServerEndpoint {
+                    host: "localhost".into(),
+                    port: proxy.port,
+                    security: Security::Tls,
+                    trusted_certificate: None,
+                },
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let tokens: Vec<String> = (0..3)
+        .map(|_| uuid::Uuid::new_v4().simple().to_string())
+        .collect();
+    for token in &tokens {
+        engine
+            .send(draft(
+                &account.id,
+                format!("Throttled {token}"),
+                "Corps",
+                None,
+            ))
+            .unwrap();
+    }
+    let mut threads = Vec::new();
+    for token in &tokens {
+        threads.push(eventually(&engine, || thread_with(&engine, token)).await);
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    proxy.refuse_everywhere(true);
+    for thread in &threads {
+        engine
+            .set_thread_keywords(
+                thread.mailbox_id,
+                thread.thread_id,
+                &[Keyword::Flagged],
+                &[],
+            )
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let refused_within_the_first_backoff = proxy.refused.load(std::sync::atomic::Ordering::SeqCst);
+    proxy.refuse_everywhere(false);
+
+    assert_eq!(
+        refused_within_the_first_backoff, 1,
+        "the queue kept sending flag changes to a server that refuses them"
+    );
+    for token in &tokens {
+        let started = Instant::now();
+        while !flagged_on_server(token).await {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "a flag change never reached the server: {:?}",
+                failures.lock().unwrap()
+            );
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+    assert!(
+        failures.lock().unwrap().is_empty(),
+        "a refused flag change was given up: {:?}",
+        failures.lock().unwrap()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_folder_shown_in_all_inboxes_syncs_into_the_unified_list() {
+    let folder = format!("Unified{}", uuid::Uuid::new_v4().simple());
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let outcome = tokio::spawn(folder_shown_in_all_inboxes(folder.clone(), token.clone())).await;
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    let _ = connection.delete_mailbox(&folder).await;
+    connection.select("INBOX").await.unwrap();
+    let uids = connection.search_since(0, &[]).await.unwrap();
+    if !uids.is_empty() {
+        let leftovers: Vec<u32> = connection
+            .fetch_summaries(&uids)
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|summary| {
+                mail_mime::parse_summary(&summary.header, &summary.text)
+                    .subject
+                    .is_some_and(|subject| subject.contains(&token))
+            })
+            .map(|summary| summary.uid)
+            .collect();
+        if !leftovers.is_empty() {
+            connection.delete_messages(&leftovers).await.unwrap();
+        }
+    }
+    if let Err(error) = outcome {
+        std::panic::resume_unwind(error.into_panic());
+    }
+}
+
+async fn folder_shown_in_all_inboxes(folder: String, token: String) {
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.create_mailbox(&folder).await.unwrap();
+    let raw = format!(
+        "From: bob@example.com\r\nTo: alice@example.com\r\nSubject: Folder {token}\r\nMessage-ID: <{token}@example.com>\r\nDate: Thu, 01 Jan 2026 10:00:00 +0000\r\n\r\nBody\r\n"
+    );
+    connection.append("INBOX", raw.as_bytes()).await.unwrap();
+    connection.append(&folder, raw.as_bytes()).await.unwrap();
+    let reply = raw.replace(&format!("Message-ID: <{token}@example.com>"), &format!("Message-ID: <r{token}@example.com>\r\nIn-Reply-To: <{token}@example.com>\r\nReferences: <{token}@example.com>"));
+    connection.append(&folder, reply.as_bytes()).await.unwrap();
+    let folder_only = raw
+        .replace(
+            &format!("Subject: Folder {token}"),
+            &format!("Subject: Only {token}"),
+        )
+        .replace(
+            &format!("Message-ID: <{token}@"),
+            &format!("Message-ID: <only{token}@"),
+        );
+    connection
+        .append(&folder, folder_only.as_bytes())
+        .await
+        .unwrap();
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = statuses.clone();
+    engine.set_event_sink(Arc::new(move |event| {
+        if let mail_model::CoreEvent::SyncState { status, .. } = event {
+            sink.lock().unwrap().push(status);
+        }
+    }));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "alice@example.com".into(),
+                display_name: "Alice".into(),
+                username: "alice@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mailbox = within_30_seconds(|| {
+        engine
+            .list_mailboxes(Some(&account.id))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.name == folder)
+    })
+    .await
+    .expect("the folder list was never fetched");
+    engine.set_mailbox_in_unified(mailbox.id, true).unwrap();
+    assert!(
+        within_30_seconds(|| thread_with(&engine, &format!("Only {token}")))
+            .await
+            .is_some(),
+        "the folder never reached the unified list: {:?}",
+        statuses.lock().unwrap().last()
+    );
+    let second = uuid::Uuid::new_v4().simple().to_string();
+    let raw = format!(
+        "From: bob@example.com\r\nTo: alice@example.com\r\nSubject: Folder {second}\r\nMessage-ID: <{second}@example.com>\r\nDate: Thu, 01 Jan 2026 11:00:00 +0000\r\n\r\nBody\r\n"
+    );
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "alice@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.append(&folder, raw.as_bytes()).await.unwrap();
+    engine
+        .check_new_mail(Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(
+        thread_with(&engine, &second).is_some(),
+        "{:?}",
+        statuses.lock().unwrap()
+    );
+    assert!(
+        !statuses
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|status| matches!(status, mail_model::SyncStatus::Failed { .. })),
+        "{:?}",
+        statuses.lock().unwrap()
+    );
+}
+
+type ImapStream = tokio::io::BufReader<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>;
+
+async fn expect_line(stream: &mut ImapStream, prefix: &str) {
+    use tokio::io::AsyncBufReadExt;
+    loop {
+        let mut line = String::new();
+        assert!(
+            stream.read_line(&mut line).await.unwrap() > 0,
+            "the server closed the connection"
+        );
+        if line.starts_with(prefix) {
+            return;
+        }
+        let tag = prefix.split(' ').next().unwrap_or_default();
+        assert!(
+            !line.starts_with(&format!("{tag} ")),
+            "the server answered {line}"
+        );
+    }
+}
+
+async fn append_received_in_2020(mailbox: &str, raw: &str) {
+    use tokio::io::AsyncWriteExt;
+    let tcp = tokio::net::TcpStream::connect(("localhost", 3993))
+        .await
+        .unwrap();
+    let server_name = tokio_rustls::rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let tls = tokio_rustls::TlsConnector::from(mail_tls::client_config())
+        .connect(server_name, tcp)
+        .await
+        .unwrap();
+    let mut stream = tokio::io::BufReader::new(tls);
+    expect_line(&mut stream, "* OK").await;
+    stream
+        .write_all(b"a LOGIN bob@example.com secret\r\n")
+        .await
+        .unwrap();
+    expect_line(&mut stream, "a OK").await;
+    let command = format!(
+        "b APPEND \"{mailbox}\" (\\Seen) \"15-Mar-2020 10:00:00 +0000\" {{{}}}\r\n",
+        raw.len()
+    );
+    stream.write_all(command.as_bytes()).await.unwrap();
+    expect_line(&mut stream, "+").await;
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    stream.write_all(b"\r\n").await.unwrap();
+    expect_line(&mut stream, "b OK").await;
+    stream.write_all(b"c LOGOUT\r\n").await.unwrap();
+}
+
+fn raw_message(subject: &str, message_id: &str) -> String {
+    format!(
+        "From: Alice <alice@example.com>\r\nTo: Bob <bob@example.com>\r\nSubject: {subject}\r\n\
+         Date: Sun, 15 Mar 2020 10:00:00 +0000\r\nMessage-ID: <{message_id}>\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\nBody\r\n"
+    )
+}
+
+async fn bob_connection() -> proto_imap::ImapConnection {
+    proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_message_moved_into_a_folder_stays_there_when_older_than_the_folder_window() {
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let source_name = format!("Old-{token}");
+    let destination_name = format!("Recent-{token}");
+    let old_subject = format!("Old {token}");
+    let recent_subject = format!("Recent {token}");
+    let mut connection = bob_connection().await;
+    connection.create_mailbox(&source_name).await.unwrap();
+    connection.create_mailbox(&destination_name).await.unwrap();
+    connection
+        .append(
+            &destination_name,
+            raw_message(&recent_subject, &format!("recent-{token}@example.com")).as_bytes(),
+        )
+        .await
+        .unwrap();
+    connection.logout().await;
+    append_received_in_2020(
+        &source_name,
+        &raw_message(&old_subject, &format!("old-{token}@example.com")),
+    )
+    .await;
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    let account = engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mailbox_named = |name: &str| {
+        engine
+            .list_mailboxes(Some(&account.id))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.remote_name == name)
+    };
+    let thread_in = |mailbox_id: i64, subject: &str| {
+        engine
+            .list_threads(
+                ThreadScope::Mailbox(mailbox_id),
+                &ThreadFilter::default(),
+                None,
+                None,
+                100,
+            )
+            .unwrap()
+            .threads
+            .into_iter()
+            .find(|thread| thread.latest.subject.as_deref() == Some(subject))
+    };
+    let source = eventually(&engine, || mailbox_named(&source_name)).await;
+    let destination = eventually(&engine, || mailbox_named(&destination_name)).await;
+    engine.open_mailbox(source.id).unwrap();
+    engine.open_mailbox(destination.id).unwrap();
+    let thread = eventually(&engine, || thread_in(source.id, &old_subject)).await;
+    eventually(&engine, || thread_in(destination.id, &recent_subject)).await;
+
+    engine
+        .move_thread(
+            source.id,
+            thread.thread_id,
+            Destination::Mailbox(destination.id),
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert!(thread_in(destination.id, &old_subject).is_some());
+    wait_on_server(&destination_name, &old_subject, true).await;
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        engine.sync_now(Some(&account.id));
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let kept = thread_in(destination.id, &old_subject);
+
+    let mut connection = bob_connection().await;
+    connection.delete_mailbox(&source_name).await.unwrap();
+    connection.delete_mailbox(&destination_name).await.unwrap();
+    connection.logout().await;
+    assert!(
+        kept.is_some(),
+        "the moved message left the folder it was moved to"
     );
 }

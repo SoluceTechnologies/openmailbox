@@ -5,19 +5,19 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-test-ca = []
+test-ca = ["mail-tls/test-ca"]
 
 [dependencies]
 mail-model.workspace = true
+mail-tls.workspace = true
 serde_json.workspace = true
 async-imap.workspace = true
 chrono.workspace = true
 futures.workspace = true
-rustls.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 utf7-imap.workspace = true
-webpki-roots.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+rcgen.workspace = true

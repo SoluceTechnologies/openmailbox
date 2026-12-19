@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Voer een geldig e-mailadres in.",
     "identityExists": "Dit account verstuurt al vanaf dit adres.",
     "syncNow": "Haal nieuwe e-mail op",
+    "reviewCertificate": "Bekijk certificaat",
     "serverSettings": "Serverinstellingen",
     "unchanged": "Ongewijzigd",
     "saveServers": "Bewaar"
@@ -110,6 +111,20 @@
     "promotions": "Promoties",
     "transactions": "Transacties",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Kan identiteit van server niet verifiëren",
+    "changedTitle": "Certificaat gewijzigd",
+    "body": "Open Mailbox kan de identiteit van {{host}} niet verifiëren.",
+    "changedBody": "Het certificaat van {{host}} verschilt van het certificaat dat je hebt vertrouwd. Dit gebeurt als de server zijn certificaat vernieuwt, of als iemand de verbinding onderschept.",
+    "fingerprint": "SHA-256-vingerafdruk",
+    "issuedTo": "Uitgegeven aan",
+    "issuedBy": "Uitgegeven door",
+    "validFrom": "Geldig vanaf",
+    "validUntil": "Geldig tot",
+    "warning": "Ga alleen verder als deze vingerafdruk overeenkomt met de vingerafdruk die je van je serverbeheerder hebt gekregen.",
+    "trust": "Vertrouw",
+    "cancel": "Annuleer"
   },
   "colors": {
     "black": "Zwart",
@@ -249,6 +264,7 @@
       "sent": "Verstuurd",
       "trash": "Prullenmand"
     },
+    "showInAllInboxes": "Tonen in Alle inkomende",
     "title": "Postvakken"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Klapt het bericht in",
     "contactCard": "Contactkaart tonen",
     "expandHint": "Toont het volledige bericht",
+    "hasAttachment": "Bijlage",
     "loadFailed": "Het bericht kon niet worden gedownload.",
     "loadRemoteContent": "Laad afbeeldingen",
     "mailingList": "Dit bericht komt van een mailinglijst.",
@@ -282,12 +299,28 @@
     "share": "Delen",
     "source": "Bron van het bericht",
     "threadGone": "Dit gesprek is niet meer beschikbaar.",
-    "toRecipients": "Aan: {{recipients}}",
+    "translation": {
+      "inLanguage": "Dit bericht is in het {{language}}.",
+      "translateTo": "Vertaal naar het {{language}}",
+      "translate": "Vertaal",
+      "translatedFrom": "Vertaald uit het {{language}}.",
+      "showOriginal": "Toon origineel",
+      "unavailable": "Vertalen is niet beschikbaar voor het {{language}}."
+    },
+    "undisclosedRecipients": "Verborgen ontvangers",
     "unsubscribe": "Afmelden",
     "unsubscribeMessage": "De afzender van de lijst wordt gevraagd deze berichten niet meer te sturen.",
     "unsubscribeTitle": "Afmelden voor deze lijst?",
     "unsubscribed": "Afgemeld voor deze lijst.",
-    "viewSource": "Bron bekijken"
+    "viewSource": "Bron bekijken",
+    "markUnreadFromHere": "Vanaf hier als ongelezen markeren",
+    "messageActions": "Berichtacties",
+    "moreMessages_one": "{{count}} bericht meer",
+    "moreMessages_other": "{{count}} berichten meer",
+    "messageCount_one": "{{count}} bericht",
+    "toFirstAndMore_one": "{{first}} en {{count}} ander",
+    "messageCount_other": "{{count}} berichten",
+    "toFirstAndMore_other": "{{first}} en {{count}} anderen"
   },
   "reminders": {
     "action": "Herinner mij…",
@@ -332,6 +365,8 @@
     "languageHint": "Datums en teksten volgen deze taal.",
     "loadRemoteImages": "Laad externe afbeeldingen",
     "loadRemoteImagesHint": "Externe afbeeldingen kunnen afzenders laten weten wanneer je hun berichten opent.",
+    "translation": "Vertaling",
+    "translationHint": "Biedt aan om berichten te vertalen die in een andere taal zijn geschreven dan die van de app. Op iPhone vertaalt Apple ze op het apparaat; op Android doet je vertaal-app dat.",
     "notifications": "Meldingen",
     "notificationsDenied": "Meldingen voor Open Mailbox staan uit in de systeeminstellingen.",
     "notificationsOff": "Uit",
@@ -339,6 +374,10 @@
     "notifyNewMail": "Nieuwe e-mail",
     "notifyThisAccount": "Meldingen voor dit account",
     "openSystemSettings": "Instellingen openen",
+    "preview": "Voorvertoning",
+    "previewLines_one": "{{count}} regel",
+    "previewLines_other": "{{count}} regels",
+    "previewNone": "Geen",
     "reading": "Lezen",
     "swipe": "Veegopties",
     "swipeHint": "Helemaal vegen voert de buitenste actie uit. Bij accounts zonder archiefmap verplaatst Archiveer de mail naar de prullenbak.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Wachtwoord vereist",
+    "certificateChanged": "Certificaat gewijzigd",
+    "certificateUntrusted": "Kan server niet verifiëren",
     "failed": "Kan geen verbinding maken met de server",
     "offline": "Offline",
     "syncing": "Nieuwe e-mail ophalen…",

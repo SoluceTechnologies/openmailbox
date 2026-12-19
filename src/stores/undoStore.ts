@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Destination, type Relocation } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
+import { useDepartedHitsStore } from '@/stores/departedHitsStore';
 
 export const UNDO_VISIBLE_MS = 5000;
 
@@ -33,6 +34,7 @@ export const useUndoStore = create<UndoState>()((set, get) => ({
     if (!entry) return;
     clearTimeout(timer);
     set({ entry: null });
+    useDepartedHitsStore.getState().restore(entry.moves.flatMap(({ relocation }) => relocation.emailIds));
     await Promise.all(
       entry.moves.map(({ relocation, sourceMailboxId }) =>
         mailCore().moveEmails(

@@ -114,4 +114,21 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().silencedAccountIds).toEqual(['account-2']);
     expect(useSettingsStore.getState().notificationCategories).toEqual({});
   });
+
+  it('shows two preview lines by default and for a store saved before the setting', async () => {
+    expect(useSettingsStore.getState().previewLines).toBe(2);
+    storage.set('settings-store', JSON.stringify({ state: { silencedAccountIds: [] }, version: 1 }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().previewLines).toBe(2);
+  });
+
+  it('keeps translation off by default', () => {
+    expect(useSettingsStore.getState().translationEnabled).toBe(false);
+  });
+
+  it('keeps translation off for a store saved before the setting', async () => {
+    storage.set('settings-store', JSON.stringify({ state: { silencedAccountIds: [] }, version: 1 }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().translationEnabled).toBe(false);
+  });
 });

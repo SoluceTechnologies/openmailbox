@@ -9,9 +9,10 @@ interface ContactAvatarProps {
   email?: string;
   name: string;
   size?: number;
+  business?: boolean;
 }
 
-export const ContactAvatar = memo(function ContactAvatar({ email, name, size }: ContactAvatarProps) {
+export const ContactAvatar = memo(function ContactAvatar({ email, name, size, business }: ContactAvatarProps) {
   const uri = useAvatar(email);
-  return <Avatar uri={uri} name={name} size={size} color={avatarColor(email ?? name)} />;
+  return <Avatar uri={uri} name={name} size={size} color={avatarColor(email ?? name)} shape={business ? 'rounded' : 'circle'} business={business} />;
 });

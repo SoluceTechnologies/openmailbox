@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "请输入有效的邮箱地址。",
     "identityExists": "此账号已从这个地址发信。",
     "syncNow": "检查新邮件",
+    "reviewCertificate": "查看证书",
     "serverSettings": "服务器设置",
     "unchanged": "未更改",
     "saveServers": "保存"
@@ -110,6 +111,20 @@
     "promotions": "推广",
     "transactions": "交易",
     "updates": "动态"
+  },
+  "certificateTrust": {
+    "title": "无法验证服务器身份",
+    "changedTitle": "证书已更改",
+    "body": "Open Mailbox 无法验证 {{host}} 的身份。",
+    "changedBody": "{{host}} 的证书与你之前信任的证书不同。服务器续订证书或有人拦截连接时会出现这种情况。",
+    "fingerprint": "SHA-256 指纹",
+    "issuedTo": "颁发给",
+    "issuedBy": "颁发者",
+    "validFrom": "生效时间",
+    "validUntil": "过期时间",
+    "warning": "仅当此指纹与服务器管理员提供的指纹一致时才继续。",
+    "trust": "信任",
+    "cancel": "取消"
   },
   "colors": {
     "black": "黑色",
@@ -249,6 +264,7 @@
       "sent": "已发送",
       "trash": "废纸篓"
     },
+    "showInAllInboxes": "在全部收件箱中显示",
     "title": "邮箱"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "折叠此邮件",
     "contactCard": "查看联系人名片",
     "expandHint": "显示完整邮件",
+    "hasAttachment": "附件",
     "loadFailed": "邮件下载失败。",
     "loadRemoteContent": "加载图片",
     "mailingList": "此邮件来自一个邮件列表。",
@@ -282,12 +299,28 @@
     "share": "分享",
     "source": "邮件源代码",
     "threadGone": "此会话已不存在。",
-    "toRecipients": "收件人：{{recipients}}",
+    "translation": {
+      "inLanguage": "此邮件为{{language}}。",
+      "translateTo": "翻译为{{language}}",
+      "translate": "翻译",
+      "translatedFrom": "已从{{language}}翻译。",
+      "showOriginal": "显示原文",
+      "unavailable": "暂不支持翻译{{language}}。"
+    },
+    "undisclosedRecipients": "未公开的收件人",
     "unsubscribe": "退订",
     "unsubscribeMessage": "将要求该列表的发件人停止发送此类邮件。",
     "unsubscribeTitle": "退订此列表？",
     "unsubscribed": "已退订此列表。",
-    "viewSource": "查看源代码"
+    "viewSource": "查看源代码",
+    "markUnreadFromHere": "从此处标记为未读",
+    "messageActions": "邮件操作",
+    "moreMessages_one": "另有 {{count}} 封邮件",
+    "moreMessages_other": "另有 {{count}} 封邮件",
+    "messageCount_one": "{{count}} 封邮件",
+    "toFirstAndMore_one": "{{first}} 和另外 {{count}} 人",
+    "messageCount_other": "{{count}} 封邮件",
+    "toFirstAndMore_other": "{{first}} 和另外 {{count}} 人"
   },
   "reminders": {
     "action": "提醒我…",
@@ -332,6 +365,8 @@
     "languageHint": "日期和文字将使用此语言。",
     "loadRemoteImages": "加载远程图片",
     "loadRemoteImagesHint": "远程图片可能会让发件人知道你打开了邮件。",
+    "translation": "翻译",
+    "translationHint": "当邮件所用语言与应用语言不同时，提供翻译。在 iPhone 上由 Apple 在设备上翻译；在 Android 上由你的翻译应用完成。",
     "notifications": "通知",
     "notificationsDenied": "Open Mailbox 的通知已在系统设置中关闭。",
     "notificationsOff": "已关闭",
@@ -339,6 +374,10 @@
     "notifyNewMail": "新邮件",
     "notifyThisAccount": "此账户的通知",
     "openSystemSettings": "打开设置",
+    "preview": "预览",
+    "previewLines_one": "{{count}} 行",
+    "previewLines_other": "{{count}} 行",
+    "previewNone": "无",
     "reading": "阅读",
     "swipe": "滑动选项",
     "swipeHint": "完整滑动将执行最外侧的操作。在没有归档邮箱的账号中，归档会将邮件移到废纸篓。",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "需要密码",
+    "certificateChanged": "证书已更改",
+    "certificateUntrusted": "无法验证服务器",
     "failed": "无法连接服务器",
     "offline": "离线",
     "syncing": "正在检查邮件…",

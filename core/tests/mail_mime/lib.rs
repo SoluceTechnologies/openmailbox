@@ -559,3 +559,122 @@ Content-Disposition: attachment; filename=\"Scan copier.tif\"\r\n\r\n"
         Some("Scanned page attached.")
     );
 }
+
+const LOGO: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGP4z8AARwzEcQCukw/x0F8jngAAAABJRU5ErkJggg==";
+
+fn sent_html(body_html: &str, attachments: Vec<AttachmentContent>) -> Vec<u8> {
+    let frank = Address {
+        name: None,
+        email: "frank@example.com".into(),
+    };
+    build_message(OutgoingMessage {
+        message_id: "logo@example.com",
+        from: &frank,
+        to: std::slice::from_ref(&frank),
+        cc: &[],
+        bcc: &[],
+        subject: "Logo",
+        body_text: "Frank",
+        body_html: Some(body_html),
+        in_reply_to: None,
+        references: &[],
+        attachments,
+        calendar: None,
+        draft: false,
+    })
+    .unwrap()
+    .raw
+}
+
+#[test]
+fn sends_data_images_as_inline_parts() {
+    let logo = format!("data:image/png;base64,{LOGO}\n");
+    let raw = sent_html(
+        &format!("<p>Frank</p><img src=\"{logo}\"><img src='{logo}'>"),
+        vec![],
+    );
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.contains("multipart/related"));
+    assert_eq!(
+        text.matches("Content-ID: <image1.logo@example.com>")
+            .count(),
+        1
+    );
+    assert!(!text.contains("Content-ID: <image2."));
+    let rendered = render(&raw).unwrap();
+    assert_eq!(
+        rendered
+            .html
+            .unwrap()
+            .matches("src=\"data:image/png;base64,")
+            .count(),
+        2
+    );
+    assert!(rendered.attachments.is_empty());
+}
+
+#[test]
+fn converts_capitalised_data_images() {
+    let raw = sent_html(
+        &format!("<img src=\"DATA:IMAGE/PNG;BASE64,{LOGO}\">"),
+        vec![],
+    );
+    assert!(String::from_utf8_lossy(&raw).contains("Content-ID: <image1.logo@example.com>"));
+}
+
+#[test]
+fn lists_only_real_attachments_next_to_an_inline_image() {
+    let raw = sent_html(
+        &format!("<img src=\"data:image/png;base64,{LOGO}\">"),
+        vec![AttachmentContent {
+            filename: "devis.pdf".into(),
+            mime_type: "application/pdf".into(),
+            bytes: vec![7; 10],
+        }],
+    );
+    let names: Vec<String> = render(&raw)
+        .unwrap()
+        .attachments
+        .into_iter()
+        .map(|attachment| attachment.filename)
+        .collect();
+    assert_eq!(names, vec!["devis.pdf".to_string()]);
+}
+
+#[test]
+fn leaves_undecodable_data_images_and_plain_html_alone() {
+    let broken = sent_html("<img src=\"data:image/png;base64,@@@\">", vec![]);
+    assert!(!String::from_utf8_lossy(&broken).contains("multipart/related"));
+    assert!(
+        render(&broken)
+            .unwrap()
+            .html
+            .unwrap()
+            .contains("data:image/png;base64,@@@")
+    );
+    let plain = sent_html("<p>Hi</p>", vec![]);
+    assert!(!String::from_utf8_lossy(&plain).contains("multipart/related"));
+}
+
+#[test]
+fn sends_one_part_for_a_signature_logo_and_its_quoted_copy() {
+    let raw = sent_html(
+        &format!(
+            "<img src=\"data:image/png;base64,{LOGO}\n\"><blockquote><img src=\"data:image/png;base64,{LOGO}\"></blockquote>"
+        ),
+        vec![],
+    );
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.contains("Content-ID: <image1.logo@example.com>"));
+    assert!(!text.contains("Content-ID: <image2."));
+}
+
+#[test]
+fn keeps_images_over_the_inline_limit_as_data() {
+    let large = base64::engine::general_purpose::STANDARD.encode(vec![0u8; INLINE_IMAGE_LIMIT + 1]);
+    let raw = sent_html(
+        &format!("<img src=\"data:image/png;base64,{large}\">"),
+        vec![],
+    );
+    assert!(!String::from_utf8_lossy(&raw).contains("multipart/related"));
+}

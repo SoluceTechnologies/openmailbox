@@ -10,7 +10,7 @@ mod threads;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use mail_model::{Address, EmailSummary, Error, Result};
+use mail_model::{Address, Category, EmailSummary, Error, Result};
 use rusqlite::{Connection, Row, Transaction};
 
 pub use emails::{MessageLocation, ReplyContext};
@@ -37,6 +37,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0017_body_bcc.sql"),
     include_str!("migrations/0018_future_notified_until.sql"),
     include_str!("migrations/0019_reminders.sql"),
+    include_str!("migrations/0020_account_colors_without_blue.sql"),
+    include_str!("migrations/0021_mailbox_in_unified.sql"),
+    include_str!("migrations/0022_trusted_certificates.sql"),
 ];
 
 pub struct Store {
@@ -139,7 +142,7 @@ impl<T> StorageResult<T> for rusqlite::Result<T> {
 
 pub(crate) const EMAIL_COLUMNS: &str = "e.id, e.account_id, e.thread_id, e.subject, e.from_json, e.to_json, \
      e.cc_json, e.preview, e.received_at, e.is_seen, e.is_flagged, e.is_answered, e.has_attachment, \
-     e.original_sender, e.reply_to_json";
+     e.original_sender, e.reply_to_json, COALESCE(e.category, 0)";
 
 pub(crate) fn email_from_row(row: &Row, offset: usize) -> rusqlite::Result<EmailSummary> {
     Ok(EmailSummary {
@@ -158,6 +161,7 @@ pub(crate) fn email_from_row(row: &Row, offset: usize) -> rusqlite::Result<Email
         is_answered: row.get(offset + 11)?,
         has_attachment: row.get(offset + 12)?,
         original_sender: row.get(offset + 13)?,
+        category: Category::from_code(row.get(offset + 15)?),
     })
 }
 
@@ -208,3 +212,7 @@ mod early_notified_until_tests;
 #[cfg(test)]
 #[path = "../../../tests/mail_store/correspondent_migration_tests.rs"]
 mod correspondent_migration_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/mail_store/account_color_migration_tests.rs"]
+mod account_color_migration_tests;

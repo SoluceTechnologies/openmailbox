@@ -217,15 +217,8 @@ fn a_message_moved_again_after_the_server_took_the_first_move_is_still_moved() {
 fn keyword_changes_on_the_same_messages_merge() {
     let store = store();
     store.insert_account(&account("alice")).unwrap();
-    enqueue_keywords(&store, "alice", vec![1], vec![Keyword::Seen], vec![]).unwrap();
-    enqueue_keywords(
-        &store,
-        "alice",
-        vec![1],
-        vec![Keyword::Flagged],
-        vec![Keyword::Seen],
-    )
-    .unwrap();
+    set_keywords(&store, "alice", &[1], &[Keyword::Seen], &[]).unwrap();
+    set_keywords(&store, "alice", &[1], &[Keyword::Flagged], &[Keyword::Seen]).unwrap();
     assert_eq!(
         waiting(&store, "set_keywords"),
         vec![Operation::SetKeywords {
@@ -233,6 +226,140 @@ fn keyword_changes_on_the_same_messages_merge() {
             add: vec![Keyword::Flagged],
             remove: vec![Keyword::Seen]
         }]
+    );
+}
+
+#[test]
+fn a_flag_change_is_written_with_its_operation_and_outlives_a_flag_sync() {
+    let store = store();
+    store.insert_account(&account("alice")).unwrap();
+    store
+        .replace_mailboxes(
+            "alice",
+            &[RemoteMailbox {
+                remote_name: "INBOX".into(),
+                name: "INBOX".into(),
+                depth: 0,
+                role: Some(MailboxRole::Inbox),
+                selectable: true,
+            }],
+        )
+        .unwrap();
+    let inbox = store
+        .mailbox_by_role("alice", MailboxRole::Inbox)
+        .unwrap()
+        .unwrap()
+        .id;
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[FetchedMessage {
+                uid: 7,
+                flags: Flags::default(),
+                internal_date: Some(1),
+                size: 1,
+                headers: ParsedHeaders {
+                    message_id: Some("m@x".into()),
+                    ..ParsedHeaders::default()
+                },
+            }],
+        )
+        .unwrap();
+    let unread_thread = |store: &Store| {
+        store
+            .list_threads(
+                mail_model::ThreadScope::Mailbox(inbox),
+                &mail_model::ThreadFilter::default(),
+                None,
+                None,
+                1,
+            )
+            .unwrap()
+            .threads[0]
+            .clone()
+    };
+    let email_id = unread_thread(&store).latest.id;
+
+    let changed_mailboxes =
+        set_keywords(&store, "alice", &[email_id], &[Keyword::Seen], &[]).unwrap();
+    store.update_flags(inbox, &[(7, Flags::default())]).unwrap();
+
+    assert_eq!(changed_mailboxes, [inbox]);
+    assert_eq!(unread_thread(&store).unread_count, 0);
+    assert_eq!(
+        waiting(&store, "set_keywords"),
+        vec![Operation::SetKeywords {
+            email_ids: vec![email_id],
+            add: vec![Keyword::Seen],
+            remove: vec![]
+        }]
+    );
+}
+
+fn begin_first(store: &Store) -> (i64, Operation) {
+    let first = store.due_operations("alice", i64::MAX).unwrap()[0].id;
+    let payload = store.begin_operation(first).unwrap().unwrap();
+    (first, serde_json::from_str(&payload).unwrap())
+}
+
+#[test]
+fn a_read_mark_sent_again_gives_way_to_a_newer_unread_mark() {
+    let store = store();
+    store.insert_account(&account("alice")).unwrap();
+    set_keywords(&store, "alice", &[1], &[Keyword::Seen], &[]).unwrap();
+    let (mark_read, operation) = begin_first(&store);
+    set_keywords(&store, "alice", &[1], &[], &[Keyword::Seen]).unwrap();
+
+    postpone(&store, "alice", mark_read, &operation, 1, 0, "NO throttled").unwrap();
+
+    assert_eq!(
+        waiting(&store, "set_keywords"),
+        vec![Operation::SetKeywords {
+            email_ids: vec![1],
+            add: vec![],
+            remove: vec![Keyword::Seen]
+        }]
+    );
+}
+
+#[test]
+fn a_change_sent_again_keeps_only_what_newer_changes_left_alone() {
+    let store = store();
+    store.insert_account(&account("alice")).unwrap();
+    set_keywords(
+        &store,
+        "alice",
+        &[1],
+        &[Keyword::Seen, Keyword::Flagged],
+        &[],
+    )
+    .unwrap();
+    let (first, operation) = begin_first(&store);
+    set_keywords(&store, "alice", &[1], &[], &[Keyword::Seen]).unwrap();
+    set_keywords(&store, "alice", &[2], &[Keyword::Flagged], &[]).unwrap();
+
+    postpone(&store, "alice", first, &operation, 1, 0, "NO throttled").unwrap();
+
+    assert_eq!(
+        waiting(&store, "set_keywords"),
+        vec![
+            Operation::SetKeywords {
+                email_ids: vec![1],
+                add: vec![Keyword::Flagged],
+                remove: vec![]
+            },
+            Operation::SetKeywords {
+                email_ids: vec![1],
+                add: vec![],
+                remove: vec![Keyword::Seen]
+            },
+            Operation::SetKeywords {
+                email_ids: vec![2],
+                add: vec![Keyword::Flagged],
+                remove: vec![]
+            },
+        ]
     );
 }
 

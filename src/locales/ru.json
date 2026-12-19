@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Введите правильный адрес электронной почты.",
     "identityExists": "Эта учётная запись уже отправляет с этого адреса.",
     "syncNow": "Проверить почту",
+    "reviewCertificate": "Проверить сертификат",
     "serverSettings": "Настройки серверов",
     "unchanged": "Без изменений",
     "saveServers": "Сохранить"
@@ -110,6 +111,20 @@
     "promotions": "Акции",
     "transactions": "Транзакции",
     "updates": "Обновления"
+  },
+  "certificateTrust": {
+    "title": "Не удаётся проверить подлинность сервера",
+    "changedTitle": "Сертификат изменился",
+    "body": "Open Mailbox не может проверить подлинность сервера {{host}}.",
+    "changedBody": "Сертификат сервера {{host}} отличается от того, которому вы доверились. Так бывает, когда сервер обновляет сертификат или когда кто-то перехватывает соединение.",
+    "fingerprint": "Отпечаток SHA-256",
+    "issuedTo": "Кому выдан",
+    "issuedBy": "Кем выдан",
+    "validFrom": "Действителен с",
+    "validUntil": "Действителен до",
+    "warning": "Продолжайте, только если этот отпечаток совпадает с тем, который вам дал администратор сервера.",
+    "trust": "Доверять",
+    "cancel": "Отменить"
   },
   "colors": {
     "black": "Чёрный",
@@ -259,6 +274,7 @@
       "sent": "Отправленные",
       "trash": "Корзина"
     },
+    "showInAllInboxes": "Показывать во «Всех входящих»",
     "title": "Почтовые ящики"
   },
   "notifications": {
@@ -282,6 +298,7 @@
     "collapseHint": "Сворачивает письмо",
     "contactCard": "Показать карточку контакта",
     "expandHint": "Показывает письмо целиком",
+    "hasAttachment": "Вложение",
     "loadFailed": "Не удалось загрузить письмо.",
     "loadRemoteContent": "Загрузить изображения",
     "mailingList": "Это письмо из рассылки.",
@@ -294,12 +311,34 @@
     "share": "Поделиться",
     "source": "Исходный код письма",
     "threadGone": "Эта переписка больше недоступна.",
-    "toRecipients": "Кому: {{recipients}}",
+    "translation": {
+      "inLanguage": "Язык письма: {{language}}.",
+      "translateTo": "Перевести на {{language}}",
+      "translate": "Перевести",
+      "translatedFrom": "Переведено. Язык оригинала: {{language}}.",
+      "showOriginal": "Показать оригинал",
+      "unavailable": "Перевод недоступен для языка: {{language}}."
+    },
+    "undisclosedRecipients": "Скрытые получатели",
     "unsubscribe": "Отписаться",
     "unsubscribeMessage": "Отправителю рассылки будет отправлен запрос прекратить отправку этих писем.",
     "unsubscribeTitle": "Отписаться от этой рассылки?",
     "unsubscribed": "Вы отписались от этой рассылки.",
-    "viewSource": "Показать исходный код"
+    "viewSource": "Показать исходный код",
+    "markUnreadFromHere": "Отметить как непрочитанное отсюда",
+    "messageActions": "Действия с сообщением",
+    "moreMessages_one": "Ещё {{count}} сообщение",
+    "moreMessages_other": "Ещё {{count}} сообщений",
+    "moreMessages_few": "Ещё {{count}} сообщения",
+    "moreMessages_many": "Ещё {{count}} сообщений",
+    "messageCount_one": "{{count}} сообщение",
+    "toFirstAndMore_one": "{{first}} и ещё {{count}}",
+    "messageCount_other": "{{count}} сообщений",
+    "toFirstAndMore_other": "{{first}} и ещё {{count}}",
+    "messageCount_few": "{{count}} сообщения",
+    "toFirstAndMore_few": "{{first}} и ещё {{count}}",
+    "messageCount_many": "{{count}} сообщений",
+    "toFirstAndMore_many": "{{first}} и ещё {{count}}"
   },
   "reminders": {
     "action": "Напомнить…",
@@ -344,6 +383,8 @@
     "languageHint": "Даты и тексты отображаются на этом языке.",
     "loadRemoteImages": "Загружать внешние изображения",
     "loadRemoteImagesHint": "Внешние изображения могут сообщить отправителям, что вы открыли их письмо.",
+    "translation": "Перевод",
+    "translationHint": "Предлагает перевести письма, написанные не на языке приложения. На iPhone их переводит Apple прямо на устройстве, на Android — ваше приложение-переводчик.",
     "notifications": "Уведомления",
     "notificationsDenied": "Уведомления Open Mailbox отключены в настройках системы.",
     "notificationsOff": "Выкл.",
@@ -351,6 +392,12 @@
     "notifyNewMail": "Новые письма",
     "notifyThisAccount": "Уведомления для этой учётной записи",
     "openSystemSettings": "Открыть настройки",
+    "preview": "Предпросмотр",
+    "previewLines_few": "{{count}} строки",
+    "previewLines_many": "{{count}} строк",
+    "previewLines_one": "{{count}} строка",
+    "previewLines_other": "{{count}} строк",
+    "previewNone": "Нет",
     "reading": "Чтение",
     "swipe": "Действия при смахивании",
     "swipeHint": "Полное смахивание выполняет крайнее действие. В учётных записях без папки «Архив» действие «В архив» перемещает письмо в корзину.",
@@ -399,6 +446,8 @@
   },
   "sync": {
     "authFailed": "Требуется пароль",
+    "certificateChanged": "Сертификат изменился",
+    "certificateUntrusted": "Не удаётся проверить сервер",
     "failed": "Не удаётся подключиться к серверу",
     "offline": "Нет сети",
     "syncing": "Проверка почты…",

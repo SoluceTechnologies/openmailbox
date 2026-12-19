@@ -80,7 +80,7 @@ describe('signatures people paste', () => {
         '<a href=" javascript:alert(1)">x</a><a href="data:text/html,x">d</a>' +
         '<svg onload="alert(1)"><circle></circle></svg><iframe src="https://x.example"></iframe>' +
         '<div style="background-image: url(javascript:alert(1)); color: red;">y</div>' +
-        '<img src="data:image/png;base64,AAAA"><img src="file:///etc/passwd">',
+        '<img src="data:image/svg+xml;base64,PHN2Zz4="><img src="file:///etc/passwd">',
     );
     expect(body.innerHTML).toBe('<img src="https://x.example/a.png"><a>x</a><a>d</a><div style="color: red;">y</div>');
   });

@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Enter a valid email address.",
     "identityExists": "This account already sends from this address.",
     "syncNow": "Check for New Mail",
+    "reviewCertificate": "Review Certificate",
     "serverSettings": "Server Settings",
     "unchanged": "Unchanged",
     "saveServers": "Save"
@@ -110,6 +111,20 @@
     "promotions": "Promotions",
     "transactions": "Transactions",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Cannot Verify Server Identity",
+    "changedTitle": "Certificate Changed",
+    "body": "Open Mailbox can't verify the identity of {{host}}.",
+    "changedBody": "The certificate of {{host}} is different from the one you trusted. This happens when the server renews its certificate, or when someone intercepts the connection.",
+    "fingerprint": "SHA-256 Fingerprint",
+    "issuedTo": "Issued To",
+    "issuedBy": "Issued By",
+    "validFrom": "Valid From",
+    "validUntil": "Valid Until",
+    "warning": "Only continue if this fingerprint matches the one your server administrator gave you.",
+    "trust": "Trust",
+    "cancel": "Cancel"
   },
   "colors": {
     "black": "Black",
@@ -249,6 +264,7 @@
       "sent": "Sent",
       "trash": "Trash"
     },
+    "showInAllInboxes": "Show in All Inboxes",
     "title": "Mailboxes"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Collapses the message",
     "contactCard": "View Contact Card",
     "expandHint": "Shows the full message",
+    "hasAttachment": "Attachment",
     "loadFailed": "The message couldn't be downloaded.",
     "loadRemoteContent": "Load Images",
     "mailingList": "This message is from a mailing list.",
@@ -282,12 +299,28 @@
     "share": "Share",
     "source": "Message Source",
     "threadGone": "This conversation is no longer available.",
-    "toRecipients": "To: {{recipients}}",
+    "translation": {
+      "inLanguage": "This email is in {{language}}.",
+      "translateTo": "Translate to {{language}}",
+      "translate": "Translate",
+      "translatedFrom": "Translated from {{language}}.",
+      "showOriginal": "Show Original",
+      "unavailable": "Translation isn't available for {{language}}."
+    },
+    "undisclosedRecipients": "Undisclosed recipients",
     "unsubscribe": "Unsubscribe",
     "unsubscribeMessage": "The list's sender is asked to stop sending these messages.",
     "unsubscribeTitle": "Unsubscribe from this list?",
     "unsubscribed": "Unsubscribed from this list.",
-    "viewSource": "View Source"
+    "viewSource": "View Source",
+    "markUnreadFromHere": "Mark as Unread from Here",
+    "messageActions": "Message Actions",
+    "moreMessages_one": "{{count}} more message",
+    "moreMessages_other": "{{count}} more messages",
+    "messageCount_one": "{{count}} Message",
+    "toFirstAndMore_one": "{{first}} & {{count}} more",
+    "messageCount_other": "{{count}} Messages",
+    "toFirstAndMore_other": "{{first}} & {{count}} more"
   },
   "reminders": {
     "action": "Remind Me…",
@@ -332,6 +365,8 @@
     "languageHint": "Dates and texts follow this language.",
     "loadRemoteImages": "Load Remote Images",
     "loadRemoteImagesHint": "Remote images can tell senders when you open their messages.",
+    "translation": "Translation",
+    "translationHint": "Offers to translate messages written in a language other than the app's. On iPhone, Apple translates them on the device; on Android, your translation app does.",
     "notifications": "Notifications",
     "notificationsDenied": "Notifications are turned off for Open Mailbox in the system settings.",
     "notificationsOff": "Off",
@@ -339,6 +374,10 @@
     "notifyNewMail": "New Mail",
     "notifyThisAccount": "Notifications for This Account",
     "openSystemSettings": "Open Settings",
+    "preview": "Preview",
+    "previewLines_one": "{{count}} Line",
+    "previewLines_other": "{{count}} Lines",
+    "previewNone": "None",
     "reading": "Reading",
     "swipe": "Swipe Options",
     "swipeHint": "A full swipe runs the outermost action. In accounts without an Archive mailbox, Archive moves mail to the Trash.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Password required",
+    "certificateChanged": "Certificate changed",
+    "certificateUntrusted": "Can't verify server",
     "failed": "Couldn't connect to the server",
     "offline": "Offline",
     "syncing": "Checking for mail…",

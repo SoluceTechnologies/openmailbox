@@ -24,18 +24,26 @@ directory="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$directory/../.." && pwd)"
 certificates="$directory/.certificates"
 
+server_certificate_is_current() {
+  [[ -f $certificates/server.p12 ]] &&
+    openssl x509 -in "$certificates/server.pem" -noout -checkend 86400 >/dev/null &&
+    ! openssl x509 -in "$certificates/server.pem" -noout -checkend $((826 * 86400)) >/dev/null
+}
+
 create_certificates() {
-  [[ -f $certificates/server.p12 ]] && return
+  server_certificate_is_current && return
   mkdir -p "$certificates"
-  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=OpenMailbox Test CA" \
-    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
-    -keyout "$certificates/ca.key" -out "$certificates/ca.pem" 2>/dev/null
+  if [[ ! -f $certificates/ca.key ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=OpenMailbox Test CA" \
+      -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+      -keyout "$certificates/ca.key" -out "$certificates/ca.pem" 2>/dev/null
+  fi
   openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" \
     -keyout "$certificates/server.key" -out "$certificates/server.csr" 2>/dev/null
   printf 'subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' \
     > "$certificates/server.ext"
   openssl x509 -req -in "$certificates/server.csr" -CA "$certificates/ca.pem" -CAkey "$certificates/ca.key" \
-    -CAcreateserial -days 3650 -extfile "$certificates/server.ext" -out "$certificates/server.pem" 2>/dev/null
+    -CAcreateserial -days 825 -extfile "$certificates/server.ext" -out "$certificates/server.pem" 2>/dev/null
   openssl pkcs12 -export -inkey "$certificates/server.key" -in "$certificates/server.pem" \
     -certfile "$certificates/ca.pem" -name greenmail -passout pass:changeit -out "$certificates/server.p12"
   chmod 644 "$certificates/server.p12" "$certificates/server.key"

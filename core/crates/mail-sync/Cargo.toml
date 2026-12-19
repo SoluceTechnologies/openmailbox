@@ -24,8 +24,11 @@ percent-encoding.workspace = true
 
 [dev-dependencies]
 mail-mime = { workspace = true }
+mail-tls = { workspace = true }
 proto-imap = { workspace = true }
+rcgen = { workspace = true }
 tokio = { workspace = true }
+tokio-rustls = { workspace = true }
 uuid = { workspace = true }
 tiff = { workspace = true }
 

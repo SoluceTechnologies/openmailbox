@@ -14,10 +14,13 @@ import { splitLinks } from '@/utils/links';
 import { formatSize } from '@/utils/sizes';
 import { Button, Spinner, Typography } from '@/ui/components';
 
+import { TranslationHost } from '../../../../modules/mail-translate';
 import { confirmOpenLink } from '../openLink';
+import { useMessageTranslation } from '../useMessageTranslation';
 import { InviteCard, useInvite, withOneCalendarFile } from '@/features/invites/InviteCard';
 
 import { HtmlBody } from './HtmlBody';
+import { TranslateBanner } from './TranslateBanner';
 import { UnsubscribeBanner } from './UnsubscribeBanner';
 
 function attachmentIcon(mimeType: string): LucideIcon {
@@ -92,10 +95,31 @@ export function BodyContent({
   const { colors } = useTheme();
   const loadRemoteImagesByDefault = useSettingsStore((state) => state.loadRemoteImages);
   const [remoteAllowed, setRemoteAllowed] = useState(loadRemoteImagesByDefault);
-  const segments = useMemo(() => splitLinks(text), [text]);
+  const translation = useMessageTranslation({ html, text });
+  const { offer, textsToTranslate } = translation;
+  const shownText = (!html && translation.translatedTexts?.join('')) || text;
+  const segments = useMemo(() => splitLinks(shownText), [shownText]);
 
   return (
     <>
+      {offer ? (
+        <TranslateBanner
+          offer={offer}
+          state={translation.state}
+          onTranslate={translation.translate}
+          onShowOriginal={translation.showOriginal}
+        />
+      ) : null}
+      {offer?.targetLanguage && textsToTranslate ? (
+        <TranslationHost
+          source={offer.sourceLanguage}
+          target={offer.targetLanguage}
+          texts={textsToTranslate}
+          onTranslated={translation.onTranslated}
+          onPrepared={translation.onTranslationPrepared}
+          onFailed={translation.onTranslationFailed}
+        />
+      ) : null}
       {html && hasRemoteContent && !remoteAllowed ? (
         <Pressable onPress={() => setRemoteAllowed(true)} style={[styles.remoteBanner, { backgroundColor: colors.surface }]}>
           <ImageOff size={16} color={colors.textSecondary} />
@@ -108,8 +132,15 @@ export function BodyContent({
         </Pressable>
       ) : null}
       {html ? (
-        <HtmlBody html={html} allowRemoteContent={remoteAllowed} />
-      ) : text.trim() ? (
+        <HtmlBody
+          html={html}
+          allowRemoteContent={remoteAllowed}
+          collectRequested={translation.collectRequested}
+          translatedTexts={translation.translatedTexts}
+          restoreRequested={translation.restoreRequested}
+          onTextsCollected={translation.onTextsCollected}
+        />
+      ) : shownText.trim() ? (
         <Typography variant="body1" weight="400" selectable style={styles.text}>
           {segments.map((segment, index) =>
             segment.url ? (

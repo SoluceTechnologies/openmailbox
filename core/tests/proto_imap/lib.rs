@@ -53,6 +53,7 @@ fn stalwart() -> ServerEndpoint {
         host: "mail.example.org".into(),
         port: 993,
         security: Security::Tls,
+        trusted_certificate: None,
     }
 }
 
@@ -158,6 +159,28 @@ fn uid_set_collapses_consecutive_uids() {
 }
 
 #[test]
+fn the_window_search_also_asks_for_older_uids_kept_locally() {
+    let since = 1_765_000_000_000;
+    assert_eq!(since_query(since, &[]), "SINCE 06-Dec-2025");
+    assert_eq!(
+        since_query(since, &[9, 3, 4]),
+        "OR SINCE 06-Dec-2025 UID 3:4,9"
+    );
+}
+
+#[test]
+fn message_ids_are_searched_in_one_quoted_or_chain() {
+    assert_eq!(
+        message_id_query(&["a@x".into()]),
+        "HEADER Message-ID \"<a@x>\""
+    );
+    assert_eq!(
+        message_id_query(&["a@x".into(), "b\"c@x".into(), "d@x".into()]),
+        "OR OR HEADER Message-ID \"<a@x>\" HEADER Message-ID \"<b\\\"c@x>\" HEADER Message-ID \"<d@x>\""
+    );
+}
+
+#[test]
 fn roles_fall_back_to_localized_names() {
     assert_eq!(role_of("INBOX", &[]), Some(MailboxRole::Inbox));
     assert_eq!(role_of("INBOX.Envoy&AOk-s", &[]), Some(MailboxRole::Sent));
@@ -248,7 +271,7 @@ async fn scripted_session(
 #[tokio::test]
 async fn a_select_cut_off_by_the_server_is_a_lost_connection_not_an_empty_mailbox() {
     let mut session = scripted_session("* 147 EXISTS\r\n", true).await;
-    let result = select_complete(&mut session, "INBOX", false).await;
+    let result = select_complete(&mut session, &mut None, "INBOX", false).await;
     assert!(matches!(result, Err(Error::Network(_))), "{result:?}");
 }
 
@@ -256,11 +279,38 @@ async fn a_select_cut_off_by_the_server_is_a_lost_connection_not_an_empty_mailbo
 async fn a_complete_select_reports_its_uidvalidity() {
     let reply = "* 147 EXISTS\r\n* OK [UIDVALIDITY 1794294172] UIDs valid\r\n* OK [UIDNEXT 148] next\r\n{tag} OK [READ-WRITE] SELECT completed\r\n";
     let mut session = scripted_session(reply, false).await;
-    let mailbox = select_complete(&mut session, "INBOX", false).await.unwrap();
+    let mailbox = select_complete(&mut session, &mut None, "INBOX", false)
+        .await
+        .unwrap();
     assert_eq!(
         (mailbox.exists, mailbox.uid_validity),
         (147, Some(1_794_294_172))
     );
+}
+
+#[tokio::test]
+async fn a_refused_select_leaves_no_mailbox_selected() {
+    let mut session = scripted_session("{tag} NO [NONEXISTENT] Unknown mailbox\r\n", false).await;
+    let mut selected = Some("INBOX".to_owned());
+    let result = select_complete(&mut session, &mut selected, "Archive", false).await;
+    assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+    assert_eq!(selected, None);
+}
+
+#[tokio::test]
+async fn a_refused_store_is_an_error() {
+    let mut session =
+        scripted_session("{tag} NO [UNAVAILABLE] Temporary System Error\r\n", false).await;
+    let result = store_complete(&mut session, "7", "+FLAGS.SILENT (\\Seen)").await;
+    assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+
+    let mut session = scripted_session(
+        "* 3 FETCH (UID 7 FLAGS (\\Seen))\r\n{tag} OK STORE completed\r\n",
+        false,
+    )
+    .await;
+    let result = store_complete(&mut session, "7", "+FLAGS.SILENT (\\Seen)").await;
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[tokio::test]
@@ -423,4 +473,155 @@ async fn a_refused_preview_fetch_is_a_server_error() {
     let mut session = scripted_session("{tag} NO [SERVERBUG] preview failed\r\n", false).await;
     let result = timed(fetch_summaries_with_preview(&mut session, &[7])).await;
     assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+}
+
+#[path = "../mail_tls/server.rs"]
+mod tls_server;
+
+#[tokio::test]
+async fn a_server_signed_by_an_unknown_authority_is_reported_as_untrusted() {
+    let authority = tls_server::authority();
+    let port = tls_server::serve(&authority, tls_server::validity(-1, 3649)).await;
+    let verdict = tls_server::handshake(mail_tls::client_config(), port, "localhost")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(verdict.starts_with("invalid peer certificate"), "{verdict}");
+    let endpoint = ServerEndpoint {
+        host: "localhost".into(),
+        port,
+        security: Security::Tls,
+        trusted_certificate: None,
+    };
+    let Err(Error::UntrustedCertificate(_)) = open_tls_stream(&endpoint).await else {
+        panic!("the handshake must fail");
+    };
+}
+
+fn localhost(port: u16, security: Security, trusted_certificate: Option<String>) -> ServerEndpoint {
+    ServerEndpoint {
+        host: "localhost".into(),
+        port,
+        security,
+        trusted_certificate,
+    }
+}
+
+async fn sign_in(endpoint: &ServerEndpoint) -> Result<ImapConnection> {
+    connect(endpoint, "alice", &Credential::Password("secret".into())).await
+}
+
+fn logged_in(served: &tls_server::Served) -> bool {
+    served
+        .commands
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|command| command == "LOGIN")
+}
+
+#[tokio::test]
+async fn an_untrusted_certificate_is_reported_with_its_details() {
+    let served =
+        tls_server::serve_imap_tls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let error = sign_in(&localhost(served.port, Security::Tls, None))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.host, "localhost");
+    assert_eq!(found.port, served.port);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(!found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn a_pinned_certificate_signs_in() {
+    let served =
+        tls_server::serve_imap_tls(None, &["mail.example.org"], tls_server::validity(-1, 30)).await;
+    let pin = mail_tls::fingerprint(&served.der);
+    let connection = sign_in(&localhost(served.port, Security::Tls, Some(pin))).await;
+    assert!(connection.is_ok(), "{:?}", connection.err());
+    assert!(logged_in(&served));
+}
+
+#[tokio::test]
+async fn a_changed_certificate_is_reported_as_previously_trusted() {
+    let served =
+        tls_server::serve_imap_tls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let pin = mail_tls::fingerprint(b"the certificate trusted before");
+    let error = sign_in(&localhost(served.port, Security::Tls, Some(pin)))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn starttls_reports_the_untrusted_certificate_too() {
+    let served =
+        tls_server::serve_imap_starttls(None, &["localhost"], tls_server::validity(-1, 30)).await;
+    let error = sign_in(&localhost(served.port, Security::StartTls, None))
+        .await
+        .err();
+    let Some(Error::UntrustedCertificate(found)) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(found.server, ServerKind::Imap);
+    assert_eq!(found.port, served.port);
+    assert_eq!(found.certificate.sha256, mail_tls::fingerprint(&served.der));
+    assert!(!found.previously_trusted);
+    assert!(!logged_in(&served));
+}
+
+#[tokio::test]
+async fn an_untrusted_certificate_that_cannot_be_read_again_keeps_the_network_error() {
+    let (acceptor, _) = tls_server::acceptor(None, &["localhost"], tls_server::validity(-1, 30));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        drop(listener);
+        let _ = acceptor.accept(stream).await;
+    });
+    let result = open_tls_stream(&localhost(port, Security::Tls, None)).await;
+    let Err(Error::Network(message)) = &result else {
+        panic!("{:?}", result.err());
+    };
+    assert!(message.starts_with("invalid peer certificate"), "{message}");
+}
+
+#[tokio::test]
+async fn a_stalled_certificate_capture_keeps_the_network_error() {
+    let (acceptor, _) = tls_server::acceptor(None, &["localhost"], tls_server::validity(-1, 30));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (refused, _) = listener.accept().await.unwrap();
+        let _ = acceptor.accept(refused).await;
+        let (_stalled, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+    });
+    let endpoint = localhost(port, Security::Tls, None);
+    let Ok(Err(error)) = handshake(&endpoint, mail_tls::client_config()).await else {
+        panic!("the handshake must fail");
+    };
+    let refused = tokio::time::timeout(
+        Duration::from_secs(5),
+        untrusted_certificate(&endpoint, error, Duration::from_millis(200)),
+    )
+    .await
+    .expect("the capture must give up");
+    let Error::Network(message) = &refused else {
+        panic!("{refused:?}");
+    };
+    assert!(message.starts_with("invalid peer certificate"), "{message}");
 }

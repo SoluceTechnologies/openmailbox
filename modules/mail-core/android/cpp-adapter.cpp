@@ -41,3 +41,11 @@ Java_com_openmailbox_mailcore_MailCoreModule_nativeCleanupRustCrate(JNIEnv *env,
     auto runtime = reinterpret_cast<jsi::Runtime *>(rtPtr);
     return openmailbox_mailcore::cleanupRustCrate(*runtime);
 }
+
+extern "C" void mail_ffi_trust_device_certificates(JNIEnv *env, jbyteArray pem);
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_openmailbox_mailcore_MailCoreModule_nativeTrustDeviceCertificates(JNIEnv *env, jobject thiz, jbyteArray pem) {
+    mail_ffi_trust_device_certificates(env, pem);
+}

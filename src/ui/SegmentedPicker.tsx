@@ -19,7 +19,7 @@ export function SegmentedPicker<T extends string>({ options, value, onChange, ac
     return <SegmentedControl options={options} value={value} onChange={onChange} accessibilityLabel={accessibilityLabel} />;
   }
   return (
-    <Host style={{ width: '100%', height: NATIVE_HEIGHT }}>
+    <Host ignoreSafeArea="all" style={{ width: '100%', height: NATIVE_HEIGHT }}>
       <Picker selection={value} onSelectionChange={(selection) => onChange(selection as T)} modifiers={[pickerStyle('segmented')]}>
         {options.map((option) => (
           <Text key={option.value} modifiers={[tag(option.value)]}>

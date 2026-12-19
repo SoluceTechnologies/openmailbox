@@ -4,6 +4,7 @@ import { version } from './package.json';
 import withGradleHeap from './plugins/withGradleHeap';
 import withMailtoSendTo from './plugins/withMailtoSendTo';
 import withShareScheme from './plugins/withShareScheme';
+import withUserCertificates from './plugins/withUserCertificates';
 
 const [major, minor, patch] = version.split('.').map(Number);
 const versionCode = major * 10000 + minor * 100 + patch;
@@ -116,4 +117,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withGradleHeap(withShareScheme(withMailtoSendTo(config)));
+export default withGradleHeap(withShareScheme(withMailtoSendTo(withUserCertificates(config))));

@@ -131,11 +131,24 @@ describe('moves with undo', () => {
     expect(useUndoStore.getState().entry).toBeNull();
   });
 
-  it('deletes nothing when the confirmation is cancelled', async () => {
+  it('deletes nothing and lets nothing slide away when the confirmation is cancelled', async () => {
     const alert = jest.spyOn(Alert, 'alert');
-    const deletion = deleteThreadsForever([INBOX_THREAD]);
+    const slideAway = jest.fn(async () => undefined);
+    const deletion = deleteThreadsForever([INBOX_THREAD], slideAway);
     alert.mock.calls[0][2]!.find((button) => button.style === 'cancel')!.onPress!();
     expect(await deletion).toBe(false);
     expect(core.moveThread).not.toHaveBeenCalled();
+    expect(slideAway).not.toHaveBeenCalled();
+  });
+
+  it('lets the row slide away once deleting for good is confirmed, before the thread moves', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    const slideAway = jest.fn(async () => undefined);
+    const deletion = deleteThreadsForever([INBOX_THREAD], slideAway);
+    expect(slideAway).not.toHaveBeenCalled();
+    alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!();
+    expect(await deletion).toBe(true);
+    expect(slideAway).toHaveBeenCalledTimes(1);
+    expect(slideAway.mock.invocationCallOrder[0]).toBeLessThan(core.moveThread.mock.invocationCallOrder[0]);
   });
 });

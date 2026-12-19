@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { CoreError, Security, type ServerConfig } from '@openmailbox/mail-core';
+import { CoreError, Security, ServerKind, type ServerConfig } from '@openmailbox/mail-core';
 
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { readSecret, smtpSecretId } from '@/core/secrets';
@@ -7,7 +7,7 @@ import { LOCAL_TEST_PROVIDER, PROVIDERS } from '@/features/accounts/providers';
 import { useAccountSetup } from '@/features/accounts/useAccountSetup';
 import i18n from '@/utils/i18n';
 
-import { core, makeAccount } from '../../helpers/fixtures';
+import { core, makeAccount, makeUntrustedCertificate } from '../../helpers/fixtures';
 
 const GOOGLE = PROVIDERS.find((provider) => provider.identifier === 'gmail')!;
 const OTHER = PROVIDERS.find((provider) => provider.identifier === 'other')!;
@@ -176,6 +176,109 @@ describe('account setup', () => {
     expect(core.discover).not.toHaveBeenCalled();
     expect(result.current.manual).toBe(true);
     expect(result.current.servers?.imap).toEqual({ host: '', port: 993, security: Security.Tls });
+  });
+
+  describe('with a certificate the phone cannot verify', () => {
+    const SELF_HOSTED: ServerConfig = {
+      imap: { host: 'mail.example.org', port: 993, security: Security.Tls },
+      smtp: { host: 'mail.example.org', port: 465, security: Security.Tls },
+      username: 'alice@example.org',
+    };
+    const untrusted = makeUntrustedCertificate({ host: 'mail.example.org' });
+    const fingerprint = untrusted.certificate.sha256;
+    const account = makeAccount({ id: 'account-9', email: 'alice@example.org' });
+
+    async function signInUntrusted() {
+      core.discover.mockResolvedValue(SELF_HOSTED);
+      core.addAccount.mockReset();
+      core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: untrusted }));
+      core.addAccount.mockResolvedValue(account);
+      core.listAccounts.mockResolvedValue([account]);
+      const view = setup(OTHER);
+      await fill(view.result, 'alice@example.org', 'secret');
+      await act(() => view.result.current.submit());
+      return view;
+    }
+
+    it('shows the certificate to review instead of an error', async () => {
+      const { result, onDone } = await signInUntrusted();
+      expect(result.current.certificateTrust.untrusted).toEqual(untrusted);
+      expect(result.current.error).toBeNull();
+      expect(result.current.phase).toBe('idle');
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it('signs in again trusting the certificate on both servers of that host', async () => {
+      const { result, onDone } = await signInUntrusted();
+
+      await act(() => result.current.certificateTrust.trust());
+
+      expect(core.addAccount).toHaveBeenCalledTimes(2);
+      const [configuration, secret] = core.addAccount.mock.calls[1];
+      expect(configuration.imap).toEqual({ ...SELF_HOSTED.imap, trustedCertificate: fingerprint });
+      expect(configuration.smtp).toEqual({ ...SELF_HOSTED.smtp, trustedCertificate: fingerprint });
+      expect(secret).toBe('secret');
+      expect(result.current.certificateTrust.untrusted).toBeNull();
+      expect(onDone).toHaveBeenCalledWith(account);
+    });
+
+    it('stores nothing and signs in no further when the review is cancelled', async () => {
+      const { result, onDone } = await signInUntrusted();
+
+      act(() => result.current.certificateTrust.cancel());
+
+      expect(result.current.certificateTrust.untrusted).toBeNull();
+      expect(core.addAccount).toHaveBeenCalledTimes(1);
+      expect(core.trustCertificate).not.toHaveBeenCalled();
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it('keeps the trust through a wrong password but not for another server', async () => {
+      const { result } = await signInUntrusted();
+      core.addAccount.mockRejectedValueOnce(new CoreError.Auth());
+      await act(() => result.current.certificateTrust.trust());
+
+      await act(async () => {
+        result.current.setServers({ ...result.current.servers!, imap: { ...SELF_HOSTED.imap, host: 'imap.example.org' } });
+      });
+      await act(() => result.current.submit());
+
+      const [configuration] = core.addAccount.mock.calls[2];
+      expect(configuration.imap.trustedCertificate).toBeUndefined();
+      expect(configuration.smtp.trustedCertificate).toBe(fingerprint);
+    });
+
+    describe('when the outgoing server presents another certificate than the incoming one', () => {
+      const outgoingCertificate = (previouslyTrusted: boolean, sha256: string) =>
+        makeUntrustedCertificate({
+          server: ServerKind.Smtp,
+          host: 'mail.example.org',
+          port: 465,
+          previouslyTrusted,
+          certificate: { ...untrusted.certificate, sha256 },
+        });
+
+      it('asks about it as a new certificate, since the person never reviewed it', async () => {
+        const { result } = await signInUntrusted();
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'bb'.repeat(32)) }));
+
+        await act(() => result.current.certificateTrust.trust());
+
+        expect(result.current.certificateTrust.untrusted?.server).toBe(ServerKind.Smtp);
+        expect(result.current.certificateTrust.untrusted?.previouslyTrusted).toBe(false);
+      });
+
+      it('calls it a change once the person has reviewed the outgoing certificate', async () => {
+        const { result } = await signInUntrusted();
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'bb'.repeat(32)) }));
+        await act(() => result.current.certificateTrust.trust());
+        core.addAccount.mockRejectedValueOnce(new CoreError.UntrustedCertificate({ certificate: outgoingCertificate(true, 'cc'.repeat(32)) }));
+
+        await act(() => result.current.certificateTrust.trust());
+
+        expect(result.current.certificateTrust.untrusted?.previouslyTrusted).toBe(true);
+      });
+    });
   });
 
   it('starts the development entry ready to sign in to GreenMail', async () => {

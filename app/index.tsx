@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, Stack, useRouter, useTheme } from 'expo-router';
@@ -11,31 +11,46 @@ import { BottomBar } from '@/components/BottomBar';
 import { accountsQuery, useAccounts, useMailboxes } from '@/core/hooks';
 import { UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
-import { mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
+import { AllInboxesMenu, AllInboxesSheet } from '@/features/mailboxes/components/AllInboxesMenu';
+import { canShowInAllInboxes, mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
 import { SearchResults } from '@/features/search/SearchResults';
 import { useSyncLabel } from '@/features/sync/useSyncLabel';
+import { inboxUnreadCount } from '@/services/notifications';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { accountColor } from '@/theme';
 import { Button, EmptyState, FormSection, IconButton, ListRow, Typography, ViewContainer } from '@/ui/components';
 import { LIQUID_GLASS, NATIVE_CHROME, translucentHeader } from '@/ui/nativeChrome';
+import { haptic, ImpactFeedbackStyle } from '@/utils/haptics';
 
 let unifiedInboxOpened = false;
+
+const NO_MAILBOXES: Mailbox[] = [];
 
 interface MailboxRowProps {
   mailbox: Mailbox;
   title: string;
   accent?: string;
   expanded?: boolean;
-  onToggle?: () => void;
+  onToggle?: (mailboxId: string) => void;
+  menuTitle?: string;
+  onMenu?: (mailbox: Mailbox) => void;
 }
 
-function MailboxRow({ mailbox, title, accent, expanded, onToggle }: MailboxRowProps) {
+const MailboxRow = memo(function MailboxRow({ mailbox, title, accent, expanded, onToggle, menuTitle, onMenu }: MailboxRowProps) {
   const router = useRouter();
   const { colors } = useTheme();
   const Icon = mailboxIcon(mailbox);
   const Chevron = expanded ? ChevronDown : ChevronRight;
-  return (
+  const eligible = canShowInAllInboxes(mailbox);
+  const openMenu =
+    eligible && onMenu
+      ? () => {
+          haptic(ImpactFeedbackStyle.Medium);
+          onMenu(mailbox);
+        }
+      : undefined;
+  const row = (
     <ListRow
       title={title}
       disabled={!mailbox.selectable}
@@ -43,12 +58,15 @@ function MailboxRow({ mailbox, title, accent, expanded, onToggle }: MailboxRowPr
       chevron={!onToggle}
       trailing={
         onToggle ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded }} hitSlop={12} onPress={onToggle}>
+          <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded }} hitSlop={12} onPress={() => onToggle(mailbox.id)}>
             <Chevron size={18} color={colors.textSecondary} />
           </Pressable>
         ) : undefined
       }
       onPress={mailbox.selectable ? () => router.push(`/mailbox/${mailbox.id}`) : undefined}
+      onLongPress={openMenu}
+      accessibilityActions={openMenu ? [{ name: 'longpress', label: menuTitle }] : undefined}
+      onAccessibilityAction={openMenu}
       leading={
         <View style={{ paddingLeft: Math.min(mailbox.depth, 3) * 18 }}>
           <Icon size={22} color={mailbox.selectable ? (accent ?? colors.primary) : colors.textTertiary} />
@@ -56,9 +74,23 @@ function MailboxRow({ mailbox, title, accent, expanded, onToggle }: MailboxRowPr
       }
     />
   );
+  return NATIVE_CHROME && eligible && menuTitle ? (
+    <AllInboxesMenu mailbox={mailbox} title={menuTitle}>
+      {row}
+    </AllInboxesMenu>
+  ) : (
+    row
+  );
+});
+
+interface AccountSectionProps {
+  account: Account;
+  name: string;
+  mailboxes: Mailbox[];
+  onMenu?: (mailbox: Mailbox) => void;
 }
 
-function AccountSection({ account, name, mailboxes }: { account: Account; name: string; mailboxes: Mailbox[] }) {
+const AccountSection = memo(function AccountSection({ account, name, mailboxes, onMenu }: AccountSectionProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -68,6 +100,7 @@ function AccountSection({ account, name, mailboxes }: { account: Account; name: 
   const authRequired = useSyncStore((state) => state.authRequired[account.id] === true);
   const collapsed = collapsedIds.includes(account.id);
   const Chevron = collapsed ? ChevronRight : ChevronDown;
+  const menuTitle = t('mailboxes.showInAllInboxes');
 
   return (
     <View style={styles.section}>
@@ -107,14 +140,16 @@ function AccountSection({ account, name, mailboxes }: { account: Account; name: 
               mailbox={mailbox}
               title={mailboxName(mailbox, t)}
               expanded={parent ? !collapsedIds.includes(mailbox.id) : undefined}
-              onToggle={parent ? () => toggleCollapsed(mailbox.id) : undefined}
+              onToggle={parent ? toggleCollapsed : undefined}
+              menuTitle={menuTitle}
+              onMenu={onMenu}
             />
           ))}
         </FormSection>
       )}
     </View>
   );
-}
+});
 
 export default function MailboxesScreen() {
   const { t } = useTranslation();
@@ -127,6 +162,7 @@ export default function MailboxesScreen() {
   const syncLabel = useSyncLabel(accounts.map((account) => account.id));
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
+  const [menuMailbox, setMenuMailbox] = useState<Mailbox | null>(null);
 
   const mailboxesByAccount = useMemo(() => {
     const grouped = new Map<string, Mailbox[]>();
@@ -134,7 +170,7 @@ export default function MailboxesScreen() {
     return grouped;
   }, [mailboxes]);
   const inboxes = mailboxes.filter((mailbox) => mailbox.role === MailboxRole.Inbox);
-  const unifiedUnread = inboxes.reduce((total, inbox) => total + inbox.unreadCount, 0);
+  const unifiedUnread = inboxUnreadCount(mailboxes);
 
   useEffect(() => {
     if (accounts.length > 0 && !unifiedInboxOpened) {
@@ -192,7 +228,8 @@ export default function MailboxesScreen() {
             key={account.id}
             account={account}
             name={accountName(account, accountNames)}
-            mailboxes={mailboxesByAccount.get(account.id) ?? []}
+            mailboxes={mailboxesByAccount.get(account.id) ?? NO_MAILBOXES}
+            onMenu={NATIVE_CHROME ? undefined : setMenuMailbox}
           />
         ))}
       </ScrollView>
@@ -249,6 +286,7 @@ export default function MailboxesScreen() {
         {list}
       </SafeAreaView>
       <BottomBar />
+      <AllInboxesSheet mailbox={menuMailbox} onClose={() => setMenuMailbox(null)} />
     </ViewContainer>
   );
 }

@@ -11,6 +11,7 @@ fn endpoint(port: u16) -> ServerEndpoint {
         host: "localhost".into(),
         port,
         security: Security::Tls,
+        trusted_certificate: None,
     }
 }
 

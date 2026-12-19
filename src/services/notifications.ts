@@ -6,6 +6,7 @@ import type { Href } from 'expo-router';
 import { mailCore } from '@/core/mailCore';
 import { UNIFIED_SCOPE } from '@/core/queryClient';
 import { notifiedCategories } from '@/features/categories/categories';
+import { isInAllInboxes } from '@/features/mailboxes/mailboxPresentation';
 import { indexMailboxes, swipeAction, type SwipeChoice } from '@/features/threads/threadActions';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { displayName } from '@/utils/addresses';
@@ -29,9 +30,7 @@ export async function ensureNewMailChannel(): Promise<void> {
 }
 
 export function inboxUnreadCount(mailboxes: Mailbox[]): number {
-  return mailboxes
-    .filter((mailbox) => mailbox.role === MailboxRole.Inbox)
-    .reduce((total, mailbox) => total + mailbox.unreadCount, 0);
+  return mailboxes.filter(isInAllInboxes).reduce((total, mailbox) => total + mailbox.unreadCount, 0);
 }
 
 export function updateBadge(unread: number): Promise<boolean> {

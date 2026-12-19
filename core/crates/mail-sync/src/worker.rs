@@ -6,25 +6,31 @@ use std::time::{Duration, Instant};
 
 use mail_model::{
     Account, Authentication, CoreEvent, Credential, Error, FetchedMessage, Mailbox, MailboxRole,
-    RenderedBody, Result, SyncErrorKind, SyncStatus, now_millis,
+    RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::certificates::{
+    BlockedServers, server_for_operation, untrusted_as_network_for_oauth, untrusted_status,
+};
 use crate::credentials::{self, TokenCache};
 use crate::events::Events;
 use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
 
 const FETCH_BATCH_SIZE: usize = 50;
+const MESSAGE_ID_SEARCH_BATCH_SIZE: usize = 20;
 const RECLASSIFY_BATCHES: usize = 20;
 const CONNECTION_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const CONNECTION_CHECK_AFTER_MS: i64 = 30 * 1000;
 const MAILBOX_LIST_MAX_AGE: Duration = Duration::from_secs(15 * 60);
 const FLAG_RESYNC_INTERVAL_MS: i64 = 5 * 60 * 1000;
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
+const ATTACHMENT_CACHE_TTL: Duration = Duration::from_millis(ONE_DAY_MS as u64);
 const SYNC_WINDOW_MS: i64 = 30 * ONE_DAY_MS;
 const MAX_ACTIVE_MAILBOXES: usize = 5;
+const MAX_REFUSALS: u32 = 6;
 
 pub enum Command {
     Sync {
@@ -54,6 +60,10 @@ pub enum Command {
     SyncInboxes {
         reply: oneshot::Sender<()>,
     },
+    SyncAddedFolder {
+        mailbox_id: i64,
+    },
+    Unblock,
 }
 
 pub type Secret = Arc<RwLock<Option<String>>>;
@@ -69,13 +79,17 @@ pub struct Worker {
     pub events: Events,
     pub receiver: mpsc::UnboundedReceiver<Command>,
     pub heartbeat: Heartbeat,
+    pub blocked_servers: Arc<BlockedServers>,
     deferred: VecDeque<Command>,
     connection: Option<ImapConnection>,
     connection_used_at: i64,
     active_mailboxes: VecDeque<i64>,
+    pin_active_mailboxes: bool,
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
+    last_status: Option<SyncStatus>,
     synced_at: Option<i64>,
+    operations_paused_until: i64,
 }
 
 impl Worker {
@@ -97,13 +111,17 @@ impl Worker {
             events,
             receiver,
             heartbeat: Heartbeat::default(),
+            blocked_servers: Arc::default(),
             deferred: VecDeque::new(),
             connection: None,
             connection_used_at: 0,
             active_mailboxes: VecDeque::new(),
+            pin_active_mailboxes: true,
             mailbox_list_refreshed_at: None,
             failed: false,
+            last_status: None,
             synced_at: None,
+            operations_paused_until: 0,
         }
     }
 
@@ -113,13 +131,14 @@ impl Worker {
                 Some(command) => command,
                 None => {
                     let retry_delay = self.next_retry_delay();
+                    let idle_delay = idle_disconnect_delay(self.connection_used_at, now_millis());
                     tokio::select! {
                         command = self.receiver.recv() => match command {
                             Some(command) => command,
                             None => break,
                         },
                         _ = tokio::time::sleep(retry_delay.unwrap_or_default()), if retry_delay.is_some() => Command::DrainOperations,
-                        _ = tokio::time::sleep(CONNECTION_IDLE_TIMEOUT), if self.connection.is_some() => Command::Disconnect,
+                        _ = tokio::time::sleep(idle_delay), if self.connection.is_some() => Command::Disconnect,
                     }
                 }
             };
@@ -184,14 +203,12 @@ impl Worker {
             },
             Command::Disconnect => self.disconnect().await,
             Command::SyncInboxes { reply } => {
-                let inboxes = self
-                    .store
-                    .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
-                    .ok()
-                    .flatten()
-                    .map(|inbox| vec![inbox.id]);
-                self.sync(inboxes, true).await;
+                self.sync_unpinned(self.inbox_syncs()).await;
                 let _ = reply.send(());
+            }
+            Command::SyncAddedFolder { mailbox_id } => {
+                self.sync_unpinned(vec![(Some(vec![mailbox_id]), true)])
+                    .await;
             }
             urgent => self.handle_urgent(urgent).await,
         }
@@ -243,6 +260,7 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::Unblock => self.blocked_servers.clear(),
             other => self.deferred.push_back(other),
         }
     }
@@ -262,7 +280,8 @@ impl Worker {
                 }
                 command @ (Command::FetchBody { .. }
                 | Command::SaveAttachment { .. }
-                | Command::SaveSource { .. }) => self.handle_urgent(command).await,
+                | Command::SaveSource { .. }
+                | Command::Unblock) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -270,8 +289,8 @@ impl Worker {
 
     fn next_retry_delay(&self) -> Option<Duration> {
         let retry_at = self
-            .store
-            .next_operation_retry_at(&self.account.id)
+            .blocked_servers
+            .next_retry_at(&self.store, &self.account.id, self.operations_paused_until)
             .ok()
             .flatten()?;
         Some(Duration::from_millis(
@@ -314,12 +333,17 @@ impl Worker {
                 return Ok(connection);
             }
         }
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
+            return Err(Error::UntrustedCertificate(Box::new(certificate)));
+        }
         let credential = self.credential().await?;
-        proto_imap::connect(&self.account.imap, &self.account.username, &credential).await
+        proto_imap::connect(&self.account.imap, &self.account.username, &credential)
+            .await
+            .map_err(|error| untrusted_as_network_for_oauth(self.account.authentication, error))
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
-        if matches!(error, Error::Network(_) | Error::Auth) {
+        if breaks_connection(error) {
             self.connection = None;
         }
     }
@@ -330,7 +354,11 @@ impl Worker {
         }
     }
 
-    fn set_status(&self, status: SyncStatus) {
+    fn set_status(&mut self, status: SyncStatus) {
+        if self.last_status.as_ref() == Some(&status) {
+            return;
+        }
+        self.last_status = Some(status.clone());
         self.events.emit(CoreEvent::SyncState {
             account_id: self.account.id.clone(),
             status,
@@ -339,37 +367,53 @@ impl Worker {
 
     fn report(&mut self, error: Error) {
         self.forget_connection_on(&error);
-        let (kind, message) = match &error {
+        let status = match error {
+            Error::UntrustedCertificate(certificate) => {
+                self.blocked_servers.insert((*certificate).clone());
+                untrusted_status(certificate)
+            }
             Error::Auth => {
                 self.events.emit(CoreEvent::AuthRequired {
                     account_id: self.account.id.clone(),
                 });
-                (SyncErrorKind::Auth, error.to_string())
+                failed_status(SyncErrorKind::Auth, Error::Auth.to_string())
             }
-            Error::Network(message) => (SyncErrorKind::Network, message.clone()),
-            other => (SyncErrorKind::Server, other.to_string()),
+            Error::Network(message) => failed_status(SyncErrorKind::Network, message),
+            other => failed_status(SyncErrorKind::Server, other.to_string()),
         };
         self.failed = true;
-        self.set_status(SyncStatus::Failed { kind, message });
+        self.set_status(status);
+    }
+
+    fn report_success(&mut self) {
+        self.failed = false;
+        let status = self
+            .blocked_servers
+            .untrusted_status()
+            .unwrap_or(SyncStatus::Idle {
+                last_synced_at: self.synced_at,
+            });
+        self.set_status(status);
     }
 
     async fn sync(&mut self, mailbox_ids: Option<Vec<i64>>, force: bool) {
         if !self.has_secret() {
             return;
         }
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
+            self.report(Error::UntrustedCertificate(Box::new(certificate)));
+            return;
+        }
         self.set_status(SyncStatus::Syncing);
         let mut result = self.sync_once(mailbox_ids.clone(), force).await;
-        if matches!(result, Err(Error::Network(_))) {
+        if matches!(result, Err(Error::Network(_) | Error::Server(_))) {
             self.connection = None;
             result = self.sync_once(mailbox_ids, force).await;
         }
         match result {
             Ok(()) => {
-                self.failed = false;
                 self.synced_at = Some(now_millis());
-                self.set_status(SyncStatus::Idle {
-                    last_synced_at: self.synced_at,
-                });
+                self.report_success();
             }
             Err(error) => self.report(error),
         }
@@ -415,14 +459,49 @@ impl Worker {
         Ok(())
     }
 
+    async fn sync_unpinned(&mut self, syncs: Vec<(Option<Vec<i64>>, bool)>) {
+        self.pin_active_mailboxes = false;
+        for (ids, force) in syncs {
+            self.sync(ids, force).await;
+            if self.failed {
+                break;
+            }
+        }
+        self.pin_active_mailboxes = true;
+    }
+
+    fn inbox_syncs(&self) -> Vec<(Option<Vec<i64>>, bool)> {
+        let Ok(Some(inbox)) = self
+            .store
+            .mailbox_by_role(&self.account.id, MailboxRole::Inbox)
+        else {
+            return vec![(None, true)];
+        };
+        let mut syncs = vec![(Some(vec![inbox.id]), true)];
+        let folder_ids: Vec<i64> = self
+            .store
+            .list_mailboxes(Some(&self.account.id))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|mailbox| mailbox.in_unified && mailbox.selectable)
+            .map(|mailbox| mailbox.id)
+            .collect();
+        if !folder_ids.is_empty() {
+            syncs.push((Some(folder_ids), false));
+        }
+        syncs
+    }
+
     fn targets(&mut self, mailbox_ids: Option<Vec<i64>>) -> Result<Vec<Mailbox>> {
         let mailboxes = self.store.list_mailboxes(Some(&self.account.id))?;
         if let Some(ids) = mailbox_ids {
-            for id in &ids {
-                self.active_mailboxes.retain(|active| active != id);
-                self.active_mailboxes.push_front(*id);
+            if self.pin_active_mailboxes {
+                for id in &ids {
+                    self.active_mailboxes.retain(|active| active != id);
+                    self.active_mailboxes.push_front(*id);
+                }
+                self.active_mailboxes.truncate(MAX_ACTIVE_MAILBOXES);
             }
-            self.active_mailboxes.truncate(MAX_ACTIVE_MAILBOXES);
             return Ok(mailboxes
                 .into_iter()
                 .filter(|mailbox| ids.contains(&mailbox.id) && mailbox.selectable)
@@ -435,6 +514,7 @@ impl Worker {
                 mailbox
                     .role
                     .is_some_and(MailboxRole::is_synced_in_background)
+                    || mailbox.in_unified
                     || self.active_mailboxes.contains(&mailbox.id)
             })
             .collect())
@@ -454,7 +534,7 @@ impl Worker {
         }
         .await;
         self.beat();
-        if !matches!(result, Err(Error::Network(_) | Error::Auth)) {
+        if !result.as_ref().is_err_and(breaks_connection) {
             self.keep_connection(connection);
         }
         result
@@ -556,9 +636,12 @@ impl Worker {
                 window_start = window_start.min(date - ONE_DAY_MS);
             }
         }
+        let older_uids = self
+            .store
+            .local_uids_received_before(mailbox.id, window_start + ONE_DAY_MS)?;
         let server_uids: HashSet<u32> = self
             .with_imap(Some(remote_name), async |connection| {
-                connection.search_since(window_start).await
+                connection.search_since(window_start, &older_uids).await
             })
             .await?
             .into_iter()
@@ -622,6 +705,9 @@ impl Worker {
         let mut changed = !removed.is_empty();
         if !local_changes_pending {
             changed |= self.store.update_flags(mailbox.id, &updates)?;
+            changed |= self
+                .confirm_moved_in(mailbox, &local_uids, &server_uids)
+                .await?;
             changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
         }
         self.store.save_mailbox_sync_state(
@@ -642,6 +728,45 @@ impl Worker {
             self.events.mailboxes_changed([mailbox.id]);
         }
         Ok(true)
+    }
+
+    async fn confirm_moved_in(
+        &mut self,
+        mailbox: &Mailbox,
+        local_uids: &HashSet<u32>,
+        server_uids: &HashSet<u32>,
+    ) -> Result<bool> {
+        let message_ids = self.store.unconfirmed_message_ids(mailbox.id)?;
+        let mut found = HashSet::new();
+        for batch in message_ids.chunks(MESSAGE_ID_SEARCH_BATCH_SIZE) {
+            found.extend(
+                self.with_imap(Some(&mailbox.remote_name), async |connection| {
+                    connection.search_message_ids(batch).await
+                })
+                .await?,
+            );
+        }
+        let moved_in: Vec<u32> = found
+            .into_iter()
+            .filter(|uid| !local_uids.contains(uid) && !server_uids.contains(uid))
+            .collect();
+        let mut confirmed = false;
+        for batch in moved_in.chunks(FETCH_BATCH_SIZE) {
+            let summaries = self
+                .with_imap(Some(&mailbox.remote_name), async |connection| {
+                    connection.fetch_summaries(batch).await
+                })
+                .await?;
+            let messages: Vec<FetchedMessage> = summaries
+                .into_iter()
+                .filter(|summary| !summary.flags.deleted)
+                .map(fetched_message)
+                .collect();
+            self.store
+                .insert_messages(&self.account.id, mailbox.id, &messages)?;
+            confirmed |= !messages.is_empty();
+        }
+        Ok(confirmed)
     }
 
     async fn fetch_raw(&mut self, email_id: i64) -> Result<Vec<u8>> {
@@ -667,15 +792,31 @@ impl Worker {
         index: u32,
         directory: PathBuf,
     ) -> Result<String> {
+        let folder = directory.join(format!("{email_id}-{index}"));
+        let known = self.store.body(email_id).ok().flatten().and_then(|body| {
+            body.attachments
+                .into_iter()
+                .find(|item| item.index == index)
+        });
+        if let Some(item) = known {
+            let cached = folder.join(crate::safe_file_name(&item.filename));
+            if is_fresh(&cached, item.size) {
+                return Ok(cached.to_string_lossy().into_owned());
+            }
+        }
         let raw = self.fetch_raw(email_id).await?;
         let (filename, bytes) = mail_mime::attachment(&raw, index).ok_or(Error::NotFound)?;
         let safe_name = crate::safe_file_name(&filename);
-        let target = directory
-            .join(format!("{email_id}-{index}"))
-            .join(safe_name);
+        let target = folder.join(safe_name);
         let parent = target.parent().ok_or(Error::NotFound)?;
         std::fs::create_dir_all(parent).map_err(|error| Error::Storage(error.to_string()))?;
-        std::fs::write(&target, bytes).map_err(|error| Error::Storage(error.to_string()))?;
+        let partial = folder.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+        std::fs::write(&partial, bytes)
+            .and_then(|()| std::fs::rename(&partial, &target))
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&partial);
+                Error::Storage(error.to_string())
+            })?;
         Ok(target.to_string_lossy().into_owned())
     }
 
@@ -701,6 +842,12 @@ impl Worker {
         Ok(target.to_string_lossy().into_owned())
     }
 
+    fn holds_back(&self, kind: &str, now: i64) -> bool {
+        let server = server_for_operation(kind);
+        self.blocked_servers.contains(server)
+            || (server == ServerKind::Imap && now < self.operations_paused_until)
+    }
+
     pub async fn drain_operations(&mut self) -> Result<Vec<i64>> {
         if !self.has_secret() {
             return Ok(Vec::new());
@@ -709,6 +856,9 @@ impl Worker {
         let mut drafts_saved = false;
         let mut completed = false;
         for pending in self.store.due_operations(&self.account.id, now_millis())? {
+            if self.holds_back(&pending.kind, now_millis()) {
+                continue;
+            }
             let Some(payload) = self.store.begin_operation(pending.id)? else {
                 continue;
             };
@@ -730,43 +880,57 @@ impl Worker {
                 }
                 Err(error @ (Error::Network(_) | Error::Auth)) => {
                     let attempts = pending.attempts + 1;
-                    self.store.postpone_operation(
+                    operations::postpone(
+                        &self.store,
+                        &self.account.id,
                         pending.id,
+                        &operation,
                         attempts,
                         now_millis() + operations::backoff_ms(attempts),
                         &error.to_string(),
                     )?;
                     return Err(error);
                 }
+                Err(error @ Error::UntrustedCertificate(_)) => {
+                    operations::postpone(
+                        &self.store,
+                        &self.account.id,
+                        pending.id,
+                        &operation,
+                        pending.attempts,
+                        now_millis(),
+                        &error.to_string(),
+                    )?;
+                    self.report(error);
+                }
                 Err(error) => {
                     let attempts = pending.attempts + 1;
-                    if attempts >= MAX_ATTEMPTS
-                        || matches!(
-                            error,
-                            Error::Server(_) | Error::InvalidInput(_) | Error::NotFound
-                        )
-                    {
+                    if gives_up(&operation, &error, attempts) {
                         self.store.fail_operation(pending.id, &error.to_string())?;
                         self.events.emit(CoreEvent::OpFailed {
                             account_id: self.account.id.clone(),
                             message: error.to_string(),
                         });
                     } else {
-                        self.store.postpone_operation(
+                        let retry_at = now_millis() + operations::backoff_ms(attempts);
+                        operations::postpone(
+                            &self.store,
+                            &self.account.id,
                             pending.id,
+                            &operation,
                             attempts,
-                            now_millis() + operations::backoff_ms(attempts),
+                            retry_at,
                             &error.to_string(),
                         )?;
+                        if matches!(error, Error::Server(_)) {
+                            self.operations_paused_until = retry_at;
+                        }
                     }
                 }
             }
         }
         if completed && self.failed {
-            self.failed = false;
-            self.set_status(SyncStatus::Idle {
-                last_synced_at: self.synced_at,
-            });
+            self.report_success();
         }
         if !changed_mailboxes.is_empty() {
             for mailbox_id in &changed_mailboxes {
@@ -892,7 +1056,10 @@ impl Worker {
                     recipients,
                     raw.as_bytes(),
                 )
-                .await;
+                .await
+                .map_err(|error| {
+                    untrusted_as_network_for_oauth(self.account.authentication, error)
+                });
                 let filed_by_server = match sent {
                     Ok(()) => self.account.is_gmail(),
                     Err(error) if sends_through_graph(self.account.authentication, &error) => {
@@ -969,6 +1136,34 @@ fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
     }
 }
 
+fn idle_disconnect_delay(used_at: i64, now: i64) -> Duration {
+    let unused_for = Duration::from_millis(now.saturating_sub(used_at).max(0) as u64);
+    CONNECTION_IDLE_TIMEOUT.saturating_sub(unused_for)
+}
+
+fn failed_status(kind: SyncErrorKind, message: String) -> SyncStatus {
+    SyncStatus::Failed {
+        kind,
+        message,
+        certificate: None,
+    }
+}
+
+fn breaks_connection(error: &Error) -> bool {
+    matches!(error, Error::Network(_) | Error::Auth | Error::Server(_))
+}
+
+fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
+    attempts >= MAX_ATTEMPTS
+        || match error {
+            Error::Server(_) => {
+                attempts >= MAX_REFUSALS || !matches!(operation, Operation::SetKeywords { .. })
+            }
+            Error::InvalidInput(_) | Error::NotFound => true,
+            _ => false,
+        }
+}
+
 fn retry_on_new_connection<T>(result: &Result<T>) -> bool {
     matches!(result, Err(Error::NotFound | Error::Network(_)))
 }
@@ -994,6 +1189,15 @@ fn group_by_mailbox(sources: &[Source]) -> BTreeMap<i64, Vec<u32>> {
         }
     }
     groups
+}
+
+fn is_fresh(path: &std::path::Path, size: u64) -> bool {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|meta| meta.is_file() && size > 0 && meta.len() == size)
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|modified| modified.elapsed().ok())
+        .is_some_and(|age| age < ATTACHMENT_CACHE_TTL)
 }
 
 fn sends_through_graph(authentication: Authentication, error: &Error) -> bool {
