@@ -357,6 +357,8 @@
     "languageHint": "As datas e os textos seguem este idioma.",
     "loadRemoteImages": "Carregar imagens remotas",
     "loadRemoteImagesHint": "As imagens remotas podem indicar aos remetentes quando abre as mensagens deles.",
+    "translation": "Tradução",
+    "translationHint": "Propõe traduzir as mensagens escritas num idioma diferente do da app. No iPhone, a Apple traduz no dispositivo; no Android, é a sua app de tradução.",
     "notifications": "Notificações",
     "notificationsDenied": "As notificações do Open Mailbox estão desativadas nas definições do sistema.",
     "notificationsOff": "Desativadas",

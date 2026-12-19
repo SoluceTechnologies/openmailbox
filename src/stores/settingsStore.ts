@@ -53,6 +53,7 @@ interface SettingsState {
   hapticsEnabled: boolean;
   reduceMotion: boolean;
   loadRemoteImages: boolean;
+  translationEnabled: boolean;
   contactPictures: boolean;
   previewLines: PreviewLines;
   sentFromFooter: boolean;
@@ -80,6 +81,7 @@ interface SettingsState {
   setTimeFormat: (timeFormat: TimeFormat) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
+  setTranslationEnabled: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
   setPreviewLines: (lines: PreviewLines) => void;
   setSentFromFooter: (enabled: boolean) => void;
@@ -115,6 +117,7 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       reduceMotion: false,
       loadRemoteImages: false,
+      translationEnabled: false,
       contactPictures: true,
       previewLines: 2,
       sentFromFooter: true,
@@ -142,6 +145,7 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeFormat: (timeFormat) => set({ timeFormat }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
+      setTranslationEnabled: (translationEnabled) => set({ translationEnabled }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
       setPreviewLines: (previewLines) => set({ previewLines }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
@@ -228,6 +232,7 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        translationEnabled,
         contactPictures,
         previewLines,
         sentFromFooter,
@@ -257,6 +262,7 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        translationEnabled,
         contactPictures,
         previewLines,
         sentFromFooter,

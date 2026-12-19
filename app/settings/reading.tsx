@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, TextAlignStart, Tags } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Languages, TextAlignStart, Tags } from 'lucide-react-native';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
@@ -68,6 +68,8 @@ export default function ReadingSettingsScreen() {
   const { colors } = useTheme();
   const loadRemoteImages = useSettingsStore((state) => state.loadRemoteImages);
   const setLoadRemoteImages = useSettingsStore((state) => state.setLoadRemoteImages);
+  const translationEnabled = useSettingsStore((state) => state.translationEnabled);
+  const setTranslationEnabled = useSettingsStore((state) => state.setTranslationEnabled);
   const categoriesEnabled = useSettingsStore((state) => state.categoriesEnabled);
   const setCategoriesEnabled = useSettingsStore((state) => state.setCategoriesEnabled);
   const contactPictures = useSettingsStore((state) => state.contactPictures);
@@ -111,6 +113,14 @@ export default function ReadingSettingsScreen() {
           title={t('settings.loadRemoteImages')}
           leading={<ImageOff size={22} color={colors.primary} />}
           trailing={<Toggle value={loadRemoteImages} onValueChange={setLoadRemoteImages} accessibilityLabel={t('settings.loadRemoteImages')} />}
+        />
+      </FormSection>
+
+      <FormSection footer={t('settings.translationHint')}>
+        <ListRow
+          title={t('settings.translation')}
+          leading={<Languages size={22} color={colors.primary} />}
+          trailing={<Toggle value={translationEnabled} onValueChange={setTranslationEnabled} accessibilityLabel={t('settings.translation')} />}
         />
       </FormSection>
 

@@ -357,6 +357,8 @@
     "languageHint": "日期和文字将使用此语言。",
     "loadRemoteImages": "加载远程图片",
     "loadRemoteImagesHint": "远程图片可能会让发件人知道你打开了邮件。",
+    "translation": "翻译",
+    "translationHint": "当邮件所用语言与应用语言不同时，提供翻译。在 iPhone 上由 Apple 在设备上翻译；在 Android 上由你的翻译应用完成。",
     "notifications": "通知",
     "notificationsDenied": "Open Mailbox 的通知已在系统设置中关闭。",
     "notificationsOff": "已关闭",

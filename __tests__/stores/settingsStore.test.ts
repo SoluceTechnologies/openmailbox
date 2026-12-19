@@ -121,4 +121,14 @@ describe('settings store', () => {
     await useSettingsStore.persist.rehydrate();
     expect(useSettingsStore.getState().previewLines).toBe(2);
   });
+
+  it('translation_is_off_by_default', () => {
+    expect(useSettingsStore.getState().translationEnabled).toBe(false);
+  });
+
+  it('a_saved_store_without_the_setting_rehydrates_to_off', async () => {
+    storage.set('settings-store', JSON.stringify({ state: { silencedAccountIds: [] }, version: 1 }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().translationEnabled).toBe(false);
+  });
 });
