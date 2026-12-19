@@ -1,5 +1,6 @@
 use mail_model::{
-    Account, Authentication, Error, Result, Security, ServerConfig, ServerEndpoint, now_millis,
+    Account, Authentication, Error, Result, Security, ServerConfig, ServerEndpoint, ServerKind,
+    now_millis,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -8,7 +9,8 @@ use crate::{StorageResult, Store};
 const ACCOUNT_COLOR_COUNT: u32 = 11;
 
 const ACCOUNT_COLUMNS: &str = "id, email, display_name, username, imap_host, imap_port, imap_security, \
-     smtp_host, smtp_port, smtp_security, color, created_at, authentication, oauth_server, smtp_username";
+     smtp_host, smtp_port, smtp_security, color, created_at, authentication, oauth_server, smtp_username, \
+     imap_certificate, smtp_certificate";
 
 pub(crate) fn advance_notified(connection: &Connection, account_id: &str) -> Result<()> {
     let now = now_millis();
@@ -57,11 +59,13 @@ fn account_from_row(row: &Row) -> rusqlite::Result<Account> {
             host: row.get(4)?,
             port: row.get(5)?,
             security: Security::parse(&row.get::<_, String>(6)?),
+            trusted_certificate: row.get(15)?,
         },
         smtp: ServerEndpoint {
             host: row.get(7)?,
             port: row.get(8)?,
             security: Security::parse(&row.get::<_, String>(9)?),
+            trusted_certificate: row.get(16)?,
         },
         color: row.get(10)?,
         created_at: row.get(11)?,
@@ -107,7 +111,7 @@ impl Store {
         self.write(|transaction| {
             transaction
                 .execute(
-                    &format!("INSERT INTO account ({ACCOUNT_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"),
+                    &format!("INSERT INTO account ({ACCOUNT_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"),
                     params![
                         account.id,
                         account.email,
@@ -127,6 +131,8 @@ impl Store {
                             .as_ref()
                             .and_then(|server| serde_json::to_string(server).ok()),
                         account.smtp_username,
+                        account.imap.trusted_certificate,
+                        account.smtp.trusted_certificate,
                     ],
                 )
                 .storage()?;
@@ -219,7 +225,8 @@ impl Store {
                 .execute(
                     "UPDATE account SET username = ?2, smtp_username = ?3,
                        imap_host = ?4, imap_port = ?5, imap_security = ?6,
-                       smtp_host = ?7, smtp_port = ?8, smtp_security = ?9
+                       smtp_host = ?7, smtp_port = ?8, smtp_security = ?9,
+                       imap_certificate = ?10, smtp_certificate = ?11
                      WHERE id = ?1",
                     params![
                         account_id,
@@ -231,9 +238,32 @@ impl Store {
                         servers.smtp.host,
                         servers.smtp.port,
                         servers.smtp.security.as_str(),
+                        servers.imap.trusted_certificate,
+                        servers.smtp.trusted_certificate,
                     ],
                 )
                 .storage()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_trusted_certificate(
+        &self,
+        account_id: &str,
+        server: ServerKind,
+        sha256: Option<&str>,
+    ) -> Result<()> {
+        let statement = match server {
+            ServerKind::Imap => "UPDATE account SET imap_certificate = ?2 WHERE id = ?1",
+            ServerKind::Smtp => "UPDATE account SET smtp_certificate = ?2 WHERE id = ?1",
+        };
+        self.write(|transaction| {
+            let changed = transaction
+                .execute(statement, params![account_id, sha256])
+                .storage()?;
+            if changed == 0 {
+                return Err(Error::NotFound);
+            }
             Ok(())
         })
     }

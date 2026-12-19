@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "请输入有效的邮箱地址。",
     "identityExists": "此账号已从这个地址发信。",
     "syncNow": "检查新邮件",
+    "reviewCertificate": "查看证书",
     "serverSettings": "服务器设置",
     "unchanged": "未更改",
     "saveServers": "保存"
@@ -110,6 +111,20 @@
     "promotions": "推广",
     "transactions": "交易",
     "updates": "动态"
+  },
+  "certificateTrust": {
+    "title": "无法验证服务器身份",
+    "changedTitle": "证书已更改",
+    "body": "Open Mailbox 无法验证 {{host}} 的身份。",
+    "changedBody": "{{host}} 的证书与你之前信任的证书不同。服务器续订证书或有人拦截连接时会出现这种情况。",
+    "fingerprint": "SHA-256 指纹",
+    "issuedTo": "颁发给",
+    "issuedBy": "颁发者",
+    "validFrom": "生效时间",
+    "validUntil": "过期时间",
+    "warning": "仅当此指纹与服务器管理员提供的指纹一致时才继续。",
+    "trust": "信任",
+    "cancel": "取消"
   },
   "colors": {
     "black": "黑色",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "需要密码",
+    "certificateChanged": "证书已更改",
+    "certificateUntrusted": "无法验证服务器",
     "failed": "无法连接服务器",
     "offline": "离线",
     "syncing": "正在检查邮件…",

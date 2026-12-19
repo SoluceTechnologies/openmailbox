@@ -6,12 +6,15 @@ use std::time::{Duration, Instant};
 
 use mail_model::{
     Account, Authentication, CoreEvent, Credential, Error, FetchedMessage, Mailbox, MailboxRole,
-    RenderedBody, Result, SyncErrorKind, SyncStatus, now_millis,
+    RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::certificates::{
+    BlockedServers, server_for_operation, untrusted_as_network_for_oauth, untrusted_status,
+};
 use crate::credentials::{self, TokenCache};
 use crate::events::Events;
 use crate::operations::{self, MAX_ATTEMPTS, Operation, Source};
@@ -58,6 +61,7 @@ pub enum Command {
     SyncAddedFolder {
         mailbox_id: i64,
     },
+    Unblock,
 }
 
 pub type Secret = Arc<RwLock<Option<String>>>;
@@ -73,6 +77,7 @@ pub struct Worker {
     pub events: Events,
     pub receiver: mpsc::UnboundedReceiver<Command>,
     pub heartbeat: Heartbeat,
+    pub blocked_servers: Arc<BlockedServers>,
     deferred: VecDeque<Command>,
     connection: Option<ImapConnection>,
     connection_used_at: i64,
@@ -80,6 +85,7 @@ pub struct Worker {
     pin_active_mailboxes: bool,
     mailbox_list_refreshed_at: Option<Instant>,
     failed: bool,
+    last_status: Option<SyncStatus>,
     synced_at: Option<i64>,
     operations_paused_until: i64,
 }
@@ -103,6 +109,7 @@ impl Worker {
             events,
             receiver,
             heartbeat: Heartbeat::default(),
+            blocked_servers: Arc::default(),
             deferred: VecDeque::new(),
             connection: None,
             connection_used_at: 0,
@@ -110,6 +117,7 @@ impl Worker {
             pin_active_mailboxes: true,
             mailbox_list_refreshed_at: None,
             failed: false,
+            last_status: None,
             synced_at: None,
             operations_paused_until: 0,
         }
@@ -250,6 +258,7 @@ impl Worker {
                 }
                 let _ = reply.send(result);
             }
+            Command::Unblock => self.blocked_servers.clear(),
             other => self.deferred.push_back(other),
         }
     }
@@ -269,7 +278,8 @@ impl Worker {
                 }
                 command @ (Command::FetchBody { .. }
                 | Command::SaveAttachment { .. }
-                | Command::SaveSource { .. }) => self.handle_urgent(command).await,
+                | Command::SaveSource { .. }
+                | Command::Unblock) => self.handle_urgent(command).await,
                 other => self.deferred.push_back(other),
             }
         }
@@ -277,8 +287,8 @@ impl Worker {
 
     fn next_retry_delay(&self) -> Option<Duration> {
         let retry_at = self
-            .store
-            .next_operation_retry_at(&self.account.id)
+            .blocked_servers
+            .next_retry_at(&self.store, &self.account.id)
             .ok()
             .flatten()?
             .max(self.operations_paused_until);
@@ -322,8 +332,13 @@ impl Worker {
                 return Ok(connection);
             }
         }
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
+            return Err(Error::UntrustedCertificate(Box::new(certificate)));
+        }
         let credential = self.credential().await?;
-        proto_imap::connect(&self.account.imap, &self.account.username, &credential).await
+        proto_imap::connect(&self.account.imap, &self.account.username, &credential)
+            .await
+            .map_err(|error| untrusted_as_network_for_oauth(self.account.authentication, error))
     }
 
     fn forget_connection_on(&mut self, error: &Error) {
@@ -338,7 +353,11 @@ impl Worker {
         }
     }
 
-    fn set_status(&self, status: SyncStatus) {
+    fn set_status(&mut self, status: SyncStatus) {
+        if self.last_status.as_ref() == Some(&status) {
+            return;
+        }
+        self.last_status = Some(status.clone());
         self.events.emit(CoreEvent::SyncState {
             account_id: self.account.id.clone(),
             status,
@@ -347,22 +366,41 @@ impl Worker {
 
     fn report(&mut self, error: Error) {
         self.forget_connection_on(&error);
-        let (kind, message) = match &error {
+        let status = match error {
+            Error::UntrustedCertificate(certificate) => {
+                self.blocked_servers.insert((*certificate).clone());
+                untrusted_status(certificate)
+            }
             Error::Auth => {
                 self.events.emit(CoreEvent::AuthRequired {
                     account_id: self.account.id.clone(),
                 });
-                (SyncErrorKind::Auth, error.to_string())
+                failed_status(SyncErrorKind::Auth, Error::Auth.to_string())
             }
-            Error::Network(message) => (SyncErrorKind::Network, message.clone()),
-            other => (SyncErrorKind::Server, other.to_string()),
+            Error::Network(message) => failed_status(SyncErrorKind::Network, message),
+            other => failed_status(SyncErrorKind::Server, other.to_string()),
         };
         self.failed = true;
-        self.set_status(SyncStatus::Failed { kind, message });
+        self.set_status(status);
+    }
+
+    fn report_success(&mut self) {
+        self.failed = false;
+        let status = self
+            .blocked_servers
+            .untrusted_status()
+            .unwrap_or(SyncStatus::Idle {
+                last_synced_at: self.synced_at,
+            });
+        self.set_status(status);
     }
 
     async fn sync(&mut self, mailbox_ids: Option<Vec<i64>>, force: bool) {
         if !self.has_secret() {
+            return;
+        }
+        if let Some(certificate) = self.blocked_servers.certificate(ServerKind::Imap) {
+            self.report(Error::UntrustedCertificate(Box::new(certificate)));
             return;
         }
         self.set_status(SyncStatus::Syncing);
@@ -373,11 +411,8 @@ impl Worker {
         }
         match result {
             Ok(()) => {
-                self.failed = false;
                 self.synced_at = Some(now_millis());
-                self.set_status(SyncStatus::Idle {
-                    last_synced_at: self.synced_at,
-                });
+                self.report_success();
             }
             Err(error) => self.report(error),
         }
@@ -753,6 +788,12 @@ impl Worker {
         let mut drafts_saved = false;
         let mut completed = false;
         for pending in self.store.due_operations(&self.account.id, now_millis())? {
+            if self
+                .blocked_servers
+                .contains(server_for_operation(&pending.kind))
+            {
+                continue;
+            }
             let Some(payload) = self.store.begin_operation(pending.id)? else {
                 continue;
             };
@@ -785,6 +826,18 @@ impl Worker {
                     )?;
                     return Err(error);
                 }
+                Err(error @ Error::UntrustedCertificate(_)) => {
+                    operations::postpone(
+                        &self.store,
+                        &self.account.id,
+                        pending.id,
+                        &operation,
+                        pending.attempts,
+                        now_millis(),
+                        &error.to_string(),
+                    )?;
+                    self.report(error);
+                }
                 Err(error) => {
                     let attempts = pending.attempts + 1;
                     if gives_up(&operation, &error, attempts) {
@@ -813,10 +866,7 @@ impl Worker {
             }
         }
         if completed && self.failed {
-            self.failed = false;
-            self.set_status(SyncStatus::Idle {
-                last_synced_at: self.synced_at,
-            });
+            self.report_success();
         }
         if !changed_mailboxes.is_empty() {
             for mailbox_id in &changed_mailboxes {
@@ -942,7 +992,10 @@ impl Worker {
                     recipients,
                     raw.as_bytes(),
                 )
-                .await;
+                .await
+                .map_err(|error| {
+                    untrusted_as_network_for_oauth(self.account.authentication, error)
+                });
                 let filed_by_server = match sent {
                     Ok(()) => self.account.is_gmail(),
                     Err(error) if sends_through_graph(self.account.authentication, &error) => {
@@ -1022,6 +1075,14 @@ fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
 fn idle_disconnect_delay(used_at: i64, now: i64) -> Duration {
     let unused_for = Duration::from_millis(now.saturating_sub(used_at).max(0) as u64);
     CONNECTION_IDLE_TIMEOUT.saturating_sub(unused_for)
+}
+
+fn failed_status(kind: SyncErrorKind, message: String) -> SyncStatus {
+    SyncStatus::Failed {
+        kind,
+        message,
+        certificate: None,
+    }
 }
 
 fn breaks_connection(error: &Error) -> bool {

@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Inserisci un indirizzo email valido.",
     "identityExists": "Questo account invia già da questo indirizzo.",
     "syncNow": "Controlla nuova posta",
+    "reviewCertificate": "Controlla certificato",
     "serverSettings": "Impostazioni server",
     "unchanged": "Invariata",
     "saveServers": "Salva"
@@ -110,6 +111,20 @@
     "promotions": "Promozioni",
     "transactions": "Transazioni",
     "updates": "Aggiornamenti"
+  },
+  "certificateTrust": {
+    "title": "Impossibile verificare l'identità del server",
+    "changedTitle": "Certificato modificato",
+    "body": "Open Mailbox non può verificare l'identità di {{host}}.",
+    "changedBody": "Il certificato di {{host}} è diverso da quello di cui ti sei fidato. Succede quando il server rinnova il certificato o quando qualcuno intercetta la connessione.",
+    "fingerprint": "Impronta SHA-256",
+    "issuedTo": "Rilasciato a",
+    "issuedBy": "Rilasciato da",
+    "validFrom": "Inizio validità",
+    "validUntil": "Fine validità",
+    "warning": "Continua solo se questa impronta corrisponde a quella fornita dall'amministratore del server.",
+    "trust": "Fidati",
+    "cancel": "Annulla"
   },
   "colors": {
     "black": "Nero",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Password richiesta",
+    "certificateChanged": "Certificato modificato",
+    "certificateUntrusted": "Impossibile verificare il server",
     "failed": "Impossibile connettersi al server",
     "offline": "Offline",
     "syncing": "Controllo nuova posta…",

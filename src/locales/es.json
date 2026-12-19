@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Introduce una dirección de correo válida.",
     "identityExists": "Esta cuenta ya envía desde esta dirección.",
     "syncNow": "Buscar correo nuevo",
+    "reviewCertificate": "Revisar certificado",
     "serverSettings": "Ajustes del servidor",
     "unchanged": "Sin cambios",
     "saveServers": "Guardar"
@@ -110,6 +111,20 @@
     "promotions": "Promociones",
     "transactions": "Transacciones",
     "updates": "Actualizaciones"
+  },
+  "certificateTrust": {
+    "title": "No se puede verificar la identidad del servidor",
+    "changedTitle": "El certificado ha cambiado",
+    "body": "Open Mailbox no puede verificar la identidad de {{host}}.",
+    "changedBody": "El certificado de {{host}} es distinto del que marcaste como de confianza. Esto ocurre cuando el servidor renueva su certificado o cuando alguien intercepta la conexión.",
+    "fingerprint": "Huella digital SHA-256",
+    "issuedTo": "Emitido para",
+    "issuedBy": "Emitido por",
+    "validFrom": "Válido desde",
+    "validUntil": "Válido hasta",
+    "warning": "Continúa solo si esta huella coincide con la que te dio el administrador del servidor.",
+    "trust": "Confiar",
+    "cancel": "Cancelar"
   },
   "colors": {
     "black": "Negro",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Se necesita la contraseña",
+    "certificateChanged": "El certificado ha cambiado",
+    "certificateUntrusted": "No se puede verificar el servidor",
     "failed": "No se puede conectar con el servidor",
     "offline": "Sin conexión",
     "syncing": "Buscando correo…",

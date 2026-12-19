@@ -7,9 +7,9 @@ use mail_model::{
 use super::*;
 use crate::test_support::account;
 
-struct Fixture {
-    engine: Arc<Engine>,
-    _runtime: tokio::runtime::Runtime,
+pub(crate) struct Fixture {
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) runtime: tokio::runtime::Runtime,
 }
 
 impl Fixture {
@@ -30,13 +30,10 @@ impl Fixture {
             })
             .collect();
         engine.store.replace_mailboxes("alice", &mailboxes).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
-    fn id(&self, role: MailboxRole) -> i64 {
+    pub(crate) fn id(&self, role: MailboxRole) -> i64 {
         self.engine
             .store
             .mailbox_by_role("alice", role)
@@ -45,7 +42,7 @@ impl Fixture {
             .id
     }
 
-    fn deliver(&self, mailbox_id: i64, uid: u32) -> (i64, Vec<i64>) {
+    pub(crate) fn deliver(&self, mailbox_id: i64, uid: u32) -> (i64, Vec<i64>) {
         let headers = ParsedHeaders {
             message_id: Some(format!("{uid}@example.org")),
             from: vec![Address {
@@ -82,8 +79,8 @@ impl Fixture {
         deliver_to(&self.engine.store, "alice", uid, received_at, seen);
     }
 
-    fn check(&self) -> Vec<NewMessage> {
-        self._runtime
+    pub(crate) fn check(&self) -> Vec<NewMessage> {
+        self.runtime
             .block_on(self.engine.check_new_mail(Duration::from_secs(5)))
             .unwrap()
     }
@@ -131,13 +128,10 @@ impl Fixture {
             }
         }
         let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
-    fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {
+    pub(crate) fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
         self.engine
@@ -168,7 +162,7 @@ impl Fixture {
     }
 }
 
-fn wait_for(condition: impl Fn() -> bool) {
+pub(crate) fn wait_for(condition: impl Fn() -> bool) {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !condition() {
         assert!(
@@ -581,7 +575,7 @@ fn move_messages_from_trash_deletes_only_the_trash_copy() {
     assert_eq!(fixture.threads(inbox), vec![thread_id]);
 }
 
-fn draft_with(attachments: Vec<OutgoingAttachment>) -> Draft {
+pub(crate) fn draft_with(attachments: Vec<OutgoingAttachment>) -> Draft {
     Draft {
         account_id: "alice".into(),
         to: vec![Address {
@@ -1232,6 +1226,7 @@ fn an_unreachable_account_does_not_hide_the_others() {
             host: "127.0.0.1".into(),
             port: 9,
             security: mail_model::Security::Tls,
+            trusted_certificate: None,
         };
         store.insert_account(&unreachable).unwrap();
         store.insert_account(&account("alice")).unwrap();
@@ -1290,6 +1285,7 @@ fn an_address_already_added_is_refused_before_connecting() {
         host: "unreachable.invalid".into(),
         port: 993,
         security: mail_model::Security::Tls,
+        trusted_certificate: None,
     };
     let config = AccountConfig {
         email: " Carol@Example.com ".into(),

@@ -12,6 +12,7 @@ fn endpoint(port: u16) -> ServerEndpoint {
         host: "localhost".into(),
         port,
         security: Security::Tls,
+        trusted_certificate: None,
     }
 }
 
@@ -1592,6 +1593,7 @@ async fn a_dropped_connection_does_not_fail_the_next_change() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -1665,6 +1667,7 @@ async fn a_change_that_goes_through_later_clears_the_failure() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -1872,6 +1875,7 @@ async fn a_connection_the_server_keeps_refusing_is_replaced_within_the_same_sync
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -1968,6 +1972,7 @@ async fn a_flag_change_the_server_refuses_is_sent_again() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },
@@ -2046,6 +2051,7 @@ async fn a_server_refusing_flag_changes_sees_one_per_backoff() {
                     host: "localhost".into(),
                     port: proxy.port,
                     security: Security::Tls,
+                    trusted_certificate: None,
                 },
                 smtp: endpoint(3465),
             },

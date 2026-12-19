@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Voer een geldig e-mailadres in.",
     "identityExists": "Dit account verstuurt al vanaf dit adres.",
     "syncNow": "Haal nieuwe e-mail op",
+    "reviewCertificate": "Bekijk certificaat",
     "serverSettings": "Serverinstellingen",
     "unchanged": "Ongewijzigd",
     "saveServers": "Bewaar"
@@ -110,6 +111,20 @@
     "promotions": "Promoties",
     "transactions": "Transacties",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Kan identiteit van server niet verifiëren",
+    "changedTitle": "Certificaat gewijzigd",
+    "body": "Open Mailbox kan de identiteit van {{host}} niet verifiëren.",
+    "changedBody": "Het certificaat van {{host}} verschilt van het certificaat dat je hebt vertrouwd. Dit gebeurt als de server zijn certificaat vernieuwt, of als iemand de verbinding onderschept.",
+    "fingerprint": "SHA-256-vingerafdruk",
+    "issuedTo": "Uitgegeven aan",
+    "issuedBy": "Uitgegeven door",
+    "validFrom": "Geldig vanaf",
+    "validUntil": "Geldig tot",
+    "warning": "Ga alleen verder als deze vingerafdruk overeenkomt met de vingerafdruk die je van je serverbeheerder hebt gekregen.",
+    "trust": "Vertrouw",
+    "cancel": "Annuleer"
   },
   "colors": {
     "black": "Zwart",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Wachtwoord vereist",
+    "certificateChanged": "Certificaat gewijzigd",
+    "certificateUntrusted": "Kan server niet verifiëren",
     "failed": "Kan geen verbinding maken met de server",
     "offline": "Offline",
     "syncing": "Nieuwe e-mail ophalen…",

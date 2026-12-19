@@ -1,7 +1,8 @@
-use mail_model::{Authentication, Security, ServerConfig, ServerEndpoint};
+use mail_model::{Authentication, Error, Security, ServerConfig, ServerEndpoint, ServerKind};
 
 use super::ACCOUNT_COLOR_COUNT;
 
+use crate::Store;
 use crate::test_support::{account, store};
 
 #[test]
@@ -122,11 +123,13 @@ fn an_account_takes_new_server_settings() {
             host: "mail.example.org".into(),
             port: 143,
             security: Security::StartTls,
+            trusted_certificate: None,
         },
         smtp: ServerEndpoint {
             host: "smtp.example.org".into(),
             port: 587,
             security: Security::StartTls,
+            trusted_certificate: None,
         },
         username: "a@example.org".into(),
         smtp_username: Some("a-smtp".into()),
@@ -138,5 +141,97 @@ fn an_account_takes_new_server_settings() {
     assert_eq!(stored.username, "a@example.org");
     assert_eq!(stored.smtp_username.as_deref(), Some("a-smtp"));
     assert_eq!(stored.email, "a@example.com");
+    std::fs::remove_dir_all(directory).ok();
+}
+
+const IMAP_PIN: &str = "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11";
+const SMTP_PIN: &str = "bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22";
+
+#[test]
+fn trusted_certificates_survive_a_reload() {
+    let (store, directory) = store();
+    let mut pinned = account("a");
+    pinned.imap.trusted_certificate = Some(IMAP_PIN.into());
+    store.insert_account(&pinned).unwrap();
+    drop(store);
+    let reopened = Store::open(&directory.join("mail.db")).unwrap();
+    let stored = reopened.account("a").unwrap();
+    assert_eq!(stored.imap.trusted_certificate.as_deref(), Some(IMAP_PIN));
+    assert_eq!(stored.smtp.trusted_certificate, None);
+    assert_eq!(
+        reopened.list_accounts().unwrap()[0]
+            .imap
+            .trusted_certificate
+            .as_deref(),
+        Some(IMAP_PIN)
+    );
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
+fn set_trusted_certificate_updates_one_server() {
+    let (store, directory) = store();
+    let mut pinned = account("a");
+    pinned.imap.trusted_certificate = Some(IMAP_PIN.into());
+    store.insert_account(&pinned).unwrap();
+    store
+        .set_trusted_certificate("a", ServerKind::Smtp, Some(SMTP_PIN))
+        .unwrap();
+    let stored = store.account("a").unwrap();
+    assert_eq!(stored.imap.trusted_certificate.as_deref(), Some(IMAP_PIN));
+    assert_eq!(stored.smtp.trusted_certificate.as_deref(), Some(SMTP_PIN));
+    store
+        .set_trusted_certificate("a", ServerKind::Imap, None)
+        .unwrap();
+    let cleared = store.account("a").unwrap();
+    assert_eq!(cleared.imap.trusted_certificate, None);
+    assert_eq!(cleared.smtp.trusted_certificate.as_deref(), Some(SMTP_PIN));
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
+fn update_servers_replaces_the_pins() {
+    let (store, directory) = store();
+    let mut pinned = account("a");
+    pinned.imap.trusted_certificate = Some(IMAP_PIN.into());
+    pinned.smtp.trusted_certificate = Some(SMTP_PIN.into());
+    store.insert_account(&pinned).unwrap();
+    let servers = ServerConfig {
+        imap: account("a").imap,
+        smtp: account("a").smtp,
+        username: "a".into(),
+        smtp_username: None,
+    };
+    store.update_servers("a", &servers).unwrap();
+    let stored = store.account("a").unwrap();
+    assert_eq!(stored.imap.trusted_certificate, None);
+    assert_eq!(stored.smtp.trusted_certificate, None);
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
+fn update_servers_keeps_the_submitted_pins() {
+    let (store, directory) = store();
+    store.insert_account(&account("a")).unwrap();
+    let mut servers = ServerConfig {
+        imap: account("a").imap,
+        smtp: account("a").smtp,
+        username: "a".into(),
+        smtp_username: None,
+    };
+    servers.imap.trusted_certificate = Some(IMAP_PIN.into());
+    servers.smtp.trusted_certificate = Some(SMTP_PIN.into());
+    store.update_servers("a", &servers).unwrap();
+    let stored = store.account("a").unwrap();
+    assert_eq!(stored.imap.trusted_certificate.as_deref(), Some(IMAP_PIN));
+    assert_eq!(stored.smtp.trusted_certificate.as_deref(), Some(SMTP_PIN));
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
+fn set_trusted_certificate_of_an_unknown_account_is_not_found() {
+    let (store, directory) = store();
+    let result = store.set_trusted_certificate("missing", ServerKind::Imap, Some(IMAP_PIN));
+    assert!(matches!(result, Err(Error::NotFound)));
     std::fs::remove_dir_all(directory).ok();
 }

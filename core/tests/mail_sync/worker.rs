@@ -290,3 +290,133 @@ fn a_failed_inbox_sync_skips_the_folders_shown_in_all_inboxes() {
 
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
+
+fn untrusted_certificate(server: mail_model::ServerKind) -> mail_model::UntrustedCertificate {
+    mail_model::UntrustedCertificate {
+        server,
+        host: "mail.example.org".into(),
+        port: 993,
+        certificate: mail_model::CertificateInfo {
+            sha256: "b".repeat(64),
+            subject: "CN=mail.example.org".into(),
+            issuer: "CN=mail.example.org".into(),
+            not_before: None,
+            not_after: None,
+        },
+        previously_trusted: true,
+    }
+}
+
+fn worker_with_store() -> (Worker, Arc<Store>) {
+    let store = Arc::new(crate::test_support::store());
+    store
+        .insert_account(&crate::test_support::account("alice"))
+        .unwrap();
+    let (_commands, receiver) = mpsc::unbounded_channel();
+    let worker = Worker::new(
+        crate::test_support::account("alice"),
+        Secret::default(),
+        Secret::default(),
+        TokenCache::default(),
+        store.clone(),
+        Events::start(),
+        receiver,
+    );
+    (worker, store)
+}
+
+fn hello() -> Operation {
+    Operation::Send {
+        raw: "Subject: Hello\r\n\r\nHello\r\n".into(),
+        envelope_from: "alice@example.com".into(),
+        recipients: vec!["bob@example.com".into()],
+    }
+}
+
+#[test]
+fn the_retry_timer_leaves_out_the_operations_of_a_blocked_server() {
+    let (worker, store) = worker_with_store();
+    operations::enqueue(&store, "alice", &hello()).unwrap();
+    assert!(worker.next_retry_delay().is_some());
+
+    worker
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Smtp));
+    assert_eq!(worker.next_retry_delay(), None);
+
+    operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
+    assert!(worker.next_retry_delay().is_some());
+
+    worker
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Imap));
+    assert_eq!(worker.next_retry_delay(), None);
+
+    worker.blocked_servers.clear();
+    assert!(worker.next_retry_delay().is_some());
+}
+
+#[test]
+fn the_retry_timer_still_schedules_sends_while_only_imap_is_blocked() {
+    let (worker, store) = worker_with_store();
+    operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
+    operations::enqueue(&store, "alice", &hello()).unwrap();
+    let send_id = store
+        .waiting_operations("alice", operations::SEND_KIND)
+        .unwrap()
+        .remove(0)
+        .id;
+    store
+        .postpone_operation(send_id, 1, now_millis() + 60_000, "network: down", None)
+        .unwrap();
+
+    worker
+        .blocked_servers
+        .insert(untrusted_certificate(mail_model::ServerKind::Imap));
+
+    let delay = worker.next_retry_delay().unwrap();
+    assert!(
+        delay > Duration::from_secs(50) && delay <= Duration::from_secs(60),
+        "{delay:?}"
+    );
+    store.complete_operation(send_id).unwrap();
+    assert_eq!(worker.next_retry_delay(), None);
+}
+
+#[test]
+fn a_status_identical_to_the_previous_one_is_not_sent_again() {
+    let (mut worker, _store) = worker_with_store();
+    let statuses = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = statuses.clone();
+    worker.events.set_sink(Arc::new(move |event| {
+        if let CoreEvent::SyncState { status, .. } = event {
+            recorded.lock().unwrap().push(status);
+        }
+    }));
+    let outside_coalescing = || std::thread::sleep(Duration::from_millis(150));
+
+    worker.report(Error::UntrustedCertificate(Box::new(
+        untrusted_certificate(mail_model::ServerKind::Smtp),
+    )));
+    outside_coalescing();
+    worker.report_success();
+    outside_coalescing();
+    worker.report(Error::Network("unreachable".into()));
+    outside_coalescing();
+    worker.report(Error::Network("unreachable".into()));
+    outside_coalescing();
+
+    let kinds: Vec<_> = statuses
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|status| match status {
+            SyncStatus::Failed { kind, .. } => *kind,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [SyncErrorKind::UntrustedCertificate, SyncErrorKind::Network]
+    );
+}

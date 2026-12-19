@@ -74,13 +74,41 @@ impl Store {
     }
 
     pub fn next_operation_retry_at(&self, account_id: &str) -> Result<Option<i64>> {
-        let connection = self.read();
-        connection
-            .query_row(
-                "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0",
-                [account_id],
-                |row| row.get(0),
-            )
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0",
+            params![account_id],
+        )
+    }
+
+    pub fn next_operation_retry_at_of_kind(
+        &self,
+        account_id: &str,
+        kind: &str,
+    ) -> Result<Option<i64>> {
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0 AND kind = ?2",
+            params![account_id, kind],
+        )
+    }
+
+    pub fn next_operation_retry_at_except_kind(
+        &self,
+        account_id: &str,
+        kind: &str,
+    ) -> Result<Option<i64>> {
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0 AND kind != ?2",
+            params![account_id, kind],
+        )
+    }
+
+    fn earliest_retry_at(
+        &self,
+        sql: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Result<Option<i64>> {
+        self.read()
+            .query_row(sql, parameters, |row| row.get(0))
             .optional()
             .storage()
             .map(Option::flatten)

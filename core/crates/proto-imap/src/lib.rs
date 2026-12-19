@@ -7,11 +7,13 @@ use async_imap::types::{Fetch, Flag};
 use futures::TryStreamExt;
 use mail_model::{
     Credential, Error, Flags, MailboxRole, RemoteMailbox, Result, Security, ServerEndpoint,
+    ServerKind,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(45);
@@ -283,6 +285,37 @@ pub async fn connect(
 }
 
 async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStream>> {
+    let config = mail_tls::client_config_for(endpoint.trusted_certificate.as_deref());
+    match handshake(endpoint, config).await? {
+        Ok(stream) => Ok(stream),
+        Err(error) if mail_tls::is_untrusted(&error) => {
+            Err(untrusted_certificate(endpoint, error, mail_tls::CAPTURE_TIMEOUT).await)
+        }
+        Err(error) => Err(network(error)),
+    }
+}
+
+async fn untrusted_certificate(
+    endpoint: &ServerEndpoint,
+    refusal: std::io::Error,
+    capture_timeout: Duration,
+) -> Error {
+    let (config, presented) = mail_tls::capturing_config();
+    let _ = tokio::time::timeout(capture_timeout, handshake(endpoint, config)).await;
+    let presented = presented
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    match presented {
+        Some(der) => mail_tls::untrusted_certificate_error(ServerKind::Imap, endpoint, &der),
+        None => network(refusal),
+    }
+}
+
+async fn handshake(
+    endpoint: &ServerEndpoint,
+    config: Arc<ClientConfig>,
+) -> Result<std::io::Result<TlsStream<TcpStream>>> {
     let mut tcp = TcpStream::connect((endpoint.host.as_str(), endpoint.port))
         .await
         .map_err(network)?;
@@ -302,10 +335,7 @@ async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStrea
     }
     let server_name = ServerName::try_from(endpoint.host.clone())
         .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    TlsConnector::from(mail_tls::client_config())
-        .connect(server_name, tcp)
-        .await
-        .map_err(network)
+    Ok(TlsConnector::from(config).connect(server_name, tcp).await)
 }
 
 async fn read_line(tcp: &mut TcpStream) -> Result<String> {

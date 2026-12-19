@@ -7,6 +7,7 @@ async fn stalwart_offers_what_an_open_mail_client_needs() {
         host: "localhost".into(),
         port: 993,
         security: Security::Tls,
+        trusted_certificate: None,
     };
     let configuration = proto_imap::oauth_configuration(&imap, "carol@example.com")
         .await
@@ -32,6 +33,7 @@ async fn stalwart_sends_message_previews() {
         host: "localhost".into(),
         port: 993,
         security: Security::Tls,
+        trusted_certificate: None,
     };
     let mut connection = proto_imap::connect(
         &imap,

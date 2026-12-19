@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Gib eine gültige E-Mail-Adresse ein.",
     "identityExists": "Dieser Account sendet bereits von dieser Adresse.",
     "syncNow": "Neue E-Mails abrufen",
+    "reviewCertificate": "Zertifikat prüfen",
     "serverSettings": "Servereinstellungen",
     "unchanged": "Unverändert",
     "saveServers": "Sichern"
@@ -110,6 +111,20 @@
     "promotions": "Werbung",
     "transactions": "Transaktionen",
     "updates": "Updates"
+  },
+  "certificateTrust": {
+    "title": "Identität des Servers kann nicht überprüft werden",
+    "changedTitle": "Zertifikat geändert",
+    "body": "Open Mailbox kann die Identität von {{host}} nicht überprüfen.",
+    "changedBody": "Das Zertifikat von {{host}} unterscheidet sich von dem, dem du vertraut hast. Das passiert, wenn der Server sein Zertifikat erneuert oder wenn jemand die Verbindung abfängt.",
+    "fingerprint": "SHA-256-Fingerabdruck",
+    "issuedTo": "Ausgestellt für",
+    "issuedBy": "Ausgestellt von",
+    "validFrom": "Gültig ab",
+    "validUntil": "Gültig bis",
+    "warning": "Fahre nur fort, wenn dieser Fingerabdruck mit dem übereinstimmt, den du von deinem Serveradministrator erhalten hast.",
+    "trust": "Vertrauen",
+    "cancel": "Abbrechen"
   },
   "colors": {
     "black": "Schwarz",
@@ -401,6 +416,8 @@
   },
   "sync": {
     "authFailed": "Passwort erforderlich",
+    "certificateChanged": "Zertifikat geändert",
+    "certificateUntrusted": "Server kann nicht überprüft werden",
     "failed": "Keine Verbindung zum Server",
     "offline": "Offline",
     "syncing": "Neue E-Mails werden abgerufen …",
