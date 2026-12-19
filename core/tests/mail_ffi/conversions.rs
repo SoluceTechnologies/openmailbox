@@ -66,3 +66,18 @@ fn failed_status_carries_the_certificate() {
     assert!(matches!(kind, SyncErrorKind::UntrustedCertificate));
     assert_eq!(certificate.map(|found| found.port), Some(587));
 }
+
+#[test]
+fn detect_language_is_exposed_without_touching_the_store() {
+    let data_directory =
+        std::env::temp_dir().join(format!("mail-ffi-language-{}", std::process::id()));
+    std::fs::create_dir_all(&data_directory).unwrap();
+    let core = MailCore::open(data_directory.to_string_lossy().into_owned()).unwrap();
+    let html = "<html><body><p>Hej Mette, tak for din mail. Jeg har læst dokumentet, og jeg synes, at det ser rigtig godt ud. Vi skal have et møde i næste uge, hvor vi kan tale om budgettet og tidsplanen. Kan du sende mig en invitation til torsdag eftermiddag? Jeg glæder mig til at høre fra dig.</p></body></html>";
+    assert_eq!(
+        core.detect_language(Some(html.into()), "stub".into())
+            .as_deref(),
+        Some("da")
+    );
+    std::fs::remove_dir_all(&data_directory).ok();
+}

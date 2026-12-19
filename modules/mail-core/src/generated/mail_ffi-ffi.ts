@@ -82,6 +82,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_body(uniffiSelf: bigint, emailId: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_check_new_mail(uniffiSelf: bigint, budgetMs: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_clear_thread_reminders(uniffiSelf: bigint, threadId: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_detect_language(uniffiSelf: bigint, html: Uint8Array, text: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_discover(uniffiSelf: bigint, email: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_list_accounts(uniffiSelf: bigint): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_list_mailboxes(uniffiSelf: bigint, accountId: Uint8Array): bigint;
@@ -138,6 +139,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_body(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_check_new_mail(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_clear_thread_reminders(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_detect_language(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_discover(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_list_accounts(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_list_mailboxes(): number;

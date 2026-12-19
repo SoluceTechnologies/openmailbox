@@ -1340,6 +1340,10 @@ impl MailCore {
         self.blocking(move |engine| engine.save_draft(draft)).await
     }
 
+    pub fn detect_language(&self, html: Option<String>, text: String) -> Option<String> {
+        mail_mime::detect_language(html.as_deref(), &text)
+    }
+
     pub fn sync_now(&self, account_id: Option<String>) {
         self.engine.sync_now(account_id.as_deref());
     }

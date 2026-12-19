@@ -51,6 +51,7 @@ jest.mock('@/core/mailCore', () => {
     setThreadKeywords: jest.fn(async () => undefined),
     setUnifiedThreadKeywords: jest.fn(async () => undefined),
     subscribe: jest.fn(),
+    detectLanguage: jest.fn(() => undefined),
     syncNow: jest.fn(),
     checkNewMail: jest.fn(async () => []),
     takeNewMail: jest.fn(async () => []),

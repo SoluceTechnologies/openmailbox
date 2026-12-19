@@ -12,6 +12,7 @@ crate-type = ["lib", "staticlib"]
 test-ca = ["mail-sync/test-ca"]
 
 [dependencies]
+mail-mime.workspace = true
 mail-model.workspace = true
 mail-sync.workspace = true
 thiserror.workspace = true
