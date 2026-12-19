@@ -524,9 +524,11 @@ describe('reader', () => {
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });
 
-  it('reads and flags the conversation in every inbox when opened from All Inboxes, but deletes only the listed copy', async () => {
+  it('reads, flags and deletes the conversation in every inbox when opened from All Inboxes', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', unified: '1' };
-    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-trash' });
+    core.moveUnifiedThread.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-inbox', relocation: { emailIds: ['email-1'], targetMailboxId: 'mailbox-trash' } },
+    ]);
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
     await waitFor(() =>
@@ -538,7 +540,8 @@ describe('reader', () => {
     expect(core.setThreadKeywords).not.toHaveBeenCalled();
 
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Delete' })));
-    expect(core.moveThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
+    expect(core.moveUnifiedThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
+    expect(core.moveThread).not.toHaveBeenCalled();
   });
 
   it('deletes from the toolbar and goes back', async () => {

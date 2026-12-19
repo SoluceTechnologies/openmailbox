@@ -291,14 +291,32 @@ impl Store {
             .storage()?
             .collect::<rusqlite::Result<_>>()
             .storage()?;
-        let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
-        for (mailbox_id, email_id) in rows {
-            match groups.last_mut() {
-                Some((last, ids)) if *last == mailbox_id => ids.push(email_id),
-                _ => groups.push((mailbox_id, vec![email_id])),
-            }
-        }
-        Ok(groups)
+        Ok(grouped_by_mailbox(rows))
+    }
+
+    pub fn unified_thread_sources(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+    ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT em.mailbox_id, e.id FROM email e
+                 JOIN email_mailbox em ON em.email_id = e.id
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE e.thread_id = ?2 AND (em.mailbox_id = ?1 OR m.role = 'inbox' OR m.in_unified = 1)
+                 ORDER BY em.mailbox_id, e.id",
+            )
+            .storage()?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map([mailbox_id, thread_id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        Ok(grouped_by_mailbox(rows))
     }
 
     pub fn set_keywords(
@@ -874,6 +892,17 @@ fn participants_of_email(transaction: &Transaction, email_id: i64) -> Result<Str
         })
         .collect::<Vec<_>>()
         .join(" "))
+}
+
+fn grouped_by_mailbox(rows: Vec<(i64, i64)>) -> Vec<(i64, Vec<i64>)> {
+    let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
+    for (mailbox_id, email_id) in rows {
+        match groups.last_mut() {
+            Some((last, ids)) if *last == mailbox_id => ids.push(email_id),
+            _ => groups.push((mailbox_id, vec![email_id])),
+        }
+    }
+    groups
 }
 
 pub(crate) fn thread_ids_of(transaction: &Transaction, email_ids: &[i64]) -> Result<HashSet<i64>> {

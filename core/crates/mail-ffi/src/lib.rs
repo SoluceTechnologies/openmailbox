@@ -762,6 +762,16 @@ impl From<mail_model::CoreEvent> for CoreEvent {
     }
 }
 
+fn message_moves(moves: Vec<(i64, mail_sync::Relocation)>) -> Vec<MessageMove> {
+    moves
+        .into_iter()
+        .map(|(source_mailbox_id, relocation)| MessageMove {
+            source_mailbox_id: source_mailbox_id.to_string(),
+            relocation: Relocation::from(relocation),
+        })
+        .collect()
+}
+
 fn keywords(values: Vec<Keyword>) -> Vec<mail_model::Keyword> {
     values.into_iter().map(Into::into).collect()
 }
@@ -1285,6 +1295,24 @@ impl MailCore {
         .await
     }
 
+    pub async fn move_unified_thread(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        destination: Destination,
+        hold_ms: u32,
+    ) -> CoreResult<Vec<MessageMove>> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        let destination = destination.into_engine()?;
+        let hold = Duration::from_millis(hold_ms.into());
+        self.blocking(move |engine| {
+            engine
+                .move_unified_thread(mailbox_id, thread_id, destination, hold)
+                .map(message_moves)
+        })
+        .await
+    }
+
     pub async fn move_messages(
         &self,
         email_ids: Vec<String>,
@@ -1299,15 +1327,7 @@ impl MailCore {
         self.blocking(move |engine| {
             engine
                 .move_messages(&email_ids, context_mailbox_id, destination, hold)
-                .map(|moves| {
-                    moves
-                        .into_iter()
-                        .map(|(source_mailbox_id, relocation)| MessageMove {
-                            source_mailbox_id: source_mailbox_id.to_string(),
-                            relocation: Relocation::from(relocation),
-                        })
-                        .collect()
-                })
+                .map(message_moves)
         })
         .await
     }
