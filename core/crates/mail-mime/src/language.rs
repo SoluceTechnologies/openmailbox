@@ -2,6 +2,7 @@ use whatlang::Lang;
 
 const MINIMUM_LETTERS: usize = 40;
 const SAMPLE_LENGTH: usize = 4000;
+const ENTITY_LENGTH_LIMIT: usize = 10;
 const HIDDEN_CONTENT_TAGS: [&str; 3] = ["style", "script", "head"];
 
 pub fn detect_language(html: Option<&str>, text: &str) -> Option<String> {
@@ -77,22 +78,97 @@ fn push_text(sample: &mut String, text: &str, hidden: bool) {
     if hidden {
         return;
     }
-    let mut in_entity = false;
-    for character in text.chars() {
-        match character {
-            '&' => in_entity = true,
-            ';' if in_entity => {
-                in_entity = false;
-                sample.push(' ');
+    let mut rest = text;
+    while let Some(ampersand) = rest.find('&') {
+        sample.push_str(&rest[..ampersand]);
+        rest = &rest[ampersand..];
+        match rest[1..]
+            .bytes()
+            .take(ENTITY_LENGTH_LIMIT + 1)
+            .position(|byte| byte == b';')
+        {
+            Some(length) if length > 0 => {
+                match decode_entity(&rest[1..1 + length]) {
+                    Some(decoded) => sample.push(decoded),
+                    None => sample.push(' '),
+                }
+                rest = &rest[length + 2..];
             }
-            _ if in_entity && !(character.is_ascii_alphanumeric() || character == '#') => {
-                in_entity = false;
-                sample.push(character);
+            _ => {
+                sample.push('&');
+                rest = &rest[1..];
             }
-            _ if in_entity => {}
-            _ => sample.push(character),
         }
     }
+    sample.push_str(rest);
+}
+
+fn decode_entity(name: &str) -> Option<char> {
+    if let Some(number) = name.strip_prefix('#') {
+        let code = match number.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+            None => number.parse().ok()?,
+        };
+        return char::from_u32(code);
+    }
+    Some(match name {
+        "nbsp" => ' ',
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "eacute" => 'é',
+        "egrave" => 'è',
+        "ecirc" => 'ê',
+        "euml" => 'ë',
+        "agrave" => 'à',
+        "acirc" => 'â',
+        "auml" => 'ä',
+        "aring" => 'å',
+        "atilde" => 'ã',
+        "aelig" => 'æ',
+        "ccedil" => 'ç',
+        "igrave" => 'ì',
+        "iacute" => 'í',
+        "icirc" => 'î',
+        "iuml" => 'ï',
+        "ntilde" => 'ñ',
+        "ograve" => 'ò',
+        "oacute" => 'ó',
+        "ocirc" => 'ô',
+        "ouml" => 'ö',
+        "otilde" => 'õ',
+        "oslash" => 'ø',
+        "ugrave" => 'ù',
+        "uacute" => 'ú',
+        "ucirc" => 'û',
+        "uuml" => 'ü',
+        "szlig" => 'ß',
+        "Eacute" => 'É',
+        "Egrave" => 'È',
+        "Ecirc" => 'Ê',
+        "Euml" => 'Ë',
+        "Agrave" => 'À',
+        "Acirc" => 'Â',
+        "Auml" => 'Ä',
+        "Aring" => 'Å',
+        "Atilde" => 'Ã',
+        "AElig" => 'Æ',
+        "Ccedil" => 'Ç',
+        "Iacute" => 'Í',
+        "Icirc" => 'Î',
+        "Iuml" => 'Ï',
+        "Ntilde" => 'Ñ',
+        "Oacute" => 'Ó',
+        "Ocirc" => 'Ô',
+        "Ouml" => 'Ö',
+        "Oslash" => 'Ø',
+        "Uacute" => 'Ú',
+        "Ucirc" => 'Û',
+        "Uuml" => 'Ü',
+        _ => return None,
+    })
 }
 
 fn iso_639_1(language: Lang) -> Option<&'static str> {

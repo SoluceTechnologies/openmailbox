@@ -1,4 +1,4 @@
-use super::detect_language;
+use super::{detect_language, visible_html_text};
 
 const DANISH: &str = "Hej Mette, tak for din mail. Jeg har læst dokumentet, og jeg synes, at det ser rigtig godt ud. Vi skal have et møde i næste uge, hvor vi kan tale om budgettet og tidsplanen. Kan du sende mig en invitation til torsdag eftermiddag? Jeg glæder mig til at høre fra dig.";
 const FRENCH: &str = "Nous sommes heureux de vous annoncer que notre nouveau bureau ouvrira ses portes le mois prochain. Tous les employés sont invités à une petite réception où seront servis des boissons et un buffet. N'oubliez pas de nous prévenir si vous ne pouvez pas venir, afin que nous puissions tout organiser.";
@@ -67,4 +67,17 @@ fn detection_of_a_long_newsletter_stays_under_a_millisecond_per_kilobyte() {
     eprintln!("newsletter of {} bytes detected in {elapsed:?}", html.len());
     assert_eq!(language.as_deref(), Some("de"));
     assert!(elapsed < std::time::Duration::from_millis(50));
+}
+
+#[test]
+fn decodes_accented_entities_in_html() {
+    let html = "<p>Nous sommes heureux de vous annoncer que notre nouveau bureau ouvrira ses portes le mois prochain. Tous les employ&eacute;s sont invit&#233;s &agrave; une petite r&#xE9;ception o&ugrave; seront servis des boissons et un buffet. N&apos;oubliez pas de nous pr&eacute;venir si vous ne pouvez pas venir, afin que nous puissions tout organiser.</p>";
+    assert_eq!(detect_language(Some(html), "").as_deref(), Some("fr"));
+}
+
+#[test]
+fn keeps_text_after_a_bare_ampersand() {
+    let visible = visible_html_text("<p>AT&T and Tom &amp; Jerry &unknown; x &#233;t&eacute;</p>");
+    assert!(visible.contains("AT&T and Tom & Jerry"));
+    assert!(visible.contains("été"));
 }
