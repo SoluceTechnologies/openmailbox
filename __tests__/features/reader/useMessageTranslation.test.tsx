@@ -21,7 +21,7 @@ jest.mock('../../../modules/mail-translate', () => ({
   handOffTranslation: jest.fn(),
 }));
 
-const LANGUAGE_NAMES: Record<string, string> = { da: 'Danish', en: 'English', fr: 'French' };
+const LANGUAGE_NAMES: Record<string, string> = { da: 'Danish', de: 'German', en: 'English', fr: 'French' };
 
 const detectLanguage = mailCore().detectLanguage as jest.Mock;
 const mockGetLocales = getLocales as jest.Mock;
@@ -214,6 +214,28 @@ describe('useMessageTranslation offer', () => {
     act(() => useSettingsStore.setState({ translationEnabled: false }));
 
     expect(result.current.offer).toBeNull();
+  });
+
+  it('keeps the offer of a new body when the previous body is answered last', async () => {
+    const answerAvailability: Record<string, () => void> = {};
+    mockAvailability.mockImplementation(
+      (source: string) => new Promise((resolve) => (answerAvailability[source] = () => resolve('ready'))),
+    );
+    detectLanguage.mockImplementation((_html: string | undefined, text: string) => (text.startsWith('Hallo') ? 'de' : 'da'));
+    const germanText = { html: undefined, text: 'Hallo, wie geht es dir?' };
+    const { result, rerender } = renderHook((body: { html?: string; text: string }) => useMessageTranslation(body), {
+      initialProps: danishText,
+    });
+    await settle();
+    rerender(germanText);
+    await settle();
+
+    answerAvailability.de();
+    await settle();
+    answerAvailability.da();
+    await settle();
+
+    expect(result.current.offer).toMatchObject({ sourceLanguage: 'de', sourceName: 'German' });
   });
 
   it('detects once per body and sends at most 64 KB of HTML and 16 KB of text', async () => {
