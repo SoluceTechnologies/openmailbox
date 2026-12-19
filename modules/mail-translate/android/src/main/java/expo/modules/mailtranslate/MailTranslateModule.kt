@@ -16,7 +16,7 @@ class MailTranslateModule : Module() {
 
     Function("languageName") { code: String, inLanguage: String ->
       val locale = Locale.forLanguageTag(inLanguage)
-      Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+      Locale.forLanguageTag(code).getDisplayLanguage(locale)
     }
 
     Function("canHandOffTranslation") {

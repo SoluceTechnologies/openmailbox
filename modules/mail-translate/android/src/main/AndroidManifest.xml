@@ -1,9 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <queries>
-    <intent>
-      <action android:name="android.intent.action.PROCESS_TEXT" />
-      <data android:mimeType="text/plain" />
-    </intent>
     <package android:name="com.google.android.apps.translate" />
     <package android:name="com.deepl.mobiletranslator" />
     <package android:name="com.microsoft.translator" />

@@ -17,7 +17,7 @@ public final class MailTranslateModule: Module {
       guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else {
         return code.uppercased()
       }
-      return name.prefix(1).uppercased(with: locale) + name.dropFirst()
+      return name
     }
 
     Function("canHandOffTranslation") {
