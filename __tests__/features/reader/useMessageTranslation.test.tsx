@@ -101,14 +101,14 @@ describe('useMessageTranslation when the setting is off', () => {
 });
 
 describe('useMessageTranslation offer', () => {
-  it('treats the legacy Android code in for Indonesian as a phone language', async () => {
-    detectLanguage.mockReturnValue('id');
+  it('reads the legacy Android code in as Indonesian when it falls back to a phone language', async () => {
+    useSettingsStore.setState({ language: 'oc' });
     phoneLanguages('in');
+    mockAvailability.mockImplementation(async (_source: string, target: string) => (target === 'oc' ? 'unsupported' : 'ready'));
 
     const { result } = await renderTranslation();
 
-    expect(result.current.offer).toBeNull();
-    expect(mockAvailability).not.toHaveBeenCalled();
+    expect(result.current.offer).toMatchObject({ targetLanguage: 'id' });
   });
 
   it('offers to translate a Danish message in place on iOS', async () => {
@@ -166,14 +166,26 @@ describe('useMessageTranslation offer', () => {
     expect(result.current.offer).toBeNull();
   });
 
-  it('offers nothing and asks no native module for one of the phone languages', async () => {
-    phoneLanguages('da', 'en');
+  it('offers to translate an English message into a French app on an English phone', async () => {
+    useSettingsStore.setState({ language: 'fr' });
+    detectLanguage.mockReturnValue('en');
+    phoneLanguages('en');
 
     const { result } = await renderTranslation();
 
-    expect(result.current.offer).toBeNull();
-    expect(mockAvailability).not.toHaveBeenCalled();
-    expect(mockLanguageName).not.toHaveBeenCalled();
+    expect(result.current.offer).toMatchObject({ sourceLanguage: 'en', targetLanguage: 'fr', mode: 'inPlace' });
+    expect(mockAvailability).toHaveBeenCalledWith('en', 'fr');
+  });
+
+  it('never falls back to the language the message is written in', async () => {
+    useSettingsStore.setState({ language: 'oc' });
+    phoneLanguages('da', 'fr');
+    mockAvailability.mockImplementation(async (_source: string, target: string) => (target === 'oc' ? 'unsupported' : 'ready'));
+
+    const { result } = await renderTranslation();
+
+    expect(result.current.offer).toMatchObject({ targetLanguage: 'fr' });
+    expect(mockAvailability).not.toHaveBeenCalledWith('da', 'da');
   });
 
   it('offers nothing and asks no native module for a message in the app language', async () => {
