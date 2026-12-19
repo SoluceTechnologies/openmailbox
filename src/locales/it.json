@@ -299,6 +299,14 @@
     "share": "Condividi",
     "source": "Sorgente del messaggio",
     "threadGone": "Questa conversazione non è più disponibile.",
+    "translation": {
+      "inLanguage": "Questo messaggio è in {{language}}.",
+      "translateTo": "Traduci in {{language}}",
+      "translate": "Traduci",
+      "translatedFrom": "Tradotto dall'originale in {{language}}.",
+      "showOriginal": "Mostra originale",
+      "unavailable": "La traduzione non è disponibile per i messaggi in {{language}}."
+    },
     "undisclosedRecipients": "Destinatari nascosti",
     "unsubscribe": "Annulla iscrizione",
     "unsubscribeMessage": "Il mittente della lista viene invitato a non inviare più questi messaggi.",
@@ -357,6 +365,8 @@
     "languageHint": "Date e testi seguono questa lingua.",
     "loadRemoteImages": "Carica immagini remote",
     "loadRemoteImagesHint": "Le immagini remote possono indicare ai mittenti quando apri i loro messaggi.",
+    "translation": "Traduzione",
+    "translationHint": "Propone di tradurre i messaggi scritti in una lingua diversa da quella dell'app. Su iPhone li traduce Apple sul dispositivo; su Android lo fa la tua app di traduzione.",
     "notifications": "Notifiche",
     "notificationsDenied": "Le notifiche di Open Mailbox sono disattivate nelle impostazioni di sistema.",
     "notificationsOff": "Disattivate",

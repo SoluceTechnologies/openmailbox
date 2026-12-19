@@ -311,6 +311,14 @@
     "share": "Поделиться",
     "source": "Исходный код письма",
     "threadGone": "Эта переписка больше недоступна.",
+    "translation": {
+      "inLanguage": "Язык письма: {{language}}.",
+      "translateTo": "Перевести на {{language}}",
+      "translate": "Перевести",
+      "translatedFrom": "Переведено. Язык оригинала: {{language}}.",
+      "showOriginal": "Показать оригинал",
+      "unavailable": "Перевод недоступен для языка: {{language}}."
+    },
     "undisclosedRecipients": "Скрытые получатели",
     "unsubscribe": "Отписаться",
     "unsubscribeMessage": "Отправителю рассылки будет отправлен запрос прекратить отправку этих писем.",
@@ -375,6 +383,8 @@
     "languageHint": "Даты и тексты отображаются на этом языке.",
     "loadRemoteImages": "Загружать внешние изображения",
     "loadRemoteImagesHint": "Внешние изображения могут сообщить отправителям, что вы открыли их письмо.",
+    "translation": "Перевод",
+    "translationHint": "Предлагает перевести письма, написанные не на языке приложения. На iPhone их переводит Apple прямо на устройстве, на Android — ваше приложение-переводчик.",
     "notifications": "Уведомления",
     "notificationsDenied": "Уведомления Open Mailbox отключены в настройках системы.",
     "notificationsOff": "Выкл.",

@@ -299,6 +299,14 @@
     "share": "Delen",
     "source": "Bron van het bericht",
     "threadGone": "Dit gesprek is niet meer beschikbaar.",
+    "translation": {
+      "inLanguage": "Dit bericht is in het {{language}}.",
+      "translateTo": "Vertaal naar het {{language}}",
+      "translate": "Vertaal",
+      "translatedFrom": "Vertaald uit het {{language}}.",
+      "showOriginal": "Toon origineel",
+      "unavailable": "Vertalen is niet beschikbaar voor het {{language}}."
+    },
     "undisclosedRecipients": "Verborgen ontvangers",
     "unsubscribe": "Afmelden",
     "unsubscribeMessage": "De afzender van de lijst wordt gevraagd deze berichten niet meer te sturen.",
@@ -357,6 +365,8 @@
     "languageHint": "Datums en teksten volgen deze taal.",
     "loadRemoteImages": "Laad externe afbeeldingen",
     "loadRemoteImagesHint": "Externe afbeeldingen kunnen afzenders laten weten wanneer je hun berichten opent.",
+    "translation": "Vertaling",
+    "translationHint": "Biedt aan om berichten te vertalen die in een andere taal zijn geschreven dan die van de app. Op iPhone vertaalt Apple ze op het apparaat; op Android doet je vertaal-app dat.",
     "notifications": "Meldingen",
     "notificationsDenied": "Meldingen voor Open Mailbox staan uit in de systeeminstellingen.",
     "notificationsOff": "Uit",

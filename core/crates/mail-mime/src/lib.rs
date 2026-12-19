@@ -16,9 +16,11 @@ use mail_parser::{AddressList, HeaderForm, Message, MessagePart};
 mod charsets;
 mod code_pages;
 mod images;
+mod language;
 mod tnef;
 
 pub use images::readable_png;
+pub use language::detect_language;
 
 const PREVIEW_LENGTH: usize = 180;
 const INLINE_IMAGE_LIMIT: usize = 2 * 1024 * 1024;

@@ -32,7 +32,7 @@ describe('settings', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    useSettingsStore.setState({ language: 'en', loadRemoteImages: false, contactPictures: true, sentFromFooter: true, accountNames: { 'account-1': 'Work' }, accountOrder: [], defaultAccountId: null });
+    useSettingsStore.setState({ language: 'en', loadRemoteImages: false, translationEnabled: false, contactPictures: true, sentFromFooter: true, accountNames: { 'account-1': 'Work' }, accountOrder: [], defaultAccountId: null });
     useSyncStore.setState({ statuses: {}, authRequired: {} });
     queryClient.setQueryData(queryKeys.accounts, [
       makeAccount({ imap: { host: 'imap.gmail.com', port: 993, security: Security.Tls } }),
@@ -122,6 +122,14 @@ describe('settings', () => {
     expect(toggle).not.toBeChecked();
     fireEvent(toggle, 'valueChange', true);
     expect(useSettingsStore.getState().loadRemoteImages).toBe(true);
+  });
+
+  it('keeps translation off until switched on', () => {
+    renderWithProviders(<ReadingSettingsScreen />);
+    const toggle = screen.getByRole('switch', { name: i18n.t('settings.translation') });
+    expect(toggle).not.toBeChecked();
+    fireEvent(toggle, 'valueChange', true);
+    expect(useSettingsStore.getState().translationEnabled).toBe(true);
   });
 
   it('sorts the inbox into categories until switched off', () => {
