@@ -358,7 +358,7 @@
     "loadRemoteImages": "Carica immagini remote",
     "loadRemoteImagesHint": "Le immagini remote possono indicare ai mittenti quando apri i loro messaggi.",
     "translation": "Traduzione",
-    "translationHint": "Propone di tradurre i messaggi scritti in una lingua diversa da quella dell’app. Su iPhone li traduce Apple sul dispositivo; su Android lo fa la tua app di traduzione.",
+    "translationHint": "Propone di tradurre i messaggi scritti in una lingua diversa da quella dell'app. Su iPhone li traduce Apple sul dispositivo; su Android lo fa la tua app di traduzione.",
     "notifications": "Notifiche",
     "notificationsDenied": "Le notifiche di Open Mailbox sono disattivate nelle impostazioni di sistema.",
     "notificationsOff": "Disattivate",

@@ -358,7 +358,7 @@
     "loadRemoteImages": "Load Remote Images",
     "loadRemoteImagesHint": "Remote images can tell senders when you open their messages.",
     "translation": "Translation",
-    "translationHint": "Offers to translate messages written in another language than the app. On iPhone, Apple translates them on the device; on Android, your translation app does.",
+    "translationHint": "Offers to translate messages written in a language other than the app's. On iPhone, Apple translates them on the device; on Android, your translation app does.",
     "notifications": "Notifications",
     "notificationsDenied": "Notifications are turned off for Open Mailbox in the system settings.",
     "notificationsOff": "Off",
