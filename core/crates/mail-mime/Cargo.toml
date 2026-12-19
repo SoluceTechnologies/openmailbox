@@ -13,6 +13,7 @@ mail-parser.workspace = true
 jxl-oxide.workspace = true
 png.workspace = true
 tiff.workspace = true
+whatlang.workspace = true
 
 [dev-dependencies]
 zune-jpegxl.workspace = true
