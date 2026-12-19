@@ -48,3 +48,12 @@ status:
 [doc("Stop and remove every server")]
 stop:
     {{mail}} stop
+
+prebuild *args:
+    npx expo prebuild --platform {{args}}
+
+build *args:
+    yarn core:{{args}} --release
+
+start *args:
+    npx expo run:{{args}} --device

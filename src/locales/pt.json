@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Introduza um endereço de e-mail válido.",
     "identityExists": "Esta conta já envia a partir deste endereço.",
     "syncNow": "Verificar correio novo",
+    "reviewCertificate": "Rever certificado",
     "serverSettings": "Definições do servidor",
     "unchanged": "Inalterada",
     "saveServers": "Guardar"
@@ -110,6 +111,20 @@
     "promotions": "Promoções",
     "transactions": "Transações",
     "updates": "Atualizações"
+  },
+  "certificateTrust": {
+    "title": "Não é possível verificar a identidade do servidor",
+    "changedTitle": "Certificado alterado",
+    "body": "O Open Mailbox não consegue verificar a identidade de {{host}}.",
+    "changedBody": "O certificado de {{host}} é diferente daquele em que confiou. Isto acontece quando o servidor renova o certificado ou quando alguém interceta a ligação.",
+    "fingerprint": "Impressão digital SHA-256",
+    "issuedTo": "Emitido para",
+    "issuedBy": "Emitido por",
+    "validFrom": "Válido desde",
+    "validUntil": "Válido até",
+    "warning": "Continue apenas se esta impressão digital corresponder à que o administrador do servidor lhe deu.",
+    "trust": "Confiar",
+    "cancel": "Cancelar"
   },
   "colors": {
     "black": "Preto",
@@ -249,6 +264,7 @@
       "sent": "Enviados",
       "trash": "Lixo"
     },
+    "showInAllInboxes": "Mostrar em Todas as caixas",
     "title": "Caixas de correio"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Recolhe a mensagem",
     "contactCard": "Ver cartão de contacto",
     "expandHint": "Mostra a mensagem completa",
+    "hasAttachment": "Anexo",
     "loadFailed": "Não foi possível transferir a mensagem.",
     "loadRemoteContent": "Carregar imagens",
     "mailingList": "Esta mensagem provém de uma lista de distribuição.",
@@ -282,12 +299,28 @@
     "share": "Partilhar",
     "source": "Código-fonte da mensagem",
     "threadGone": "Esta conversa já não está disponível.",
-    "toRecipients": "Para: {{recipients}}",
+    "translation": {
+      "inLanguage": "Esta mensagem está em {{language}}.",
+      "translateTo": "Traduzir para {{language}}",
+      "translate": "Traduzir",
+      "translatedFrom": "Traduzido do {{language}}.",
+      "showOriginal": "Mostrar original",
+      "unavailable": "A tradução não está disponível para o {{language}}."
+    },
+    "undisclosedRecipients": "Destinatários ocultos",
     "unsubscribe": "Cancelar subscrição",
     "unsubscribeMessage": "O remetente da lista é solicitado a deixar de enviar estas mensagens.",
     "unsubscribeTitle": "Cancelar a subscrição desta lista?",
     "unsubscribed": "Subscrição desta lista cancelada.",
-    "viewSource": "Ver código-fonte"
+    "viewSource": "Ver código-fonte",
+    "markUnreadFromHere": "Marcar como por ler a partir daqui",
+    "messageActions": "Ações da mensagem",
+    "moreMessages_one": "mais {{count}} mensagem",
+    "moreMessages_other": "mais {{count}} mensagens",
+    "messageCount_one": "{{count}} mensagem",
+    "toFirstAndMore_one": "{{first}} e mais {{count}}",
+    "messageCount_other": "{{count}} mensagens",
+    "toFirstAndMore_other": "{{first}} e mais {{count}}"
   },
   "reminders": {
     "action": "Lembrar-me…",
@@ -332,6 +365,8 @@
     "languageHint": "As datas e os textos seguem este idioma.",
     "loadRemoteImages": "Carregar imagens remotas",
     "loadRemoteImagesHint": "As imagens remotas podem indicar aos remetentes quando abre as mensagens deles.",
+    "translation": "Tradução",
+    "translationHint": "Propõe traduzir as mensagens escritas num idioma diferente do da app. No iPhone, a Apple traduz no dispositivo; no Android, é a sua app de tradução.",
     "notifications": "Notificações",
     "notificationsDenied": "As notificações do Open Mailbox estão desativadas nas definições do sistema.",
     "notificationsOff": "Desativadas",
@@ -339,6 +374,10 @@
     "notifyNewMail": "Novo correio",
     "notifyThisAccount": "Notificações desta conta",
     "openSystemSettings": "Abrir Definições",
+    "preview": "Pré-visualização",
+    "previewLines_one": "{{count}} linha",
+    "previewLines_other": "{{count}} linhas",
+    "previewNone": "Nenhuma",
     "reading": "Leitura",
     "swipe": "Opções de deslize",
     "swipeHint": "Deslizar até ao fim executa a ação mais exterior. Nas contas sem caixa de arquivo, Arquivar move o correio para o lixo.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Palavra-passe necessária",
+    "certificateChanged": "Certificado alterado",
+    "certificateUntrusted": "Não é possível verificar o servidor",
     "failed": "Não é possível ligar ao servidor",
     "offline": "Offline",
     "syncing": "A verificar o correio…",

@@ -1,0 +1,32 @@
+appId: com.soluce.openmailbox
+---
+- runFlow: open-alice-inbox.yaml
+- tapOn: "Search"
+- waitForAnimationToEnd
+- inputText: "roadmap"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: ".*Point 23.*"
+          index: 0
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "50%, 23%"
+- extendedWaitUntil:
+    visible: ".*more messages.*"
+    timeout: 15000
+- assertNotVisible: ".*Point 5:.*"
+- takeScreenshot: folded
+- tapOn: ".*more messages.*"
+- waitForAnimationToEnd
+- assertNotVisible: ".*more messages.*"
+- scrollUntilVisible:
+    element: ".*Point 5:.*"
+    direction: DOWN
+- takeScreenshot: unfolded

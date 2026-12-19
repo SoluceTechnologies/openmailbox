@@ -7,11 +7,13 @@ use async_imap::types::{Fetch, Flag};
 use futures::TryStreamExt;
 use mail_model::{
     Credential, Error, Flags, MailboxRole, RemoteMailbox, Result, Security, ServerEndpoint,
+    ServerKind,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(45);
@@ -29,27 +31,6 @@ type Session = async_imap::Session<TlsStream<TcpStream>>;
 
 static HOSTS_WITHOUT_PARTIAL_FETCH: LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
     LazyLock::new(Default::default);
-
-static TLS_CONNECTOR: LazyLock<TlsConnector> = LazyLock::new(|| {
-    #[allow(unused_mut)]
-    let mut roots = tokio_rustls::rustls::RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    #[cfg(feature = "test-ca")]
-    if let Some(pem) = option_env!("OPENMAILBOX_TEST_CA") {
-        use tokio_rustls::rustls::pki_types::{CertificateDer, pem::PemObject};
-        for certificate in CertificateDer::pem_slice_iter(pem.as_bytes()).flatten() {
-            let _ = roots.add(certificate);
-        }
-    }
-    let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
-    let config = tokio_rustls::rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default protocol versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    TlsConnector::from(Arc::new(config))
-});
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Capabilities {
@@ -304,6 +285,37 @@ pub async fn connect(
 }
 
 async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStream>> {
+    let config = mail_tls::client_config_for(endpoint.trusted_certificate.as_deref());
+    match handshake(endpoint, config).await? {
+        Ok(stream) => Ok(stream),
+        Err(error) if mail_tls::is_untrusted(&error) => {
+            Err(untrusted_certificate(endpoint, error, mail_tls::CAPTURE_TIMEOUT).await)
+        }
+        Err(error) => Err(network(error)),
+    }
+}
+
+async fn untrusted_certificate(
+    endpoint: &ServerEndpoint,
+    refusal: std::io::Error,
+    capture_timeout: Duration,
+) -> Error {
+    let (config, presented) = mail_tls::capturing_config();
+    let _ = tokio::time::timeout(capture_timeout, handshake(endpoint, config)).await;
+    let presented = presented
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    match presented {
+        Some(der) => mail_tls::untrusted_certificate_error(ServerKind::Imap, endpoint, &der),
+        None => network(refusal),
+    }
+}
+
+async fn handshake(
+    endpoint: &ServerEndpoint,
+    config: Arc<ClientConfig>,
+) -> Result<std::io::Result<TlsStream<TcpStream>>> {
     let mut tcp = TcpStream::connect((endpoint.host.as_str(), endpoint.port))
         .await
         .map_err(network)?;
@@ -323,10 +335,7 @@ async fn open_tls_stream(endpoint: &ServerEndpoint) -> Result<TlsStream<TcpStrea
     }
     let server_name = ServerName::try_from(endpoint.host.clone())
         .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    TLS_CONNECTOR
-        .connect(server_name, tcp)
-        .await
-        .map_err(network)
+    Ok(TlsConnector::from(config).connect(server_name, tcp).await)
 }
 
 async fn read_line(tcp: &mut TcpStream) -> Result<String> {
@@ -338,6 +347,31 @@ async fn read_line(tcp: &mut TcpStream) -> Result<String> {
         }
     }
     Ok(String::from_utf8_lossy(&line).trim_end().to_owned())
+}
+
+fn message_id_query(message_ids: &[String]) -> String {
+    let keys: Vec<String> = message_ids
+        .iter()
+        .map(|message_id| {
+            let quoted = message_id.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("HEADER Message-ID \"<{quoted}>\"")
+        })
+        .collect();
+    format!(
+        "{}{}",
+        "OR ".repeat(keys.len().saturating_sub(1)),
+        keys.join(" ")
+    )
+}
+
+fn since_query(since_millis: i64, older_uids: &[u32]) -> String {
+    let date = chrono::DateTime::from_timestamp_millis(since_millis)
+        .unwrap_or_default()
+        .format("%d-%b-%Y");
+    if older_uids.is_empty() {
+        return format!("SINCE {date}");
+    }
+    format!("OR SINCE {date} UID {}", uid_set(older_uids))
 }
 
 pub fn uid_set(uids: &[u32]) -> String {
@@ -516,9 +550,13 @@ impl ImapConnection {
     }
 
     pub async fn select(&mut self, remote_name: &str) -> Result<MailboxStatus> {
-        let mailbox =
-            select_complete(&mut self.session, remote_name, self.capabilities.condstore).await?;
-        self.selected = Some(remote_name.to_owned());
+        let mailbox = select_complete(
+            &mut self.session,
+            &mut self.selected,
+            remote_name,
+            self.capabilities.condstore,
+        )
+        .await?;
         Ok(MailboxStatus {
             messages: mailbox.exists,
             unseen: mailbox.unseen.unwrap_or_default(),
@@ -555,20 +593,24 @@ impl ImapConnection {
     }
 
     pub async fn search_message_id(&mut self, message_id: &str) -> Result<Vec<u32>> {
-        let quoted = message_id.replace('\\', "\\\\").replace('"', "\\\"");
-        let uids = search_complete(
-            &mut self.session,
-            format!("HEADER Message-ID \"<{quoted}>\""),
-        )
-        .await?;
+        self.search_message_ids(&[message_id.to_owned()]).await
+    }
+
+    pub async fn search_message_ids(&mut self, message_ids: &[String]) -> Result<Vec<u32>> {
+        if message_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let uids = search_complete(&mut self.session, message_id_query(message_ids)).await?;
         Ok(uids.into_iter().collect())
     }
 
-    pub async fn search_since(&mut self, since_millis: i64) -> Result<Vec<u32>> {
-        let date = chrono::DateTime::from_timestamp_millis(since_millis)
-            .unwrap_or_default()
-            .format("%d-%b-%Y");
-        let uids = search_complete(&mut self.session, format!("SINCE {date}")).await?;
+    pub async fn search_since(
+        &mut self,
+        since_millis: i64,
+        older_uids: &[u32],
+    ) -> Result<Vec<u32>> {
+        let uids =
+            search_complete(&mut self.session, since_query(since_millis, older_uids)).await?;
         Ok(uids.into_iter().collect())
     }
 
@@ -705,16 +747,7 @@ impl ImapConnection {
             if add { "+" } else { "-" },
             flags.join(" ")
         );
-        let set = uid_set(uids);
-        timed(async {
-            self.session
-                .uid_store(&set, &command)
-                .await?
-                .try_collect::<Vec<_>>()
-                .await
-        })
-        .await?;
-        Ok(())
+        store_complete(&mut self.session, &uid_set(uids), &command).await
     }
 
     pub async fn move_messages(&mut self, uids: &[u32], target: &str) -> Result<()> {
@@ -746,6 +779,10 @@ impl ImapConnection {
 
     pub async fn create_mailbox(&mut self, remote_name: &str) -> Result<()> {
         timed(self.session.create(remote_name)).await
+    }
+
+    pub async fn delete_mailbox(&mut self, remote_name: &str) -> Result<()> {
+        timed(self.session.delete(remote_name)).await
     }
 
     pub async fn append(&mut self, remote_name: &str, raw: &[u8]) -> Result<()> {
@@ -818,18 +855,22 @@ fn complete(mailbox: async_imap::types::Mailbox) -> Result<async_imap::types::Ma
 
 async fn select_complete<T>(
     session: &mut async_imap::Session<T>,
+    selected: &mut Option<String>,
     remote_name: &str,
     condstore: bool,
 ) -> Result<async_imap::types::Mailbox>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
+    *selected = None;
     let mailbox = if condstore {
         timed(session.select_condstore(remote_name)).await?
     } else {
         timed(session.select(remote_name)).await?
     };
-    complete(mailbox)
+    let mailbox = complete(mailbox)?;
+    *selected = Some(remote_name.to_owned());
+    Ok(mailbox)
 }
 
 async fn status_complete<T>(
@@ -845,6 +886,17 @@ where
         timed_within(NOOP_TIMEOUT, session.noop()).await?;
     }
     complete(timed(session.status(remote_name, items)).await?)
+}
+
+async fn store_complete<T>(
+    session: &mut async_imap::Session<T>,
+    set: &str,
+    change: &str,
+) -> Result<()>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    timed(session.run_command_and_check_ok(format!("UID STORE {set} {change}"))).await
 }
 
 async fn search_complete<T>(

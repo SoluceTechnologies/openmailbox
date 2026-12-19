@@ -51,6 +51,7 @@ fn account(id: &str) -> Account {
         host: "imap.example.com".into(),
         port: 993,
         security: Security::Tls,
+        trusted_certificate: None,
     };
     Account {
         id: id.into(),

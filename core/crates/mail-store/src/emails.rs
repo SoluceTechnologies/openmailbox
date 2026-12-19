@@ -2,18 +2,19 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use mail_model::{
-    Address, Category, Error, FetchedMessage, Flags, Keyword, NewMessage, RenderedBody, Result,
-    SearchHit, now_millis,
+    Address, Category, Error, FetchedMessage, Flags, Keyword, MailboxRole, NewMessage,
+    RenderedBody, Result, SearchHit, now_millis,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
 use crate::accounts::advance_notified;
 use crate::categories::category_of;
 use crate::correspondents::record_received;
+use crate::operations::insert_operation;
 use crate::threads::refresh_threads;
 use crate::{
-    EMAIL_COLUMNS, StorageResult, Store, addresses_from_json, addresses_to_json, email_from_row,
-    placeholders,
+    EMAIL_COLUMNS, OperationRewrite, StorageResult, Store, addresses_from_json, addresses_to_json,
+    email_from_row, placeholders,
 };
 
 const INDEXED_BODY_LIMIT: usize = 20_000;
@@ -22,21 +23,26 @@ const NEW_MAIL: &str = "FROM email e
      JOIN email_mailbox em ON em.email_id = e.id
      JOIN mailbox m ON m.id = em.mailbox_id
      JOIN account a ON a.id = m.account_id
-     WHERE m.account_id = ?1 AND m.role = 'inbox' AND e.is_seen = 0
-       AND e.received_at >= a.notified_until AND e.id > a.notified_email_id";
+     WHERE m.account_id = ?1 AND (m.role = 'inbox' OR m.in_unified = 1) AND e.is_seen = 0
+       AND e.received_at >= CASE WHEN m.in_unified = 1 THEN m.notified_until ELSE a.notified_until END
+       AND e.id > max(a.notified_email_id, m.notified_email_id)";
 
 fn new_mail(connection: &Connection, account_id: &str) -> Result<Vec<NewMessage>> {
     let mut statement = connection
         .prepare_cached(&format!(
-            "SELECT {EMAIL_COLUMNS}, m.id, COALESCE(e.category, 0) {NEW_MAIL} ORDER BY e.received_at, e.id"
+            "SELECT {EMAIL_COLUMNS}, coalesce((
+               SELECT inbox.id FROM email_mailbox copy JOIN mailbox inbox ON inbox.id = copy.mailbox_id
+               WHERE copy.email_id = e.id AND inbox.role = 'inbox'), min(m.id))
+             {NEW_MAIL} GROUP BY e.id ORDER BY e.received_at, e.id"
         ))
         .storage()?;
     statement
         .query_map([account_id], |row| {
+            let email = email_from_row(row, 0)?;
             Ok(NewMessage {
-                email: email_from_row(row, 0)?,
-                mailbox_id: row.get(15)?,
-                category: Category::from_code(row.get(16)?),
+                category: email.category,
+                email,
+                mailbox_id: row.get(16)?,
             })
         })
         .storage()?
@@ -76,6 +82,36 @@ impl Store {
             .storage()
     }
 
+    pub fn local_uids_received_before(&self, mailbox_id: i64, before: i64) -> Result<Vec<u32>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT em.uid FROM email_mailbox em JOIN email e ON e.id = em.email_id
+                 WHERE em.mailbox_id = ?1 AND em.uid IS NOT NULL AND e.received_at < ?2",
+            )
+            .storage()?;
+        statement
+            .query_map(params![mailbox_id, before], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
+    pub fn unconfirmed_message_ids(&self, mailbox_id: i64) -> Result<Vec<String>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT DISTINCT e.message_id FROM email_mailbox em JOIN email e ON e.id = em.email_id
+                 WHERE em.mailbox_id = ?1 AND em.uid IS NULL AND e.message_id IS NOT NULL",
+            )
+            .storage()?;
+        statement
+            .query_map([mailbox_id], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
     pub fn insert_messages(
         &self,
         account_id: &str,
@@ -84,6 +120,7 @@ impl Store {
     ) -> Result<()> {
         self.write(|transaction| {
             let mut touched_threads = HashSet::new();
+            let locally_changed = emails_with_local_keyword_changes(transaction)?;
             let account_email: String = transaction
                 .query_row(
                     "SELECT email FROM account WHERE id = ?1",
@@ -117,7 +154,7 @@ impl Store {
                     .execute(params![mailbox_id, email_id, message.uid])
                     .storage()?;
                 if existing.is_some() {
-                    apply_flags(transaction, email_id, message.flags)?;
+                    apply_flags(transaction, email_id, message.flags, &locally_changed)?;
                 }
                 touched_threads.insert(thread_id);
             }
@@ -128,6 +165,7 @@ impl Store {
     pub fn update_flags(&self, mailbox_id: i64, updates: &[(u32, Flags)]) -> Result<bool> {
         self.write(|transaction| {
             let mut touched_threads = HashSet::new();
+            let locally_changed = emails_with_local_keyword_changes(transaction)?;
             let mut find = transaction
                 .prepare_cached(
                     "SELECT email_id FROM email_mailbox WHERE mailbox_id = ?1 AND uid = ?2",
@@ -139,7 +177,12 @@ impl Store {
                     .optional()
                     .storage()?;
                 if let Some(email_id) = email_id {
-                    touched_threads.extend(apply_flags(transaction, email_id, *flags)?);
+                    touched_threads.extend(apply_flags(
+                        transaction,
+                        email_id,
+                        *flags,
+                        &locally_changed,
+                    )?);
                 }
             }
             refresh_threads(transaction, &touched_threads)?;
@@ -195,48 +238,116 @@ impl Store {
             .storage()
     }
 
+    pub fn unified_thread_email_ids(&self, mailbox_id: i64, thread_id: i64) -> Result<Vec<i64>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT e.id FROM email e
+                 WHERE e.thread_id = ?2
+                   AND EXISTS (SELECT 1 FROM email_mailbox em JOIN mailbox m ON m.id = em.mailbox_id
+                     WHERE em.email_id = e.id AND (em.mailbox_id = ?1 OR m.role = 'inbox' OR m.in_unified = 1))",
+            )
+            .storage()?;
+        statement
+            .query_map([mailbox_id, thread_id], |row| row.get(0))
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()
+    }
+
+    pub fn email_mailboxes(
+        &self,
+        email_ids: &[i64],
+        context_mailbox_id: i64,
+    ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let context_role = self.mailbox(context_mailbox_id)?.role;
+        let outside_copies = "(m.role IS NULL OR m.role NOT IN ('trash', 'junk'))";
+        let sources = if matches!(context_role, Some(MailboxRole::Trash | MailboxRole::Junk)) {
+            format!(
+                "(em.mailbox_id = ?1 OR ({outside_copies} AND NOT EXISTS (
+                   SELECT 1 FROM email_mailbox held WHERE held.email_id = em.email_id AND held.mailbox_id = ?1)))"
+            )
+        } else {
+            format!("(em.mailbox_id = ?1 OR {outside_copies})")
+        };
+        let connection = self.read();
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT em.mailbox_id, em.email_id FROM email_mailbox em
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE {sources}
+                   AND em.email_id IN ({})
+                 ORDER BY em.mailbox_id, em.email_id",
+                placeholders(email_ids.len())
+            ))
+            .storage()?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map(
+                params_from_iter(
+                    std::iter::once(context_mailbox_id).chain(email_ids.iter().copied()),
+                ),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        Ok(grouped_by_mailbox(rows))
+    }
+
+    pub fn unified_thread_sources(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+    ) -> Result<Vec<(i64, Vec<i64>)>> {
+        let connection = self.read();
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT em.mailbox_id, e.id FROM email e
+                 JOIN email_mailbox em ON em.email_id = e.id
+                 JOIN mailbox m ON m.id = em.mailbox_id
+                 WHERE e.thread_id = ?2 AND (em.mailbox_id = ?1 OR m.role = 'inbox' OR m.in_unified = 1)
+                 ORDER BY em.mailbox_id, e.id",
+            )
+            .storage()?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map([mailbox_id, thread_id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        Ok(grouped_by_mailbox(rows))
+    }
+
     pub fn set_keywords(
         &self,
         email_ids: &[i64],
         add: &[Keyword],
         remove: &[Keyword],
     ) -> Result<Vec<i64>> {
+        self.write(|transaction| write_keywords(transaction, email_ids, add, remove))
+    }
+
+    pub fn set_keywords_and_enqueue(
+        &self,
+        email_ids: &[i64],
+        add: &[Keyword],
+        remove: &[Keyword],
+        account_id: &str,
+        payload: &str,
+        rewrites: &[OperationRewrite],
+    ) -> Result<Vec<i64>> {
         self.write(|transaction| {
-            let mut touched_threads = HashSet::new();
-            let changes = add.iter().map(|keyword| (*keyword, true)).chain(remove.iter().map(|keyword| (*keyword, false)));
-            for (keyword, value) in changes {
-                let column = keyword.column();
-                let changed: Vec<(i64, i64)> = transaction
-                    .prepare(&format!(
-                        "UPDATE email SET {column} = ?1 WHERE {column} != ?1 AND id IN ({})
-                         RETURNING id, thread_id",
-                        placeholders(email_ids.len())
-                    ))
-                    .storage()?
-                    .query_map(
-                        params_from_iter(std::iter::once(value as i64).chain(email_ids.iter().copied())),
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .storage()?
-                    .collect::<rusqlite::Result<_>>()
-                    .storage()?;
-                if keyword == Keyword::Seen {
-                    let delta = if value { -1 } else { 1 };
-                    for (email_id, _) in &changed {
-                        transaction
-                            .prepare_cached(
-                                "UPDATE mailbox SET unread_count = MAX(unread_count + ?2, 0)
-                                 WHERE id IN (SELECT mailbox_id FROM email_mailbox WHERE email_id = ?1)",
-                            )
-                            .storage()?
-                            .execute(params![email_id, delta])
-                            .storage()?;
-                    }
-                }
-                touched_threads.extend(changed.into_iter().map(|(_, thread_id)| thread_id));
-            }
-            refresh_threads(transaction, &touched_threads)?;
-            mailboxes_of(transaction, email_ids)
+            let changed_mailboxes = write_keywords(transaction, email_ids, add, remove)?;
+            insert_operation(
+                transaction,
+                account_id,
+                "set_keywords",
+                payload,
+                rewrites,
+                0,
+            )?;
+            Ok(changed_mailboxes)
         })
     }
 
@@ -278,10 +389,14 @@ impl Store {
                              ON CONFLICT DO NOTHING",
                         )
                         .storage()?;
-                    for email_id in &moved_ids {
-                        link.execute([target, *email_id]).storage()?;
+                    let (mut linked, mut linked_unread) = (0, 0);
+                    for (location, seen) in &sources {
+                        if link.execute([target, location.email_id]).storage()? > 0 {
+                            linked += 1;
+                            linked_unread += i64::from(!seen);
+                        }
                     }
-                    adjust_counts(transaction, target, moved, moved_unread)?;
+                    adjust_counts(transaction, target, linked, linked_unread)?;
                     refresh_threads(transaction, &thread_ids_of(transaction, &moved_ids)?)?;
                 }
                 None => remove_orphans(transaction, &moved_ids)?,
@@ -357,7 +472,7 @@ impl Store {
                 "SELECT DISTINCT e.id FROM email e
                  JOIN email_mailbox em ON em.email_id = e.id
                  JOIN mailbox m ON m.id = em.mailbox_id
-                 WHERE m.role = 'inbox' AND e.is_seen = 0 AND e.id IN ({})
+                 WHERE (m.role = 'inbox' OR m.in_unified = 1) AND e.is_seen = 0 AND e.id IN ({})
                  ORDER BY e.id",
                 placeholders(email_ids.len())
             ))
@@ -518,13 +633,59 @@ impl Store {
             .query_map(params![match_expression, limit, scope, candidates], |row| {
                 Ok(SearchHit {
                     email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(16)?,
+                    mailbox_id: row.get(17)?,
                 })
             })
             .storage()?
             .collect::<rusqlite::Result<_>>()
             .storage()
     }
+}
+
+fn write_keywords(
+    transaction: &Transaction,
+    email_ids: &[i64],
+    add: &[Keyword],
+    remove: &[Keyword],
+) -> Result<Vec<i64>> {
+    let mut touched_threads = HashSet::new();
+    let changes = add
+        .iter()
+        .map(|keyword| (*keyword, true))
+        .chain(remove.iter().map(|keyword| (*keyword, false)));
+    for (keyword, value) in changes {
+        let column = keyword.column();
+        let changed: Vec<(i64, i64)> = transaction
+            .prepare(&format!(
+                "UPDATE email SET {column} = ?1 WHERE {column} != ?1 AND id IN ({})
+                 RETURNING id, thread_id",
+                placeholders(email_ids.len())
+            ))
+            .storage()?
+            .query_map(
+                params_from_iter(std::iter::once(value as i64).chain(email_ids.iter().copied())),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .storage()?
+            .collect::<rusqlite::Result<_>>()
+            .storage()?;
+        if keyword == Keyword::Seen {
+            let delta = if value { -1 } else { 1 };
+            for (email_id, _) in &changed {
+                transaction
+                    .prepare_cached(
+                        "UPDATE mailbox SET unread_count = MAX(unread_count + ?2, 0)
+                         WHERE id IN (SELECT mailbox_id FROM email_mailbox WHERE email_id = ?1)",
+                    )
+                    .storage()?
+                    .execute(params![email_id, delta])
+                    .storage()?;
+            }
+        }
+        touched_threads.extend(changed.into_iter().map(|(_, thread_id)| thread_id));
+    }
+    refresh_threads(transaction, &touched_threads)?;
+    mailboxes_of(transaction, email_ids)
 }
 
 fn find_by_message_id(
@@ -547,7 +708,25 @@ fn find_by_message_id(
         .storage()
 }
 
-fn apply_flags(transaction: &Transaction, email_id: i64, incoming: Flags) -> Result<Option<i64>> {
+fn emails_with_local_keyword_changes(transaction: &Transaction) -> Result<HashSet<i64>> {
+    transaction
+        .prepare_cached(
+            "SELECT target.value FROM pending_op operation, json_each(operation.payload, '$.email_ids') target
+             WHERE operation.kind = 'set_keywords' AND operation.failed = 0 AND json_valid(operation.payload)",
+        )
+        .storage()?
+        .query_map([], |row| row.get(0))
+        .storage()?
+        .collect::<rusqlite::Result<_>>()
+        .storage()
+}
+
+fn apply_flags(
+    transaction: &Transaction,
+    email_id: i64,
+    incoming: Flags,
+    locally_changed: &HashSet<i64>,
+) -> Result<Option<i64>> {
     let (thread_id, current, copies): (i64, Flags, i64) = transaction
         .prepare_cached(
             "SELECT thread_id, is_seen, is_flagged, is_answered, is_draft,
@@ -566,6 +745,16 @@ fn apply_flags(transaction: &Transaction, email_id: i64, incoming: Flags) -> Res
             Ok((row.get(0)?, current, row.get(5)?))
         })
         .storage()?;
+    let incoming = if locally_changed.contains(&email_id) {
+        Flags {
+            seen: current.seen,
+            flagged: current.flagged,
+            answered: current.answered,
+            ..incoming
+        }
+    } else {
+        incoming
+    };
     let merged = if copies > 1 {
         Flags {
             seen: current.seen || incoming.seen,
@@ -703,6 +892,17 @@ fn participants_of_email(transaction: &Transaction, email_id: i64) -> Result<Str
         })
         .collect::<Vec<_>>()
         .join(" "))
+}
+
+fn grouped_by_mailbox(rows: Vec<(i64, i64)>) -> Vec<(i64, Vec<i64>)> {
+    let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
+    for (mailbox_id, email_id) in rows {
+        match groups.last_mut() {
+            Some((last, ids)) if *last == mailbox_id => ids.push(email_id),
+            _ => groups.push((mailbox_id, vec![email_id])),
+        }
+    }
+    groups
 }
 
 pub(crate) fn thread_ids_of(transaction: &Transaction, email_ids: &[i64]) -> Result<HashSet<i64>> {

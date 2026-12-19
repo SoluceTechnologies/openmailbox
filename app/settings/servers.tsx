@@ -9,8 +9,10 @@ import { useAccounts } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { deleteSecret, saveSecret, smtpSecretId } from '@/core/secrets';
 import { describeCoreError } from '@/features/accounts/coreErrors';
+import { CertificateSheet } from '@/features/accounts/components/CertificateSheet';
 import { EndpointSection } from '@/features/accounts/components/EndpointSection';
 import { SignInError } from '@/features/accounts/components/SignInError';
+import { useCertificateTrust } from '@/features/accounts/useCertificateTrust';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { useSyncStore } from '@/stores/syncStore';
 import { FormField, IconButton } from '@/ui/components';
@@ -40,6 +42,7 @@ function ServerSettingsForm({ account }: { account: Account }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const authRequired = useSyncStore((state) => state.authRequired[account.id] === true);
+  const certificateTrust = useCertificateTrust({ savedEndpoints: account, editedEndpoints: servers, retry: () => save() });
 
   const username = servers.username.trim();
   const smtpUsername = servers.smtpUsername?.trim() || (smtpPassword ? username : undefined);
@@ -56,14 +59,15 @@ function ServerSettingsForm({ account }: { account: Account }) {
     setSaving(true);
     setError(null);
     try {
-      await mailCore().updateServers(account.id, { ...servers, username, smtpUsername }, password || undefined, smtpPassword || undefined);
+      const endpoints = certificateTrust.withTrustedCertificates(servers);
+      await mailCore().updateServers(account.id, { ...endpoints, username, smtpUsername }, password || undefined, smtpPassword || undefined);
       if (password) await saveSecret(account.id, password);
       if (!smtpUsername) await deleteSecret(smtpSecretId(account.id));
       else if (smtpPassword) await saveSecret(smtpSecretId(account.id), smtpPassword);
       useSyncStore.getState().setAuthRequired(account.id, false);
       goBack();
     } catch (failure) {
-      setError(describeCoreError(failure, t));
+      if (!certificateTrust.reviewFailure(failure)) setError(describeCoreError(failure, t));
       setSaving(false);
     }
   };
@@ -137,6 +141,7 @@ function ServerSettingsForm({ account }: { account: Account }) {
           textContentType="password"
         />
       </EndpointSection>
+      <CertificateSheet untrusted={certificateTrust.untrusted} onTrust={certificateTrust.trust} onCancel={certificateTrust.cancel} />
     </SettingsPage>
   );
 }

@@ -10,6 +10,7 @@ import { MailboxRole, type ThreadSummary } from '@openmailbox/mail-core';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 
 import { BottomBar } from '@/components/BottomBar';
+import { conversationInAllInboxes, wholeConversation } from '@/core/actions';
 import { EMPTY_THREAD_FILTER, useAccounts, useCategoriesWithNewMail, useMailboxes, useThreads } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { queryClient, UNIFIED_SCOPE } from '@/core/queryClient';
@@ -18,7 +19,7 @@ import { CategoryBar } from '@/features/categories/CategoryBar';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
 import { categoryOf, filterOf } from '@/features/categories/categories';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
-import { mailboxName } from '@/features/mailboxes/mailboxPresentation';
+import { isInAllInboxes, mailboxName } from '@/features/mailboxes/mailboxPresentation';
 import { SearchResults } from '@/features/search/SearchResults';
 import { useIsSyncing, useSyncLabel } from '@/features/sync/useSyncLabel';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
@@ -29,7 +30,7 @@ import { THREAD_ACTION_PRESENTATION } from '@/features/threads/threadActions';
 import { FilterPill } from '@/features/threads/components/FilterPill';
 import { coreFilter, filterSummary } from '@/features/threads/threadFilter';
 import { useThreadActions } from '@/features/threads/useThreadActions';
-import { everySelected, useThreadSelection } from '@/features/threads/useThreadSelection';
+import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
 import { accountColor } from '@/theme';
 import { EmptyState, IconButton, ScreenHeader, Spinner, Typography, ViewContainer } from '@/ui/components';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -130,7 +131,7 @@ export default function MailboxScreen() {
     [unified, accounts, account],
   );
   const scopedMailboxes = useMemo(
-    () => (unified ? mailboxes.filter((candidate) => candidate.role === MailboxRole.Inbox) : mailbox ? [mailbox] : []),
+    () => (unified ? mailboxes.filter(isInAllInboxes) : mailbox ? [mailbox] : []),
     [unified, mailboxes, mailbox],
   );
   const unreadCount = scopedMailboxes.reduce((total, candidate) => total + candidate.unreadCount, 0);
@@ -152,14 +153,17 @@ export default function MailboxScreen() {
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
   const selection = useThreadSelection();
-  const selectionActions = useSelectionActions([...selection.selected.values()], selection.end);
-  const threadActions = useThreadActions(setMoving, setCategorizing);
+  const data = threads.data ?? [];
+  const selectedThreads = selectedAmong(selection.selected, data);
+  const referenceOf = unified ? conversationInAllInboxes : wholeConversation;
+  const selectionActions = useSelectionActions(selectedThreads, selection.end, referenceOf);
+  const threadActions = useThreadActions(setMoving, setCategorizing, referenceOf);
   const { run, actionsFor } = threadActions;
   const { toggle } = selection;
   const runThreadAction = useCallback(
-    (action: ThreadActionId, thread: ThreadSummary) => {
+    (action: ThreadActionId, thread: ThreadSummary, slideAway?: () => Promise<void>) => {
       markKept([thread.threadId]);
-      run(action, thread);
+      return run(action, thread, slideAway);
     },
     [markKept, run],
   );
@@ -183,9 +187,12 @@ export default function MailboxScreen() {
         });
         return;
       }
-      router.push({ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } });
+      router.push({
+        pathname: '/thread/[threadId]',
+        params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(unified ? { unified: '1' } : {}) },
+      });
     },
-    [markKept, router, drafts],
+    [markKept, router, drafts, unified],
   );
 
   const renderItem = useCallback(
@@ -201,18 +208,18 @@ export default function MailboxScreen() {
         onMore={setSheetThread}
         selected={selection.active ? selection.selected.has(item.key) : undefined}
         showRecipients={showRecipients}
+        unified={unified}
       />
     ),
-    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients],
+    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, unified],
   );
 
   const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
   const subtitle = selection.active
-    ? t('threads.selectedCount', { count: selection.selected.size })
+    ? t('threads.selectedCount', { count: selectedThreads.length })
     : [unified || !account ? null : accountName(account, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
     .filter(Boolean)
     .join(' · ');
-  const data = threads.data ?? [];
   const allSelected = selection.active && everySelected(selection.selected, data);
   const toggleAll = () => {
     markKept(data.map((thread) => thread.threadId));
@@ -475,7 +482,7 @@ export default function MailboxScreen() {
         {list}
       </SafeAreaView>
       {selection.active ? (
-        <SelectionToolbar threads={[...selection.selected.values()]} onDone={selection.end} />
+        <SelectionToolbar threads={selectedThreads} onDone={selection.end} referenceOf={referenceOf} />
       ) : (
         <BottomBar composeAccountId={account?.id} left={filterPill()} collapseSearch={filterEnabled} />
       )}

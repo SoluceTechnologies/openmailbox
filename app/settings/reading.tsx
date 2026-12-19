@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Tags } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Languages, TextAlignStart, Tags } from 'lucide-react-native';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { PREVIEW_LINES, useSettingsStore, type PreviewLines } from '@/stores/settingsStore';
 import { FormSection, ListRow, Select, Toggle } from '@/ui/components';
 
 const SWIPE_LABELS: Record<SwipeChoice, string> = {
@@ -39,11 +39,37 @@ function SwipeSelect({ title, icon, value, onChange }: { title: string; icon: Re
   );
 }
 
+function PreviewSelect() {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const previewLines = useSettingsStore((state) => state.previewLines);
+  const setPreviewLines = useSettingsStore((state) => state.setPreviewLines);
+  const label = (lines: PreviewLines) => (lines === 0 ? t('settings.previewNone') : t('settings.previewLines', { count: lines }));
+  return (
+    <Select<PreviewLines>
+      value={previewLines}
+      options={PREVIEW_LINES.map((lines) => ({ value: lines, label: label(lines) }))}
+      onChange={setPreviewLines}
+      accessibilityLabel={t('settings.preview')}
+      trigger={
+        <ListRow
+          title={t('settings.preview')}
+          detail={label(previewLines)}
+          leading={<TextAlignStart size={22} color={colors.primary} />}
+          trailing={<ChevronsUpDown size={16} color={colors.textTertiary} />}
+        />
+      }
+    />
+  );
+}
+
 export default function ReadingSettingsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const loadRemoteImages = useSettingsStore((state) => state.loadRemoteImages);
   const setLoadRemoteImages = useSettingsStore((state) => state.setLoadRemoteImages);
+  const translationEnabled = useSettingsStore((state) => state.translationEnabled);
+  const setTranslationEnabled = useSettingsStore((state) => state.setTranslationEnabled);
   const categoriesEnabled = useSettingsStore((state) => state.categoriesEnabled);
   const setCategoriesEnabled = useSettingsStore((state) => state.setCategoriesEnabled);
   const contactPictures = useSettingsStore((state) => state.contactPictures);
@@ -61,6 +87,10 @@ export default function ReadingSettingsScreen() {
           leading={<Tags size={22} color={colors.primary} />}
           trailing={<Toggle value={categoriesEnabled} onValueChange={setCategoriesEnabled} accessibilityLabel={t('settings.inboxCategories')} />}
         />
+      </FormSection>
+
+      <FormSection>
+        <PreviewSelect />
       </FormSection>
 
       <FormSection title={t('settings.swipe')} footer={t('settings.swipeHint')}>
@@ -83,6 +113,14 @@ export default function ReadingSettingsScreen() {
           title={t('settings.loadRemoteImages')}
           leading={<ImageOff size={22} color={colors.primary} />}
           trailing={<Toggle value={loadRemoteImages} onValueChange={setLoadRemoteImages} accessibilityLabel={t('settings.loadRemoteImages')} />}
+        />
+      </FormSection>
+
+      <FormSection footer={t('settings.translationHint')}>
+        <ListRow
+          title={t('settings.translation')}
+          leading={<Languages size={22} color={colors.primary} />}
+          trailing={<Toggle value={translationEnabled} onValueChange={setTranslationEnabled} accessibilityLabel={t('settings.translation')} />}
         />
       </FormSection>
 

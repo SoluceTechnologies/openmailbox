@@ -97,6 +97,7 @@
     "invalidIdentityEmail": "Saisissez une adresse e-mail valide.",
     "identityExists": "Ce compte envoie déjà depuis cette adresse.",
     "syncNow": "Relever les messages",
+    "reviewCertificate": "Vérifier le certificat",
     "serverSettings": "Réglages des serveurs",
     "unchanged": "Inchangé",
     "saveServers": "Enregistrer"
@@ -110,6 +111,20 @@
     "promotions": "Promotions",
     "transactions": "Transactions",
     "updates": "Mises à jour"
+  },
+  "certificateTrust": {
+    "title": "Impossible de vérifier l'identité du serveur",
+    "changedTitle": "Certificat modifié",
+    "body": "Open Mailbox ne peut pas vérifier l'identité de {{host}}.",
+    "changedBody": "Le certificat de {{host}} est différent de celui que vous avez approuvé. Cela arrive quand le serveur renouvelle son certificat, ou quand quelqu'un intercepte la connexion.",
+    "fingerprint": "Empreinte SHA-256",
+    "issuedTo": "Délivré à",
+    "issuedBy": "Délivré par",
+    "validFrom": "Début de validité",
+    "validUntil": "Fin de validité",
+    "warning": "Ne continuez que si cette empreinte correspond à celle donnée par l'administrateur de votre serveur.",
+    "trust": "Faire confiance",
+    "cancel": "Annuler"
   },
   "colors": {
     "black": "Noir",
@@ -249,6 +264,7 @@
       "sent": "Envoyés",
       "trash": "Corbeille"
     },
+    "showInAllInboxes": "Afficher dans Toutes les boîtes",
     "title": "Boîtes aux lettres"
   },
   "notifications": {
@@ -270,6 +286,7 @@
     "collapseHint": "Réduit le message",
     "contactCard": "Afficher la fiche contact",
     "expandHint": "Affiche le message complet",
+    "hasAttachment": "Pièce jointe",
     "loadFailed": "Le message n'a pas pu être téléchargé.",
     "loadRemoteContent": "Charger les images",
     "mailingList": "Ce message provient d'une liste de diffusion.",
@@ -282,12 +299,28 @@
     "share": "Partager",
     "source": "Source du message",
     "threadGone": "Cette conversation n'est plus disponible.",
-    "toRecipients": "À : {{recipients}}",
+    "translation": {
+      "inLanguage": "Ce message est en {{language}}.",
+      "translateTo": "Traduire en {{language}}",
+      "translate": "Traduire",
+      "translatedFrom": "Traduit de l'original en {{language}}.",
+      "showOriginal": "Afficher l'original",
+      "unavailable": "La traduction n'est pas disponible pour les messages en {{language}}."
+    },
+    "undisclosedRecipients": "Destinataires non divulgués",
     "unsubscribe": "Se désabonner",
     "unsubscribeMessage": "L'expéditeur de la liste est prié de ne plus envoyer ces messages.",
     "unsubscribeTitle": "Se désabonner de cette liste ?",
     "unsubscribed": "Désabonné de cette liste.",
-    "viewSource": "Afficher la source"
+    "viewSource": "Afficher la source",
+    "markUnreadFromHere": "Marquer comme non lu à partir d'ici",
+    "messageActions": "Actions du message",
+    "moreMessages_one": "{{count}} message de plus",
+    "moreMessages_other": "{{count}} messages de plus",
+    "messageCount_one": "{{count}} message",
+    "toFirstAndMore_one": "{{first}} et {{count}} autre",
+    "messageCount_other": "{{count}} messages",
+    "toFirstAndMore_other": "{{first}} et {{count}} autres"
   },
   "reminders": {
     "action": "Me rappeler…",
@@ -332,6 +365,8 @@
     "languageHint": "Les dates et les textes suivent cette langue.",
     "loadRemoteImages": "Charger les images distantes",
     "loadRemoteImagesHint": "Les images distantes peuvent indiquer aux expéditeurs que vous avez ouvert leur message.",
+    "translation": "Traduction",
+    "translationHint": "Propose de traduire les messages rédigés dans une autre langue que celle de l'app. Sur iPhone, Apple les traduit sur l'appareil ; sur Android, c'est votre app de traduction.",
     "notifications": "Notifications",
     "notificationsDenied": "Les notifications d'Open Mailbox sont désactivées dans les réglages du système.",
     "notificationsOff": "Désactivées",
@@ -339,6 +374,10 @@
     "notifyNewMail": "Nouveaux messages",
     "notifyThisAccount": "Notifications pour ce compte",
     "openSystemSettings": "Ouvrir les réglages",
+    "preview": "Aperçu",
+    "previewLines_one": "{{count}} ligne",
+    "previewLines_other": "{{count}} lignes",
+    "previewNone": "Aucun",
     "reading": "Lecture",
     "swipe": "Options de balayage",
     "swipeHint": "Un balayage complet lance l’action la plus à l’extérieur. Dans les comptes sans boîte Archives, Archiver place le message dans la corbeille.",
@@ -387,6 +426,8 @@
   },
   "sync": {
     "authFailed": "Mot de passe requis",
+    "certificateChanged": "Certificat modifié",
+    "certificateUntrusted": "Impossible de vérifier le serveur",
     "failed": "Connexion au serveur impossible",
     "offline": "Hors ligne",
     "syncing": "Relève en cours…",

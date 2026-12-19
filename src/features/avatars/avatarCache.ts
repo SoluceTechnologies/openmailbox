@@ -6,13 +6,18 @@ import { organizationDomain } from '@/utils/addresses';
 import { sha256Hex } from '@/utils/sha256';
 
 import { BIMI_SOURCE, avatarSources } from './avatarSources';
+import { imagePixelSize } from './imageSize';
 
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const OFFLINE_RETRY_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 512 * 1024;
+const MIN_RASTER_SIDE_PIXELS = 32;
 const DNS_RESOLVER = 'https://cloudflare-dns.com/dns-query';
 const TXT = 16;
+const CACHE_VERSION = 4;
+const CACHE_VERSION_KEY = 'avatarCacheVersion';
+const ANY_VERSION_KEY = /^avatar\d*:/;
 
 interface Entry {
   uri: string | null;
@@ -23,7 +28,14 @@ const resolved = new Map<string, Entry>();
 const pending = new Map<string, Promise<string | null>>();
 
 const normalize = (email: string) => email.trim().toLowerCase();
-const storageKey = (address: string) => `avatar2:${address}`;
+const storageKey = (address: string) => `avatar${CACHE_VERSION}:${address}`;
+
+if (storage.getNumber(CACHE_VERSION_KEY) !== CACHE_VERSION) {
+  for (const key of storage.getAllKeys()) {
+    if (ANY_VERSION_KEY.test(key) && !key.startsWith(storageKey(''))) storage.remove(key);
+  }
+  storage.set(CACHE_VERSION_KEY, CACHE_VERSION);
+}
 
 export function cachedAvatar(email: string): string | null | undefined {
   const address = normalize(email);
@@ -64,9 +76,14 @@ async function lookUp(address: string): Promise<string | null> {
         return null;
       }
     }
-    if (bytes) return remember(address, save(address, bytes, bimi ? '.svg' : ''));
+    if (bytes && (bimi || isSharp(bytes))) return remember(address, save(address, bytes, bimi ? '.svg' : ''));
   }
   return remember(address, null);
+}
+
+function isSharp(bytes: Uint8Array): boolean {
+  const size = imagePixelSize(bytes);
+  return !size || Math.min(size.width, size.height) >= MIN_RASTER_SIDE_PIXELS;
 }
 
 function remember(address: string, uri: string | null): string | null {

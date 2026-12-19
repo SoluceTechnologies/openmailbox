@@ -31,6 +31,24 @@ describe('languages', () => {
     expect(dayjsLocale('oc')).toBe('oc-lnc');
   });
 
+  it.each([
+    ['en', 'GB', 'en-gb'], ['en', 'AU', 'en-au'], ['en', 'CA', 'en-ca'], ['en', 'IE', 'en-ie'],
+    ['en', 'IN', 'en-in'], ['en', 'NZ', 'en-nz'], ['en', 'SG', 'en-sg'], ['en', 'IL', 'en-il'],
+    ['en', 'US', 'en'], ['en', 'PH', 'en'], ['en', 'PR', 'en'], ['en', 'UM', 'en'], ['en', 'AS', 'en'],
+    ['en', 'GU', 'en'], ['en', 'MP', 'en'], ['en', 'VI', 'en'],
+    ['en', 'DE', 'en-gb'], ['en', 'FR', 'en-gb'], ['en', 'gb', 'en-gb'],
+    ['en', null, 'en'], ['en', undefined, 'en'], ['en', '', 'en'],
+    ['fr', 'CA', 'fr-ca'], ['fr', 'CH', 'fr-ch'], ['fr', 'FR', 'fr'], ['fr', null, 'fr'],
+    ['de', 'AT', 'de-at'], ['de', 'CH', 'de-ch'], ['de', 'DE', 'de'],
+    ['es', 'US', 'es-us'], ['es', 'MX', 'es-mx'], ['es', 'DO', 'es-do'], ['es', 'PR', 'es-pr'], ['es', 'ES', 'es'],
+    ['it', 'CH', 'it-ch'], ['it', 'IT', 'it'], ['nl', 'BE', 'nl-be'], ['nl', 'NL', 'nl'],
+    ['pt', 'BR', 'pt-br'], ['pt', 'PT', 'pt'],
+    ['ru', 'RU', 'ru'], ['oc', 'FR', 'oc-lnc'], ['zh', 'TW', 'zh-cn'], ['zh', 'CN', 'zh-cn'],
+  ] as const)('formats %s dates for region %s with the %s dayjs locale', (language, region, expected) => {
+    expect(dayjsLocale(language, region)).toBe(expected);
+    expect(Object.keys(dayjs.Ls)).toContain(expected);
+  });
+
   it('only accepts known language codes', () => {
     expect(isSupported('pt')).toBe(true);
     expect(isSupported('zz')).toBe(false);

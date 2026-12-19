@@ -55,6 +55,7 @@ fn endpoint((host, port, security): (&str, u16, Security)) -> ServerEndpoint {
         host: host.to_owned(),
         port,
         security,
+        trusted_certificate: None,
     }
 }
 
@@ -96,11 +97,13 @@ pub async fn discover(email: &str) -> Result<ServerConfig> {
             host: format!("imap.{domain}"),
             port: 993,
             security: Security::Tls,
+            trusted_certificate: None,
         },
         smtp: ServerEndpoint {
             host: format!("smtp.{domain}"),
             port: 465,
             security: Security::Tls,
+            trusted_certificate: None,
         },
         username: email.to_owned(),
         smtp_username: None,
@@ -143,6 +146,7 @@ fn parse_autoconfig(
                         host: text("hostname")?.to_owned(),
                         port: text("port")?.parse().ok()?,
                         security,
+                        trusted_certificate: None,
                     },
                     text("username").map(str::to_owned),
                 ))

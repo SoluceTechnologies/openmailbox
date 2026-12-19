@@ -1,4 +1,4 @@
-import type { EmailSummary, RenderedBody } from '@openmailbox/mail-core';
+import { Category, type EmailSummary, type RenderedBody } from '@openmailbox/mail-core';
 
 import { threadPrintHtml } from '@/features/reader/printThread';
 
@@ -17,6 +17,7 @@ function email(overrides: Partial<EmailSummary>): EmailSummary {
     isFlagged: false,
     isAnswered: false,
     hasAttachment: false,
+    category: Category.Primary,
     ...overrides,
   };
 }

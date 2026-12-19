@@ -15,6 +15,7 @@ proto-imap = { path = "crates/proto-imap" }
 proto-smtp = { path = "crates/proto-smtp" }
 mail-auth = { path = "crates/mail-auth" }
 mail-sync = { path = "crates/mail-sync" }
+mail-tls = { path = "crates/mail-tls" }
 
 ammonia = "4.2"
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
@@ -22,15 +23,18 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 encoding_rs = "0.8"
 futures = "0.3"
+jni = { version = "0.22", default-features = false }
 jxl-oxide = { version = "0.12", default-features = false, features = ["moxcms"] }
-lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 mail-parser = { version = "1.0", features = ["full_encoding"] }
 png = "0.18"
+rcgen = "0.14"
 tiff = "0.11"
 roxmltree = "0.21"
 ring = { version = "0.17", default-features = false }
 rusqlite = { version = "0.41", default-features = false, features = ["bundled", "cache"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -41,10 +45,12 @@ zune-jpegxl = "0.5"
 zune-core = "0.5"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"
+whatlang = "0.16"
 percent-encoding = "2"
 utf7-imap = "0.3"
 uuid = { version = "1", features = ["v4"] }
 webpki-roots = "1"
+x509-parser = "0.18"
 
 [profile.release]
 lto = true

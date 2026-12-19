@@ -1,7 +1,7 @@
 import { Alert } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { Authentication, CoreError, Security } from '@openmailbox/mail-core';
+import { Authentication, CoreError, Security, ServerKind, SyncErrorKind, SyncStatus } from '@openmailbox/mail-core';
 
 import AccountSettingsScreen from '../../app/settings/account/[id]';
 import { queryClient, queryKeys } from '@/core/queryClient';
@@ -11,7 +11,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
 
-import { core, makeAccount } from '../helpers/fixtures';
+import { core, makeAccount, makeUntrustedCertificate } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
@@ -65,10 +65,10 @@ describe('account settings', () => {
   it('picks the color that marks the account from its row', async () => {
     renderWithProviders(<AccountSettingsScreen />);
     expect(screen.queryByRole('radio', { name: 'Mint' })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Color, Blue' }));
-    expect(screen.getByRole('radio', { name: 'Blue' })).toBeChecked();
+    fireEvent.press(screen.getByRole('button', { name: 'Color, Green' }));
+    expect(screen.getByRole('radio', { name: 'Green' })).toBeChecked();
     fireEvent.press(screen.getByRole('radio', { name: 'Mint' }));
-    expect(core.setAccountColor).toHaveBeenCalledWith('account-1', 11);
+    expect(core.setAccountColor).toHaveBeenCalledWith('account-1', 10);
     expect(await screen.findByRole('button', { name: 'Color, Mint' })).toBeOnTheScreen();
   });
 
@@ -211,5 +211,139 @@ describe('account settings', () => {
     expect(useSettingsStore.getState().signatures['account-1']).toBeUndefined();
     expect(useSettingsStore.getState().silencedAccountIds).not.toContain('account-1');
     expect(useSettingsStore.getState().accountNames['account-1']).toBeUndefined();
+  });
+
+  describe('when a server certificate cannot be verified', () => {
+    const untrusted = makeUntrustedCertificate({ previouslyTrusted: true });
+    const failed = new SyncStatus.Failed({
+      kind: SyncErrorKind.UntrustedCertificate,
+      message: 'untrusted certificate for imap.example.com:993',
+      certificate: untrusted,
+    });
+
+    beforeEach(() => {
+      useSyncStore.setState({ statuses: {}, authRequired: {}, untrustedCertificates: {} });
+      act(() => useSyncStore.getState().setStatus('account-1', failed));
+    });
+
+    it('says the certificate changed and trusts the new one after review', async () => {
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.getByText(/^Certificate changed/)).toBeOnTheScreen();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      expect(screen.getByText('Certificate Changed')).toBeOnTheScreen();
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      await waitFor(() =>
+        expect(core.trustCertificate).toHaveBeenCalledWith('account-1', ServerKind.Imap, untrusted.certificate.sha256),
+      );
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Review Certificate' })).toBeNull());
+      expect(screen.queryByText('Certificate Changed')).toBeNull();
+    });
+
+    it('shows only the label, not the raw message, for an untrusted certificate', () => {
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.getByText(i18n.t('sync.certificateChanged'))).toBeOnTheScreen();
+      expect(screen.queryByText(/untrusted certificate for imap/)).toBeNull();
+    });
+
+    it('keeps the label and message for other failures', () => {
+      act(() =>
+        useSyncStore.getState().setStatus('account-1', new SyncStatus.Failed({ kind: SyncErrorKind.Network, message: 'timeout' })),
+      );
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.getByText(`${i18n.t('sync.failed')} · timeout`)).toBeOnTheScreen();
+    });
+
+    it('closes the review without trusting anything', () => {
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByText('Certificate Changed')).toBeNull();
+      expect(core.trustCertificate).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Review Certificate' })).toBeOnTheScreen();
+    });
+
+    it('keeps the review while the account checks for mail again', () => {
+      renderWithProviders(<AccountSettingsScreen />);
+      act(() => useSyncStore.getState().setStatus('account-1', new SyncStatus.Syncing()));
+      act(() =>
+        useSyncStore.getState().setStatus('account-1', new SyncStatus.Failed({ kind: SyncErrorKind.Network, message: 'timeout' })),
+      );
+      expect(screen.getByRole('button', { name: 'Review Certificate' })).toBeOnTheScreen();
+      act(() => useSyncStore.getState().setStatus('account-1', new SyncStatus.Idle({ lastSyncedAt: 1 })));
+      expect(screen.queryByRole('button', { name: 'Review Certificate' })).toBeNull();
+    });
+
+    it('offers no review for an account signed in through its provider', () => {
+      queryClient.setQueryData(queryKeys.accounts, [makeAccount({ authentication: Authentication.Microsoft })]);
+      renderWithProviders(<AccountSettingsScreen />);
+      expect(screen.queryByRole('button', { name: 'Review Certificate' })).toBeNull();
+    });
+
+    it('says why the certificate could not be trusted', async () => {
+      core.trustCertificate.mockRejectedValueOnce(new CoreError.Storage({ message: 'disk full' }));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+      expect(await screen.findByText(i18n.t('errors.generic'))).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Review Certificate' })).toBeOnTheScreen();
+    });
+
+    it('keeps a newer certificate that arrives while the trust is being saved', async () => {
+      let finishTrust: () => void = () => {};
+      core.trustCertificate.mockReturnValueOnce(new Promise<void>((resolve) => (finishTrust = resolve)));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      const newerCertificate = makeUntrustedCertificate({
+        previouslyTrusted: true,
+        certificate: { ...untrusted.certificate, sha256: 'ff'.repeat(32) },
+      });
+      act(() =>
+        useSyncStore.getState().setStatus(
+          'account-1',
+          new SyncStatus.Failed({ kind: SyncErrorKind.UntrustedCertificate, message: 'changed again', certificate: newerCertificate }),
+        ),
+      );
+      await act(async () => finishTrust());
+
+      expect(useSyncStore.getState().untrustedCertificates['account-1']).toEqual(newerCertificate);
+    });
+
+    it('cannot be reviewed again while the trust is being saved', async () => {
+      let finishTrust: () => void = () => {};
+      core.trustCertificate.mockReturnValueOnce(new Promise<void>((resolve) => (finishTrust = resolve)));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      expect(screen.queryByRole('button', { name: 'Review Certificate' })).toBeNull();
+      await act(async () => finishTrust());
+    });
+
+    it('removes an earlier trust error once the certificate is trusted', async () => {
+      core.trustCertificate.mockRejectedValueOnce(new CoreError.Storage({ message: 'disk full' }));
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+      expect(await screen.findByText(i18n.t('errors.generic'))).toBeOnTheScreen();
+
+      fireEvent.press(screen.getByRole('button', { name: 'Review Certificate' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Trust' }));
+
+      await waitFor(() => expect(screen.queryByText(i18n.t('errors.generic'))).toBeNull());
+    });
+
+    it('forgets the certificate with the account', async () => {
+      const alert = jest.spyOn(Alert, 'alert');
+      renderWithProviders(<AccountSettingsScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Remove Account' }));
+      await act(async () => {
+        await alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!();
+      });
+      expect(useSyncStore.getState().untrustedCertificates['account-1']).toBeUndefined();
+    });
   });
 });

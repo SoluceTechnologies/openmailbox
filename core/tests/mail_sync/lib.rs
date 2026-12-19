@@ -7,9 +7,9 @@ use mail_model::{
 use super::*;
 use crate::test_support::account;
 
-struct Fixture {
-    engine: Arc<Engine>,
-    _runtime: tokio::runtime::Runtime,
+pub(crate) struct Fixture {
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) runtime: tokio::runtime::Runtime,
 }
 
 impl Fixture {
@@ -30,13 +30,10 @@ impl Fixture {
             })
             .collect();
         engine.store.replace_mailboxes("alice", &mailboxes).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
-    fn id(&self, role: MailboxRole) -> i64 {
+    pub(crate) fn id(&self, role: MailboxRole) -> i64 {
         self.engine
             .store
             .mailbox_by_role("alice", role)
@@ -45,7 +42,7 @@ impl Fixture {
             .id
     }
 
-    fn deliver(&self, mailbox_id: i64, uid: u32) -> (i64, Vec<i64>) {
+    pub(crate) fn deliver(&self, mailbox_id: i64, uid: u32) -> (i64, Vec<i64>) {
         let headers = ParsedHeaders {
             message_id: Some(format!("{uid}@example.org")),
             from: vec![Address {
@@ -82,8 +79,8 @@ impl Fixture {
         deliver_to(&self.engine.store, "alice", uid, received_at, seen);
     }
 
-    fn check(&self) -> Vec<NewMessage> {
-        self._runtime
+    pub(crate) fn check(&self) -> Vec<NewMessage> {
+        self.runtime
             .block_on(self.engine.check_new_mail(Duration::from_secs(5)))
             .unwrap()
     }
@@ -131,13 +128,10 @@ impl Fixture {
             }
         }
         let engine = Engine::open(&directory, runtime.handle().clone()).unwrap();
-        Fixture {
-            engine,
-            _runtime: runtime,
-        }
+        Fixture { engine, runtime }
     }
 
-    fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {
+    pub(crate) fn capture_events(&self) -> Arc<Mutex<Vec<CoreEvent>>> {
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
         self.engine
@@ -168,7 +162,7 @@ impl Fixture {
     }
 }
 
-fn wait_for(condition: impl Fn() -> bool) {
+pub(crate) fn wait_for(condition: impl Fn() -> bool) {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !condition() {
         assert!(
@@ -350,7 +344,238 @@ fn move_returns_the_moved_emails_and_target() {
     assert_eq!(deletion.target_mailbox_id, None);
 }
 
-fn draft_with(attachments: Vec<OutgoingAttachment>) -> Draft {
+#[test]
+fn move_messages_leaves_every_mailbox_holding_the_message() {
+    let roles = [
+        ("INBOX", MailboxRole::Inbox),
+        ("Trash", MailboxRole::Trash),
+        ("Sent", MailboxRole::Sent),
+    ];
+    let fixture = Fixture::new(&roles);
+    let (inbox, trash, sent) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Trash),
+        fixture.id(MailboxRole::Sent),
+    );
+    let (thread_id, inbox_ids) = fixture.deliver(inbox, 7);
+    let reply_id = send_reply(&fixture, sent, thread_id, inbox);
+
+    let moves = fixture
+        .engine
+        .move_messages(&[reply_id], inbox, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        moves,
+        vec![(
+            sent,
+            Relocation {
+                email_ids: vec![reply_id],
+                target_mailbox_id: Some(trash),
+            }
+        )]
+    );
+    let remaining = fixture
+        .engine
+        .store
+        .thread_emails(thread_id, Some(inbox))
+        .unwrap();
+    assert!(remaining.iter().all(|email| email.id != reply_id));
+
+    fixture
+        .engine
+        .move_thread(inbox, thread_id, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    let deletion = fixture
+        .engine
+        .move_messages(&inbox_ids, trash, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        deletion,
+        vec![(
+            trash,
+            Relocation {
+                email_ids: inbox_ids,
+                target_mailbox_id: None,
+            }
+        )]
+    );
+}
+
+fn send_reply(fixture: &Fixture, sent: i64, thread_id: i64, context_mailbox_id: i64) -> i64 {
+    let earlier_ids: Vec<i64> = fixture
+        .engine
+        .store
+        .thread_emails(thread_id, Some(context_mailbox_id))
+        .unwrap()
+        .into_iter()
+        .map(|email| email.id)
+        .collect();
+    fixture
+        .engine
+        .store
+        .insert_messages(
+            "alice",
+            sent,
+            &[FetchedMessage {
+                uid: 3,
+                flags: Flags::default(),
+                internal_date: Some(2),
+                size: 1,
+                headers: ParsedHeaders {
+                    message_id: Some("reply@example.org".into()),
+                    references: vec!["7@example.org".into()],
+                    from: vec![Address {
+                        name: None,
+                        email: "alice@example.org".into(),
+                    }],
+                    ..ParsedHeaders::default()
+                },
+            }],
+        )
+        .unwrap();
+    fixture
+        .engine
+        .store
+        .thread_emails(thread_id, Some(context_mailbox_id))
+        .unwrap()
+        .into_iter()
+        .map(|email| email.id)
+        .find(|email_id| !earlier_ids.contains(email_id))
+        .unwrap()
+}
+
+#[test]
+fn move_messages_from_a_trash_thread_moves_a_sent_reply_out_of_sent() {
+    let roles = [
+        ("INBOX", MailboxRole::Inbox),
+        ("Trash", MailboxRole::Trash),
+        ("Sent", MailboxRole::Sent),
+    ];
+    let fixture = Fixture::new(&roles);
+    let (inbox, trash, sent) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Trash),
+        fixture.id(MailboxRole::Sent),
+    );
+    let (thread_id, _) = fixture.deliver(inbox, 7);
+    fixture
+        .engine
+        .move_thread(inbox, thread_id, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    let reply_id = send_reply(&fixture, sent, thread_id, trash);
+
+    let moves = fixture
+        .engine
+        .move_messages(&[reply_id], trash, Destination::Trash, Duration::ZERO)
+        .unwrap();
+
+    assert_eq!(
+        moves,
+        vec![(
+            sent,
+            Relocation {
+                email_ids: vec![reply_id],
+                target_mailbox_id: Some(trash),
+            }
+        )]
+    );
+    assert!(fixture.threads(sent).is_empty());
+    assert_eq!(fixture.threads(trash), vec![thread_id]);
+}
+
+fn insert_copy(fixture: &Fixture, mailbox_id: i64, uid: u32, message_id: &str) {
+    fixture
+        .engine
+        .store
+        .insert_messages(
+            "alice",
+            mailbox_id,
+            &[FetchedMessage {
+                uid,
+                flags: Flags::default(),
+                internal_date: Some(1),
+                size: 1,
+                headers: ParsedHeaders {
+                    message_id: Some(message_id.into()),
+                    from: vec![Address {
+                        name: None,
+                        email: "bob@example.org".into(),
+                    }],
+                    ..ParsedHeaders::default()
+                },
+            }],
+        )
+        .unwrap();
+}
+
+#[test]
+fn move_messages_moves_a_message_held_in_two_mailboxes_from_both() {
+    let roles = [
+        ("INBOX", MailboxRole::Inbox),
+        ("Trash", MailboxRole::Trash),
+        ("Archive", MailboxRole::Archive),
+    ];
+    let fixture = Fixture::new(&roles);
+    let (inbox, trash, archive) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Trash),
+        fixture.id(MailboxRole::Archive),
+    );
+    let (_, email_ids) = fixture.deliver(inbox, 7);
+    insert_copy(&fixture, archive, 4, "7@example.org");
+
+    let moves = fixture
+        .engine
+        .move_messages(&email_ids, inbox, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    let mut expected = vec![inbox, archive];
+    expected.sort();
+    assert_eq!(
+        moves,
+        expected
+            .into_iter()
+            .map(|source| (
+                source,
+                Relocation {
+                    email_ids: email_ids.clone(),
+                    target_mailbox_id: Some(trash),
+                }
+            ))
+            .collect::<Vec<_>>()
+    );
+    assert!(fixture.threads(inbox).is_empty());
+    assert!(fixture.threads(archive).is_empty());
+}
+
+#[test]
+fn move_messages_from_trash_deletes_only_the_trash_copy() {
+    let roles = [("INBOX", MailboxRole::Inbox), ("Trash", MailboxRole::Trash)];
+    let fixture = Fixture::new(&roles);
+    let (inbox, trash) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Trash),
+    );
+    let (thread_id, email_ids) = fixture.deliver(inbox, 7);
+    insert_copy(&fixture, trash, 4, "7@example.org");
+
+    let moves = fixture
+        .engine
+        .move_messages(&email_ids, trash, Destination::Trash, Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        moves,
+        vec![(
+            trash,
+            Relocation {
+                email_ids: email_ids.clone(),
+                target_mailbox_id: None,
+            }
+        )]
+    );
+    assert_eq!(fixture.threads(inbox), vec![thread_id]);
+}
+
+pub(crate) fn draft_with(attachments: Vec<OutgoingAttachment>) -> Draft {
     Draft {
         account_id: "alice".into(),
         to: vec![Address {
@@ -1001,6 +1226,7 @@ fn an_unreachable_account_does_not_hide_the_others() {
             host: "127.0.0.1".into(),
             port: 9,
             security: mail_model::Security::Tls,
+            trusted_certificate: None,
         };
         store.insert_account(&unreachable).unwrap();
         store.insert_account(&account("alice")).unwrap();
@@ -1059,6 +1285,7 @@ fn an_address_already_added_is_refused_before_connecting() {
         host: "unreachable.invalid".into(),
         port: 993,
         security: mail_model::Security::Tls,
+        trusted_certificate: None,
     };
     let config = AccountConfig {
         email: " Carol@Example.com ".into(),
@@ -1216,4 +1443,304 @@ fn saves_an_attachment_of_a_saved_message() {
         save_attachment_from_file(&saved, 5, &directory),
         Err(Error::NotFound)
     ));
+}
+
+fn inbox_projects_and_archive(fixture: &Fixture) -> (i64, i64, i64) {
+    let remote = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    };
+    fixture
+        .engine
+        .store
+        .replace_mailboxes(
+            "alice",
+            &[
+                remote("INBOX", Some(MailboxRole::Inbox)),
+                remote("Projects", None),
+                remote("Archive", Some(MailboxRole::Archive)),
+            ],
+        )
+        .unwrap();
+    let id = |name: &str| {
+        fixture
+            .engine
+            .store
+            .list_mailboxes(Some("alice"))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.name == name)
+            .unwrap()
+            .id
+    };
+    (id("INBOX"), id("Projects"), id("Archive"))
+}
+
+#[test]
+fn showing_a_folder_in_all_inboxes_saves_it_and_syncs_that_folder() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let (_inbox, projects, _archive) = inbox_projects_and_archive(&fixture);
+    let (commands, mut received) = mpsc::unbounded_channel();
+    fixture.engine.accounts().get_mut("alice").unwrap().commands = commands;
+    fixture
+        .engine
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    assert!(fixture.engine.store.mailbox(projects).unwrap().in_unified);
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::SyncAddedFolder { mailbox_id }) if mailbox_id == projects
+    ));
+    fixture
+        .engine
+        .set_mailbox_in_unified(projects, false)
+        .unwrap();
+    assert!(!fixture.engine.store.mailbox(projects).unwrap().in_unified);
+    assert!(received.try_recv().is_err());
+    let inbox = fixture.id(MailboxRole::Inbox);
+    assert!(matches!(
+        fixture.engine.set_mailbox_in_unified(inbox, true),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(received.try_recv().is_err());
+}
+
+fn deliver_in_conversation(
+    fixture: &Fixture,
+    mailbox_id: i64,
+    message_id: &str,
+    references: &[&str],
+    received_at: i64,
+) {
+    fixture
+        .engine
+        .store
+        .insert_messages(
+            "alice",
+            mailbox_id,
+            &[FetchedMessage {
+                uid: received_at as u32,
+                flags: Flags::default(),
+                internal_date: Some(received_at),
+                size: 1,
+                headers: ParsedHeaders {
+                    message_id: Some(message_id.into()),
+                    references: references
+                        .iter()
+                        .map(|reference| reference.to_string())
+                        .collect(),
+                    subject: Some(message_id.into()),
+                    from: vec![Address {
+                        name: None,
+                        email: "bob@example.org".into(),
+                    }],
+                    ..ParsedHeaders::default()
+                },
+            }],
+        )
+        .unwrap();
+}
+
+fn conversation_split_between_inbox_and_projects() -> (Fixture, i64, i64, i64) {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let (inbox, projects, _archive) = inbox_projects_and_archive(&fixture);
+    fixture
+        .engine
+        .store
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    deliver_in_conversation(&fixture, inbox, "first@x", &[], 1_000);
+    deliver_in_conversation(&fixture, projects, "reply@x", &["first@x"], 2_000);
+    for mailbox_id in [inbox, projects] {
+        fixture
+            .engine
+            .store
+            .set_mailbox_counts(mailbox_id, 1, 1)
+            .unwrap();
+    }
+    let thread_id = fixture.threads(projects)[0];
+    (fixture, inbox, projects, thread_id)
+}
+
+fn unread_counts(fixture: &Fixture, mailbox_ids: [i64; 2]) -> [u32; 2] {
+    mailbox_ids.map(|mailbox_id| {
+        fixture
+            .engine
+            .store
+            .mailbox(mailbox_id)
+            .unwrap()
+            .unread_count
+    })
+}
+
+fn unified_unread_counts(fixture: &Fixture) -> Vec<(i64, u32)> {
+    fixture
+        .engine
+        .list_threads(
+            ThreadScope::Unified,
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads
+        .into_iter()
+        .map(|thread| (thread.mailbox_id, thread.unread_count))
+        .collect()
+}
+
+#[test]
+fn reading_a_conversation_from_all_inboxes_reads_its_messages_in_the_inbox_and_the_folders() {
+    let (fixture, inbox, projects, thread_id) = conversation_split_between_inbox_and_projects();
+    assert_eq!(unified_unread_counts(&fixture), [(projects, 1)]);
+
+    fixture
+        .engine
+        .set_unified_thread_keywords(projects, thread_id, &[Keyword::Seen], &[])
+        .unwrap();
+
+    assert_eq!(unread_counts(&fixture, [inbox, projects]), [0, 0]);
+    assert_eq!(unified_unread_counts(&fixture), [(projects, 0)]);
+    let email_ids: Vec<i64> = [inbox, projects]
+        .into_iter()
+        .flat_map(|mailbox_id| {
+            fixture
+                .engine
+                .store
+                .thread_email_ids(mailbox_id, thread_id)
+                .unwrap()
+        })
+        .collect();
+    assert!(
+        fixture
+            .engine
+            .store
+            .unread_inbox_email_ids(&email_ids)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn reading_a_conversation_from_a_folder_reads_only_that_folder() {
+    let (fixture, inbox, projects, thread_id) = conversation_split_between_inbox_and_projects();
+
+    fixture
+        .engine
+        .set_thread_keywords(projects, thread_id, &[Keyword::Seen], &[])
+        .unwrap();
+
+    assert_eq!(unread_counts(&fixture, [inbox, projects]), [1, 0]);
+}
+
+#[test]
+fn a_conversation_flagged_from_all_inboxes_queues_each_of_its_inbox_messages_once() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let (inbox, projects, archive) = inbox_projects_and_archive(&fixture);
+    fixture
+        .engine
+        .store
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    deliver_in_conversation(&fixture, inbox, "first@x", &[], 1_000);
+    deliver_in_conversation(&fixture, projects, "first@x", &[], 1_000);
+    deliver_in_conversation(&fixture, projects, "reply@x", &["first@x"], 2_000);
+    deliver_in_conversation(&fixture, archive, "archived@x", &["first@x"], 3_000);
+    let thread_id = fixture.threads(projects)[0];
+    let mut expected = fixture
+        .engine
+        .store
+        .thread_email_ids(projects, thread_id)
+        .unwrap();
+    expected.sort();
+
+    fixture
+        .engine
+        .set_unified_thread_keywords(inbox, thread_id, &[Keyword::Flagged], &[])
+        .unwrap();
+
+    let queued = fixture
+        .engine
+        .store
+        .waiting_operations("alice", "set_keywords")
+        .unwrap();
+    assert_eq!(queued.len(), 1);
+    let Operation::SetKeywords { mut email_ids, .. } =
+        serde_json::from_str(&queued[0].payload).unwrap()
+    else {
+        panic!("not a keyword change");
+    };
+    email_ids.sort();
+    assert_eq!(email_ids, expected);
+}
+
+#[test]
+fn archiving_a_conversation_from_all_inboxes_moves_it_out_of_the_inbox_and_the_folders() {
+    let (fixture, inbox, projects, thread_id) = conversation_split_between_inbox_and_projects();
+    let archive = fixture.id(MailboxRole::Archive);
+
+    let moves = fixture
+        .engine
+        .move_unified_thread(projects, thread_id, Destination::Archive, Duration::ZERO)
+        .unwrap();
+
+    let mut sources: Vec<i64> = moves.iter().map(|(source, _)| *source).collect();
+    sources.sort();
+    let mut expected = vec![inbox, projects];
+    expected.sort();
+    assert_eq!(sources, expected);
+    assert!(
+        moves
+            .iter()
+            .all(|(_, relocation)| relocation.target_mailbox_id == Some(archive))
+    );
+    assert!(fixture.threads(inbox).is_empty());
+    assert!(fixture.threads(projects).is_empty());
+    assert_eq!(fixture.threads(archive), vec![thread_id]);
+}
+
+#[test]
+fn moving_a_conversation_from_all_inboxes_leaves_its_copies_in_other_folders() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let (inbox, projects, archive) = inbox_projects_and_archive(&fixture);
+    fixture
+        .engine
+        .store
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    deliver_in_conversation(&fixture, inbox, "first@x", &[], 1_000);
+    deliver_in_conversation(&fixture, archive, "archived@x", &["first@x"], 2_000);
+    let thread_id = fixture.threads(inbox)[0];
+    let archived = fixture
+        .engine
+        .store
+        .thread_email_ids(archive, thread_id)
+        .unwrap();
+
+    let moves = fixture
+        .engine
+        .move_unified_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(projects),
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].0, inbox);
+    assert!(fixture.threads(inbox).is_empty());
+    assert_eq!(fixture.threads(projects), vec![thread_id]);
+    assert_eq!(
+        fixture
+            .engine
+            .store
+            .thread_email_ids(archive, thread_id)
+            .unwrap(),
+        archived
+    );
 }

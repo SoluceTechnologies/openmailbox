@@ -23,7 +23,7 @@ import type { ComponentProps } from 'react';
 import type { Link } from 'expo-router';
 import { MailboxRole, type Mailbox, type ThreadSummary } from '@openmailbox/mail-core';
 
-type SFSymbol = NonNullable<ComponentProps<typeof Link.MenuAction>['icon']>;
+export type SFSymbol = NonNullable<ComponentProps<typeof Link.MenuAction>['icon']>;
 
 export type ThreadActionId =
   | 'reply'

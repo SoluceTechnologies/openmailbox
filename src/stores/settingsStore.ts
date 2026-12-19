@@ -13,6 +13,10 @@ import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type PreviewLines = 0 | 1 | 2 | 3;
+
+export const PREVIEW_LINES: PreviewLines[] = [0, 1, 2, 3];
+
 export type Signature = { html: string; text: string };
 
 export type Identity = { id: string; name: string; email: string; signature: Signature };
@@ -49,7 +53,9 @@ interface SettingsState {
   hapticsEnabled: boolean;
   reduceMotion: boolean;
   loadRemoteImages: boolean;
+  translationEnabled: boolean;
   contactPictures: boolean;
+  previewLines: PreviewLines;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
   signatures: Record<string, Signature>;
@@ -75,7 +81,9 @@ interface SettingsState {
   setTimeFormat: (timeFormat: TimeFormat) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setLoadRemoteImages: (enabled: boolean) => void;
+  setTranslationEnabled: (enabled: boolean) => void;
   setContactPictures: (enabled: boolean) => void;
+  setPreviewLines: (lines: PreviewLines) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
   setSignature: (accountId: string, signature: Signature) => void;
@@ -109,7 +117,9 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       reduceMotion: false,
       loadRemoteImages: false,
+      translationEnabled: false,
       contactPictures: true,
+      previewLines: 2,
       sentFromFooter: true,
       defaultAccountId: null,
       signatures: {},
@@ -135,7 +145,9 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeFormat: (timeFormat) => set({ timeFormat }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setLoadRemoteImages: (loadRemoteImages) => set({ loadRemoteImages }),
+      setTranslationEnabled: (translationEnabled) => set({ translationEnabled }),
       setContactPictures: (contactPictures) => set({ contactPictures }),
+      setPreviewLines: (previewLines) => set({ previewLines }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
@@ -220,7 +232,9 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        translationEnabled,
         contactPictures,
+        previewLines,
         sentFromFooter,
         defaultAccountId,
         signatures,
@@ -248,7 +262,9 @@ export const useSettingsStore = create<SettingsState>()(
         hapticsEnabled,
         reduceMotion,
         loadRemoteImages,
+        translationEnabled,
         contactPictures,
+        previewLines,
         sentFromFooter,
         defaultAccountId,
         signatures,

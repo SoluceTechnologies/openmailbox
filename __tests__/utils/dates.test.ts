@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 
 import { applyTimeFormat, formatFullDate, formatListDate, formatTime, uses24HourClock } from '@/utils/dates';
-import i18n from '@/utils/i18n';
+import i18n, { dayjsLocale } from '@/utils/i18n';
 
 const NOW = new Date(2026, 10, 6, 15, 30);
 
@@ -26,6 +26,13 @@ describe('dates', () => {
   });
 
   it('shows the date for older messages', () => {
+    expect(formatListDate(new Date(2026, 9, 20, 12, 0).getTime())).toBe('10/20/2026');
+  });
+
+  it('shows day-first dates for older messages in the United Kingdom', () => {
+    dayjs.locale(dayjsLocale('en', 'GB'));
+    expect(formatListDate(new Date(2026, 9, 20, 12, 0).getTime())).toBe('20/10/2026');
+    dayjs.locale(dayjsLocale('en', 'US'));
     expect(formatListDate(new Date(2026, 9, 20, 12, 0).getTime())).toBe('10/20/2026');
   });
 

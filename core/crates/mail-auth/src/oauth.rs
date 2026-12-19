@@ -403,6 +403,7 @@ pub fn servers(authentication: Authentication, identity: &Identity) -> ServerCon
         host: host.to_owned(),
         port,
         security,
+        trusted_certificate: None,
     };
     let (imap, smtp) = match authentication {
         Authentication::Google => (

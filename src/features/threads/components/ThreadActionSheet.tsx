@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
+import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { ActionList, Sheet, Typography } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
 
@@ -41,7 +42,7 @@ export function ThreadActionSheet({ thread, actions, onAction, onClose }: Thread
       {thread ? (
         <View style={styles.content}>
           <View style={styles.header}>
-            <ContactAvatar email={thread.latest.originalSender ?? sender?.email} name={senderName} size={40} />
+            <ContactAvatar email={thread.latest.originalSender ?? sender?.email} name={senderName} size={40} business={isBusinessCategory(thread.category)} />
             <View style={styles.headerText}>
               <Typography weight="600" numberOfLines={1}>
                 {senderName}

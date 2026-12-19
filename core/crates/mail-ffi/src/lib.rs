@@ -1,9 +1,15 @@
+#![allow(clippy::result_large_err)]
+
+mod certificates;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use mail_sync::Engine;
+
+pub use certificates::{CertificateInfo, ServerKind, UntrustedCertificate};
 
 uniffi::setup_scaffolding!();
 
@@ -25,6 +31,8 @@ pub enum CoreError {
     Cancelled,
     #[error("account already added")]
     AccountExists,
+    #[error("untrusted certificate")]
+    UntrustedCertificate { certificate: UntrustedCertificate },
 }
 
 impl From<mail_model::Error> for CoreError {
@@ -39,6 +47,9 @@ impl From<mail_model::Error> for CoreError {
             Error::InvalidInput(message) => CoreError::InvalidInput { message },
             Error::Cancelled => CoreError::Cancelled,
             Error::AccountExists => CoreError::AccountExists,
+            Error::UntrustedCertificate(certificate) => CoreError::UntrustedCertificate {
+                certificate: (*certificate).into(),
+            },
         }
     }
 }
@@ -66,6 +77,7 @@ pub struct ServerEndpoint {
     pub host: String,
     pub port: u16,
     pub security: Security,
+    pub trusted_certificate: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -136,6 +148,7 @@ pub struct Mailbox {
     pub selectable: bool,
     pub total_count: u32,
     pub unread_count: u32,
+    pub in_unified: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -161,6 +174,7 @@ pub struct EmailSummary {
     pub is_answered: bool,
     pub has_attachment: bool,
     pub original_sender: Option<String>,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -349,6 +363,12 @@ pub struct Relocation {
     pub target_mailbox_id: Option<String>,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MessageMove {
+    pub source_mailbox_id: String,
+    pub relocation: Relocation,
+}
+
 impl From<mail_sync::Relocation> for Relocation {
     fn from(relocation: mail_sync::Relocation) -> Self {
         Self {
@@ -398,6 +418,7 @@ pub enum SyncErrorKind {
     Network,
     Auth,
     Server,
+    UntrustedCertificate,
 }
 
 #[derive(Debug, Clone, uniffi::Enum)]
@@ -409,6 +430,7 @@ pub enum SyncStatus {
     Failed {
         kind: SyncErrorKind,
         message: String,
+        certificate: Option<UntrustedCertificate>,
     },
     Offline,
 }
@@ -468,6 +490,7 @@ impl From<mail_model::ServerEndpoint> for ServerEndpoint {
             host: endpoint.host,
             port: endpoint.port,
             security: endpoint.security.into(),
+            trusted_certificate: endpoint.trusted_certificate,
         }
     }
 }
@@ -478,6 +501,7 @@ impl From<ServerEndpoint> for mail_model::ServerEndpoint {
             host: endpoint.host,
             port: endpoint.port,
             security: endpoint.security.into(),
+            trusted_certificate: endpoint.trusted_certificate,
         }
     }
 }
@@ -548,6 +572,7 @@ impl From<mail_model::Mailbox> for Mailbox {
             selectable: mailbox.selectable,
             total_count: mailbox.total_count,
             unread_count: mailbox.unread_count,
+            in_unified: mailbox.in_unified,
         }
     }
 }
@@ -618,6 +643,7 @@ impl From<mail_model::EmailSummary> for EmailSummary {
             is_answered: email.is_answered,
             has_attachment: email.has_attachment,
             original_sender: email.original_sender,
+            category: email.category.into(),
         }
     }
 }
@@ -687,13 +713,21 @@ impl From<mail_model::SyncStatus> for SyncStatus {
                 last_synced_at: last_synced_at.map(|at| at as f64),
             },
             Status::Syncing => SyncStatus::Syncing,
-            Status::Failed { kind, message } => SyncStatus::Failed {
+            Status::Failed {
+                kind,
+                message,
+                certificate,
+            } => SyncStatus::Failed {
                 kind: match kind {
                     mail_model::SyncErrorKind::Network => SyncErrorKind::Network,
                     mail_model::SyncErrorKind::Auth => SyncErrorKind::Auth,
                     mail_model::SyncErrorKind::Server => SyncErrorKind::Server,
+                    mail_model::SyncErrorKind::UntrustedCertificate => {
+                        SyncErrorKind::UntrustedCertificate
+                    }
                 },
                 message,
+                certificate: certificate.map(|certificate| (*certificate).into()),
             },
             Status::Offline => SyncStatus::Offline,
         }
@@ -726,6 +760,16 @@ impl From<mail_model::CoreEvent> for CoreEvent {
             Event::NewMail { account_id } => CoreEvent::NewMail { account_id },
         }
     }
+}
+
+fn message_moves(moves: Vec<(i64, mail_sync::Relocation)>) -> Vec<MessageMove> {
+    moves
+        .into_iter()
+        .map(|(source_mailbox_id, relocation)| MessageMove {
+            source_mailbox_id: source_mailbox_id.to_string(),
+            relocation: Relocation::from(relocation),
+        })
+        .collect()
 }
 
 fn keywords(values: Vec<Keyword>) -> Vec<mail_model::Keyword> {
@@ -902,6 +946,20 @@ impl MailCore {
             .await
     }
 
+    pub async fn trust_certificate(
+        &self,
+        account_id: String,
+        server: ServerKind,
+        sha256: String,
+    ) -> CoreResult<()> {
+        self.asynchronous(async move |engine| {
+            engine
+                .trust_certificate(&account_id, server.into(), &sha256)
+                .await
+        })
+        .await
+    }
+
     pub fn unlock_account(&self, account_id: String, secret: String) {
         self.engine.unlock_account(&account_id, secret);
     }
@@ -939,6 +997,16 @@ impl MailCore {
 
     pub async fn rename_account(&self, account_id: String, display_name: String) -> CoreResult<()> {
         self.blocking(move |engine| engine.rename_account(&account_id, &display_name))
+            .await
+    }
+
+    pub async fn set_mailbox_in_unified(
+        &self,
+        mailbox_id: String,
+        in_unified: bool,
+    ) -> CoreResult<()> {
+        let mailbox_id = parse_id(&mailbox_id)?;
+        self.blocking(move |engine| engine.set_mailbox_in_unified(mailbox_id, in_unified))
             .await
     }
 
@@ -1190,6 +1258,25 @@ impl MailCore {
         .await
     }
 
+    pub async fn set_unified_thread_keywords(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        add: Vec<Keyword>,
+        remove: Vec<Keyword>,
+    ) -> CoreResult<()> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        self.blocking(move |engine| {
+            engine.set_unified_thread_keywords(
+                mailbox_id,
+                thread_id,
+                &keywords(add),
+                &keywords(remove),
+            )
+        })
+        .await
+    }
+
     pub async fn move_thread(
         &self,
         mailbox_id: String,
@@ -1204,6 +1291,43 @@ impl MailCore {
             engine
                 .move_thread(mailbox_id, thread_id, destination, hold)
                 .map(Relocation::from)
+        })
+        .await
+    }
+
+    pub async fn move_unified_thread(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        destination: Destination,
+        hold_ms: u32,
+    ) -> CoreResult<Vec<MessageMove>> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        let destination = destination.into_engine()?;
+        let hold = Duration::from_millis(hold_ms.into());
+        self.blocking(move |engine| {
+            engine
+                .move_unified_thread(mailbox_id, thread_id, destination, hold)
+                .map(message_moves)
+        })
+        .await
+    }
+
+    pub async fn move_messages(
+        &self,
+        email_ids: Vec<String>,
+        context_mailbox_id: String,
+        destination: Destination,
+        hold_ms: u32,
+    ) -> CoreResult<Vec<MessageMove>> {
+        let (email_ids, context_mailbox_id) =
+            (parse_ids(&email_ids)?, parse_id(&context_mailbox_id)?);
+        let destination = destination.into_engine()?;
+        let hold = Duration::from_millis(hold_ms.into());
+        self.blocking(move |engine| {
+            engine
+                .move_messages(&email_ids, context_mailbox_id, destination, hold)
+                .map(message_moves)
         })
         .await
     }
@@ -1234,6 +1358,10 @@ impl MailCore {
     pub async fn save_draft(&self, draft: Draft) -> CoreResult<()> {
         let draft = model_draft(draft)?;
         self.blocking(move |engine| engine.save_draft(draft)).await
+    }
+
+    pub fn detect_language(&self, html: Option<String>, text: String) -> Option<String> {
+        mail_mime::detect_language(html.as_deref(), &text)
     }
 
     pub fn sync_now(&self, account_id: Option<String>) {
@@ -1274,3 +1402,25 @@ impl From<mail_model::NewMessage> for NewMessage {
         }
     }
 }
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mail_ffi_trust_device_certificates(
+    env: *mut jni::sys::JNIEnv,
+    pem: jni::sys::jbyteArray,
+) {
+    let mut unowned = unsafe { jni::EnvUnowned::from_raw(env) };
+    let outcome = unowned
+        .with_env(|env| {
+            let pem = unsafe { jni::objects::JByteArray::from_raw(env, pem) };
+            env.convert_byte_array(&pem)
+        })
+        .into_outcome();
+    if let jni::Outcome::Ok(pem) = outcome {
+        mail_tls::trust_device_roots(&pem);
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/mail_ffi/conversions.rs"]
+mod conversions_tests;

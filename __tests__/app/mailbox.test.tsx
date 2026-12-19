@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Category, Destination, MailboxRole } from '@openmailbox/mail-core';
+import { Dimensions } from 'react-native';
+import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { Category, Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 
 import MailboxScreen from '../../app/mailbox/[id]';
 import { EMPTY_THREAD_FILTER } from '@/core/hooks';
@@ -12,7 +14,15 @@ import i18n from '@/utils/i18n';
 import { core, makeAccount, makeEmail, makeMailbox, makeThread, NOW } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
+const reanimated = jest.requireMock<{ withTiming: (target: number, config?: object, callback?: (finished: boolean) => void) => number }>(
+  'react-native-reanimated',
+);
+
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+
+function swipeFirstRow() {
+  act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.LEFT));
+}
 let mockParams = { id: 'unified' };
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
@@ -51,6 +61,17 @@ describe('thread list', () => {
     expect(screen.getByText('1 unread')).toBeOnTheScreen();
     expect(await screen.findByText('Facture disponible')).toBeOnTheScreen();
     expect(screen.getByText('Lancement du projet Atlas')).toBeOnTheScreen();
+  });
+
+  it('counts the unread mail of the folders shown in All Inboxes', async () => {
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'newsletters', name: 'Newsletters', role: undefined, unreadCount: 2, inUnified: true }),
+      makeMailbox({ id: 'receipts', name: 'Receipts', role: undefined, unreadCount: 5 }),
+    ]);
+    renderWithProviders(<MailboxScreen />);
+    expect(screen.getByText('3 unread')).toBeOnTheScreen();
+    expect(await screen.findByText('Facture disponible')).toBeOnTheScreen();
   });
 
   it('filters from the bottom pill and opens the filters sheet', async () => {
@@ -168,6 +189,7 @@ describe('thread list', () => {
     it('offers no category for the sender', async () => {
       renderWithProviders(<MailboxScreen />);
       await screen.findByText('Facture disponible');
+      swipeFirstRow();
       fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
       expect(await screen.findByText('Move…')).toBeOnTheScreen();
       expect(screen.queryByText(i18n.t('threads.categorize'))).toBeNull();
@@ -177,6 +199,7 @@ describe('thread list', () => {
   it('offers a category for the sender of an inbox thread', async () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Facture disponible');
+    swipeFirstRow();
     fireEvent.press(screen.getAllByRole('button', { name: 'More' })[0]);
     expect(await screen.findByText(i18n.t('threads.categorize'))).toBeOnTheScreen();
   });
@@ -190,13 +213,99 @@ describe('thread list', () => {
     expect(core.listThreads).toHaveBeenCalledWith(expect.anything(), EMPTY_THREAD_FILTER, undefined, undefined, 50);
   });
 
-  it('opens a thread in the mailbox it was listed from', async () => {
+  it('slides a row away before a full swipe archives its whole conversation from All Inboxes', async () => {
+    useSettingsStore.setState({ swipeLeft: 'archive' });
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
+    ]);
+    core.moveUnifiedThread.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-inbox', relocation: { emailIds: ['email-1'], targetMailboxId: 'mailbox-archive' } },
+      { sourceMailboxId: 'mailbox-projects', relocation: { emailIds: ['email-2'], targetMailboxId: 'mailbox-archive' } },
+    ]);
+    const timing = jest.spyOn(reanimated, 'withTiming');
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    const row = screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0];
+    swipeFirstRow();
+    act(() => screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.onArm)?.props.onArm('right'));
+
+    await act(async () => row.props.onSwipeableWillOpen(SwipeDirection.LEFT));
+
+    const slide = timing.mock.calls.findIndex(([target]) => target === -Dimensions.get('window').width);
+    expect(slide).toBeGreaterThanOrEqual(0);
+    expect(timing.mock.invocationCallOrder[slide]).toBeLessThan(core.moveUnifiedThread.mock.invocationCallOrder[0]);
+    expect(core.moveUnifiedThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
+    expect(Destination.Archive.instanceOf(core.moveUnifiedThread.mock.calls[0][2])).toBe(true);
+    expect(core.moveThread).not.toHaveBeenCalled();
+    timing.mockRestore();
+
+    await act(() => useUndoStore.getState().undo());
+    expect(
+      core.moveEmails.mock.calls.map(([emailIds, fromMailboxId, destination]) => [
+        emailIds,
+        fromMailboxId,
+        Destination.Mailbox.instanceOf(destination) && destination.inner.mailboxId,
+      ]),
+    ).toEqual([
+      [['email-1'], 'mailbox-archive', 'mailbox-inbox'],
+      [['email-2'], 'mailbox-archive', 'mailbox-projects'],
+    ]);
+  });
+
+  it('tells the row its archive failed so it slides back', async () => {
+    mockParams = { id: 'mailbox-inbox' };
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
+    ]);
+    core.moveThread.mockRejectedValueOnce(new Error('connection lost'));
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    const row = screen.UNSAFE_root.findAll((node) => typeof node.props.onAction === 'function' && node.props.thread)[0];
+
+    const done = await act(() => row.props.onAction('archive', row.props.thread, async () => undefined));
+
+    expect(core.moveThread).toHaveBeenCalledTimes(1);
+    expect(done).toBe(false);
+  });
+
+  it('opens a thread of All Inboxes in the mailbox it was listed from, as part of All Inboxes', async () => {
+    renderWithProviders(<MailboxScreen />);
+    fireEvent.press(await screen.findByText('Facture disponible'));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/thread/[threadId]',
+      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox', unified: '1' },
+    });
+  });
+
+  it('opens a thread of a mailbox in that mailbox only', async () => {
+    mockParams = { id: 'mailbox-inbox' };
     renderWithProviders(<MailboxScreen />);
     fireEvent.press(await screen.findByText('Facture disponible'));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/thread/[threadId]',
       params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox' },
     });
+  });
+
+  it('reads a conversation of All Inboxes in every inbox from the swipe, and only in its mailbox elsewhere', async () => {
+    useSettingsStore.setState({ swipeRight: 'read' });
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.RIGHT));
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Read' })[0]));
+    expect(core.setUnifiedThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []);
+    expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    screen.unmount();
+
+    mockParams = { id: 'mailbox-inbox' };
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    act(() => screen.UNSAFE_getAllByType(ReanimatedSwipeable)[0].props.onSwipeableOpenStartDrag?.(SwipeDirection.RIGHT));
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Read' })[0]));
+    expect(core.setThreadKeywords).toHaveBeenCalledWith('mailbox-inbox', 'thread-1', [Keyword.Seen], []);
+    expect(core.setUnifiedThreadKeywords).toHaveBeenCalledTimes(1);
   });
 
   it('opens a draft in the composer to keep writing it, listed under its recipients', async () => {
@@ -231,6 +340,7 @@ describe('thread list', () => {
     expect(await screen.findByText('Bonjour, voici la facture du mois.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Reply All' })).toBeOnTheScreen();
     expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    expect(core.setUnifiedThreadKeywords).not.toHaveBeenCalled();
   });
 
   it('moves junk back to the inbox from the preview', async () => {
@@ -259,14 +369,16 @@ describe('thread list', () => {
       makeMailbox({ unreadCount: 1 }),
       makeMailbox({ id: 'mailbox-clients', name: 'Clients', role: undefined }),
     ]);
-    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-clients' });
+    core.moveUnifiedThread.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-inbox', relocation: { emailIds: ['email-1'], targetMailboxId: 'mailbox-clients' } },
+    ]);
     renderWithProviders(<MailboxScreen />);
     fireEvent(await screen.findByText('Facture disponible'), 'longPress');
     fireEvent.press(await screen.findByRole('button', { name: 'Move…' }));
 
     await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Clients' })));
 
-    const [, , destination] = core.moveThread.mock.calls[0];
+    const [, , destination] = core.moveUnifiedThread.mock.calls[0];
     expect(Destination.Mailbox.instanceOf(destination) && destination.inner.mailboxId).toBe('mailbox-clients');
   });
 
@@ -287,10 +399,12 @@ describe('thread list', () => {
         makeMailbox({ id: 'bob-archive', accountId: 'account-2', name: 'Archive', role: MailboxRole.Archive }),
       ]);
       core.listThreads.mockResolvedValue({ threads: [UNREAD, READ, OTHER_ACCOUNT_THREAD] });
-      core.moveThread.mockImplementation(async (mailboxId) => ({
-        emailIds: [`${mailboxId}-email`],
-        targetMailboxId: mailboxId === 'bob-inbox' ? 'bob-archive' : 'mailbox-archive',
-      }));
+      core.moveUnifiedThread.mockImplementation(async (mailboxId) => [
+        {
+          sourceMailboxId: mailboxId,
+          relocation: { emailIds: [`${mailboxId}-email`], targetMailboxId: mailboxId === 'bob-inbox' ? 'bob-archive' : 'mailbox-archive' },
+        },
+      ]);
     });
 
     it('turns rows into checkboxes', async () => {
@@ -343,6 +457,40 @@ describe('thread list', () => {
       expect(screen.getByRole('button', { name: 'Deselect All' })).toBeOnTheScreen();
     });
 
+    it('leaves out a selected thread that is no longer listed', async () => {
+      renderWithProviders(<MailboxScreen />);
+      await screen.findByText('Devis signé');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Facture disponible'));
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      core.listThreads.mockResolvedValue({ threads: [UNREAD, READ] });
+      await act(() => queryClient.invalidateQueries({ queryKey: ['threads'] }));
+      await waitFor(() => expect(screen.queryByText('Devis signé')).toBeNull());
+      expect(screen.getByText('1 selected')).toBeOnTheScreen();
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+
+      expect(core.moveUnifiedThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-2']]);
+    });
+
+    it('marks the selected conversations of All Inboxes read in every inbox', async () => {
+      renderWithProviders(<MailboxScreen />);
+      await screen.findByText('Devis signé');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Facture disponible'));
+      fireEvent.press(screen.getByText('Devis signé'));
+
+      fireEvent.press(screen.getByRole('button', { name: 'Mark' }));
+      await act(async () => fireEvent.press(await screen.findByText('Read')));
+
+      expect(core.setUnifiedThreadKeywords.mock.calls).toEqual([
+        ['mailbox-inbox', 'thread-2', [Keyword.Seen], []],
+        ['bob-inbox', 'thread-3', [Keyword.Seen], []],
+      ]);
+      expect(core.setThreadKeywords).not.toHaveBeenCalled();
+    });
+
     it('archives threads of two accounts with one undo', async () => {
       renderWithProviders(<MailboxScreen />);
       await screen.findByText('Devis signé');
@@ -353,7 +501,7 @@ describe('thread list', () => {
 
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
-      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
+      expect(core.moveUnifiedThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
         ['mailbox-inbox', 'thread-2'],
         ['bob-inbox', 'thread-3'],
       ]);

@@ -2,12 +2,31 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { getLocales } from 'expo-localization';
 import 'dayjs/locale/de';
+import 'dayjs/locale/de-at';
+import 'dayjs/locale/de-ch';
+import 'dayjs/locale/en-au';
+import 'dayjs/locale/en-ca';
+import 'dayjs/locale/en-gb';
+import 'dayjs/locale/en-ie';
+import 'dayjs/locale/en-il';
+import 'dayjs/locale/en-in';
+import 'dayjs/locale/en-nz';
+import 'dayjs/locale/en-sg';
 import 'dayjs/locale/es';
+import 'dayjs/locale/es-do';
+import 'dayjs/locale/es-mx';
+import 'dayjs/locale/es-pr';
+import 'dayjs/locale/es-us';
 import 'dayjs/locale/fr';
+import 'dayjs/locale/fr-ca';
+import 'dayjs/locale/fr-ch';
 import 'dayjs/locale/it';
+import 'dayjs/locale/it-ch';
 import 'dayjs/locale/nl';
+import 'dayjs/locale/nl-be';
 import 'dayjs/locale/oc-lnc';
 import 'dayjs/locale/pt';
+import 'dayjs/locale/pt-br';
 import 'dayjs/locale/ru';
 import 'dayjs/locale/zh-cn';
 
@@ -48,8 +67,25 @@ export function getInitialLanguage(): AppLanguage {
   return isSupported(code) ? code : 'en';
 }
 
-export function dayjsLocale(language: AppLanguage): string {
-  return LANGUAGES.find((candidate) => candidate.code === language)?.dayjs ?? 'en';
+const ENGLISH_REGIONS: Record<string, string> = {
+  GB: 'en-gb', AU: 'en-au', CA: 'en-ca', IE: 'en-ie', IN: 'en-in', NZ: 'en-nz', SG: 'en-sg', IL: 'en-il',
+  US: 'en', PH: 'en', PR: 'en', UM: 'en', AS: 'en', GU: 'en', MP: 'en', VI: 'en',
+};
+
+const REGIONAL_LOCALES: Partial<Record<AppLanguage, Record<string, string>>> = {
+  fr: { CA: 'fr-ca', CH: 'fr-ch' },
+  de: { AT: 'de-at', CH: 'de-ch' },
+  es: { US: 'es-us', MX: 'es-mx', DO: 'es-do', PR: 'es-pr' },
+  it: { CH: 'it-ch' },
+  nl: { BE: 'nl-be' },
+  pt: { BR: 'pt-br' },
+};
+
+export function dayjsLocale(language: AppLanguage, regionCode?: string | null): string {
+  const region = regionCode?.toUpperCase();
+  if (language === 'en') return region ? (ENGLISH_REGIONS[region] ?? 'en-gb') : 'en';
+  const base = LANGUAGES.find((candidate) => candidate.code === language)?.dayjs ?? 'en';
+  return (region && REGIONAL_LOCALES[language]?.[region]) || base;
 }
 
 i18n.use(initReactI18next).init({

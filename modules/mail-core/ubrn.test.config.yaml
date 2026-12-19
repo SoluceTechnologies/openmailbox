@@ -12,3 +12,7 @@ ios:
   targets:
     - aarch64-apple-ios
     - aarch64-apple-ios-sim
+noOverwrite:
+  - MailCore.podspec
+  - android/cpp-adapter.cpp
+  - android/src/main/java/com/openmailbox/mailcore/MailCoreModule.kt

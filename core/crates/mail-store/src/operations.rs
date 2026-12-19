@@ -1,5 +1,5 @@
 use mail_model::{Result, now_millis};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::{StorageResult, Store};
 
@@ -27,23 +27,7 @@ impl Store {
         not_before: i64,
     ) -> Result<i64> {
         self.write(|transaction| {
-            for rewrite in rewrites {
-                match rewrite {
-                    OperationRewrite::Replace { id, payload } => transaction
-                        .execute("UPDATE pending_op SET payload = ?2 WHERE id = ?1 AND in_flight = 0", params![id, payload]),
-                    OperationRewrite::Remove { id } => {
-                        transaction.execute("DELETE FROM pending_op WHERE id = ?1 AND in_flight = 0", [id])
-                    }
-                }
-                .storage()?;
-            }
-            transaction
-                .query_row(
-                    "INSERT INTO pending_op (account_id, kind, payload, created_at, next_retry_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
-                    params![account_id, kind, payload, now_millis(), not_before],
-                    |row| row.get(0),
-                )
-                .storage()
+            insert_operation(transaction, account_id, kind, payload, rewrites, not_before)
         })
     }
 
@@ -90,13 +74,41 @@ impl Store {
     }
 
     pub fn next_operation_retry_at(&self, account_id: &str) -> Result<Option<i64>> {
-        let connection = self.read();
-        connection
-            .query_row(
-                "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0",
-                [account_id],
-                |row| row.get(0),
-            )
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0",
+            params![account_id],
+        )
+    }
+
+    pub fn next_operation_retry_at_of_kind(
+        &self,
+        account_id: &str,
+        kind: &str,
+    ) -> Result<Option<i64>> {
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0 AND kind = ?2",
+            params![account_id, kind],
+        )
+    }
+
+    pub fn next_operation_retry_at_except_kind(
+        &self,
+        account_id: &str,
+        kind: &str,
+    ) -> Result<Option<i64>> {
+        self.earliest_retry_at(
+            "SELECT MIN(next_retry_at) FROM pending_op WHERE account_id = ?1 AND failed = 0 AND kind != ?2",
+            params![account_id, kind],
+        )
+    }
+
+    fn earliest_retry_at(
+        &self,
+        sql: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Result<Option<i64>> {
+        self.read()
+            .query_row(sql, parameters, |row| row.get(0))
             .optional()
             .storage()
             .map(Option::flatten)
@@ -134,12 +146,14 @@ impl Store {
         attempts: u32,
         next_retry_at: i64,
         error: &str,
+        payload: Option<&str>,
     ) -> Result<()> {
         self.write(|transaction| {
             transaction
                 .execute(
-                    "UPDATE pending_op SET in_flight = 0, attempts = ?2, next_retry_at = ?3, last_error = ?4 WHERE id = ?1",
-                    params![id, attempts, next_retry_at, error],
+                    "UPDATE pending_op SET in_flight = 0, attempts = ?2, next_retry_at = ?3, last_error = ?4,
+                       payload = COALESCE(?5, payload) WHERE id = ?1",
+                    params![id, attempts, next_retry_at, error, payload],
                 )
                 .storage()?;
             Ok(())
@@ -166,4 +180,34 @@ impl Store {
             Ok(())
         })
     }
+}
+
+pub(crate) fn insert_operation(
+    transaction: &Transaction,
+    account_id: &str,
+    kind: &str,
+    payload: &str,
+    rewrites: &[OperationRewrite],
+    not_before: i64,
+) -> Result<i64> {
+    for rewrite in rewrites {
+        match rewrite {
+            OperationRewrite::Replace { id, payload } => transaction.execute(
+                "UPDATE pending_op SET payload = ?2 WHERE id = ?1 AND in_flight = 0",
+                params![id, payload],
+            ),
+            OperationRewrite::Remove { id } => transaction.execute(
+                "DELETE FROM pending_op WHERE id = ?1 AND in_flight = 0",
+                [id],
+            ),
+        }
+        .storage()?;
+    }
+    transaction
+        .query_row(
+            "INSERT INTO pending_op (account_id, kind, payload, created_at, next_retry_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
+            params![account_id, kind, payload, now_millis(), not_before],
+            |row| row.get(0),
+        )
+        .storage()
 }
