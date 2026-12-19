@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useRouter, useTheme } from 'expo-router';
@@ -9,6 +9,7 @@ import { type SearchHit, type ThreadSummary } from '@openmailbox/mail-core';
 
 import { shownMessage } from '@/core/actions';
 import { useSearch } from '@/core/hooks';
+import { useDepartedHitsStore } from '@/stores/departedHitsStore';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MailboxPicker } from '@/features/mailboxes/components/MailboxPicker';
@@ -141,7 +142,12 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const [scope, setScope] = useState<Scope>('all');
   const deferredQuery = useDeferredValue(query);
   const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
-  const threads = useMemo(() => (results.data ?? []).map(threadOfHit), [results.data]);
+  const departed = useDepartedHitsStore((state) => state.emailIds);
+  useEffect(() => () => useDepartedHitsStore.getState().forget(), [deferredQuery]);
+  const threads = useMemo(
+    () => (results.data ?? []).filter((hit) => !departed.has(hit.email.id)).map(threadOfHit),
+    [results.data, departed],
+  );
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const { run, actionsFor, moveTo } = useThreadActions(setMoving, undefined, shownMessage);

@@ -6,6 +6,7 @@ import { Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 import SearchScreen from '../../app/search';
 import { queryClient, queryKeys } from '@/core/queryClient';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
+import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
 
 import { core, makeEmail, makeMailbox } from '../helpers/fixtures';
@@ -89,8 +90,43 @@ describe('search screen', () => {
       ]);
       expect(Destination.Archive.instanceOf(core.moveEmails.mock.calls[0][2])).toBe(true);
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-      expect(screen.getByText('Relance facture')).toBeOnTheScreen();
+      expect(screen.queryByText('Relance facture')).toBeNull();
+      expect(screen.queryByText('Re: Devis signé')).toBeNull();
+      expect(screen.getByText('Devis signé')).toBeOnTheScreen();
       expect(screen.getByLabelText('Search')).toHaveProp('value', 'claire');
+    });
+
+    it('keeps an archived message out of the results when the search finds its archived copy, until undone', async () => {
+      core.moveEmails.mockResolvedValueOnce({ emailIds: ['email-9'], targetMailboxId: 'bob-archive' });
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Relance facture'));
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+      core.search.mockResolvedValue([quote, quoteReply, { ...reminder, mailboxId: 'bob-archive' }]);
+      await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }));
+
+      expect(screen.queryByText('Relance facture')).toBeNull();
+      expect(screen.getByText('Devis signé')).toBeOnTheScreen();
+
+      core.search.mockResolvedValue([quote, quoteReply, reminder]);
+      await act(() => useUndoStore.getState().undo());
+      await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }));
+
+      expect(screen.getByText('Relance facture')).toBeOnTheScreen();
+    });
+
+    it('shows a message again when its archive fails', async () => {
+      core.moveEmails.mockRejectedValueOnce(new Error('connection lost'));
+      renderWithProviders(<SearchScreen />);
+      await screen.findByText('Relance facture');
+      fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+      fireEvent.press(screen.getByText('Relance facture'));
+
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
+
+      expect(screen.getByText('Relance facture')).toBeOnTheScreen();
     });
 
     it('keeps the last results reachable above the selection toolbar', async () => {
@@ -178,7 +214,8 @@ describe('search screen', () => {
         [['email-7'], 'mailbox-inbox', UNDO_HOLD_MS],
       ]);
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-      expect(screen.getByText('Devis signé')).toBeOnTheScreen();
+      expect(screen.queryByText('Devis signé')).toBeNull();
+      expect(screen.getByLabelText('Search')).toHaveProp('value', 'claire');
     });
 
     it('leaves out a selected result that is no longer listed', async () => {
