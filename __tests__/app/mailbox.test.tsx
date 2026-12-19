@@ -253,6 +253,23 @@ describe('thread list', () => {
     ]);
   });
 
+  it('tells the row its archive failed so it slides back', async () => {
+    mockParams = { id: 'mailbox-inbox' };
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1 }),
+      makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
+    ]);
+    core.moveThread.mockRejectedValueOnce(new Error('connection lost'));
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    const row = screen.UNSAFE_root.findAll((node) => typeof node.props.onAction === 'function' && node.props.thread)[0];
+
+    const done = await act(() => row.props.onAction('archive', row.props.thread, async () => undefined));
+
+    expect(core.moveThread).toHaveBeenCalledTimes(1);
+    expect(done).toBe(false);
+  });
+
   it('opens a thread of All Inboxes in the mailbox it was listed from, as part of All Inboxes', async () => {
     renderWithProviders(<MailboxScreen />);
     fireEvent.press(await screen.findByText('Facture disponible'));

@@ -100,7 +100,7 @@ describe('selecting search results on iOS', () => {
     ]);
     expect(core.moveThread).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    expect(screen.getByText('Devis signé')).toBeOnTheScreen();
+    expect(screen.queryByText('Devis signé')).toBeNull();
     expect(mockSearchBarLife).toEqual({ mounts: 1, unmounts: 0 });
   });
 

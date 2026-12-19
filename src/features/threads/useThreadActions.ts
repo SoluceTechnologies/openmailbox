@@ -87,7 +87,7 @@ export function useThreadActions(
               : move(new Destination.Trash(), t('undo.trashed'));
         }
       })();
-      return Promise.resolve(work).catch(() => undefined);
+      return Promise.resolve(work).catch(() => false);
     },
     [router, t, index, onMove, onCategorize, referenceOf],
   );

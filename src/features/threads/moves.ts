@@ -5,6 +5,7 @@ import { Destination, type MessageMove, type ThreadPage } from '@openmailbox/mai
 import type { ThreadReference } from '@/core/actions';
 import { mailCore } from '@/core/mailCore';
 import { queryClient } from '@/core/queryClient';
+import { useDepartedHitsStore } from '@/stores/departedHitsStore';
 import { UNDO_VISIBLE_MS, useUndoStore } from '@/stores/undoStore';
 import { haptic } from '@/utils/haptics';
 import i18n from '@/utils/i18n';
@@ -25,7 +26,10 @@ async function relocate(reference: ThreadReference, destination: Destination, ho
   return [{ relocation, sourceMailboxId: reference.mailboxId }];
 }
 
+const searchHitIds = (threads: ThreadReference[]) => threads.flatMap((thread) => thread.emailIds ?? []);
+
 export function hideFromLists(threads: ThreadReference[]): void {
+  useDepartedHitsStore.getState().depart(searchHitIds(threads));
   const gone = new Set(threads.filter((thread) => !thread.emailIds).map(threadKey));
   if (gone.size === 0) return;
   queryClient.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: ['threads'] }, (data) =>
@@ -35,6 +39,11 @@ export function hideFromLists(threads: ThreadReference[]): void {
   );
 }
 
+function showAgain(threads: ThreadReference[]): void {
+  useDepartedHitsStore.getState().restore(searchHitIds(threads));
+  queryClient.invalidateQueries({ queryKey: ['threads'] });
+}
+
 export async function moveWithUndo(threads: ThreadReference[], destination: Destination, label: string): Promise<void> {
   haptic();
   hideFromLists(threads);
@@ -42,10 +51,10 @@ export async function moveWithUndo(threads: ThreadReference[], destination: Dest
   const moves = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   const undoable = moves.filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0);
   if (undoable.length > 0) useUndoStore.getState().show({ label, moves: undoable });
-  const failure = results.find((result) => result.status === 'rejected');
-  if (failure) {
-    queryClient.invalidateQueries({ queryKey: ['threads'] });
-    throw failure.reason;
+  const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (rejected) {
+    showAgain(threads.filter((_thread, index) => results[index].status === 'rejected'));
+    throw rejected.reason;
   }
 }
 
@@ -67,7 +76,7 @@ export function deleteThreadsForever(threads: ThreadReference[], slideAway?: () 
             })
             .then(() => resolve(true))
             .catch(() => {
-              queryClient.invalidateQueries({ queryKey: ['threads'] });
+              showAgain(threads);
               resolve(false);
             });
         },
