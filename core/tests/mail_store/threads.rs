@@ -272,6 +272,61 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
     );
 }
 
+#[test]
+fn a_listed_thread_counts_the_messages_its_conversation_shows() {
+    let (store, _directory, inbox, trash) = setup();
+    let mailbox = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role: Some(role),
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                mailbox("INBOX", MailboxRole::Inbox),
+                mailbox("Sent", MailboxRole::Sent),
+                mailbox("Trash", MailboxRole::Trash),
+            ],
+        )
+        .unwrap();
+    let sent = store
+        .mailbox_by_role("alice", MailboxRole::Sent)
+        .unwrap()
+        .unwrap()
+        .id;
+    store
+        .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", sent, &[message(2, "b@x", &["a@x"], 2_000, true)])
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(3, "c@x", &["a@x"], 3_000, true)])
+        .unwrap();
+    let listed = |scope| {
+        store
+            .list_threads(scope, &ThreadFilter::default(), None, None, 10)
+            .unwrap()
+            .threads
+            .remove(0)
+    };
+    let shown = |mailbox_id| {
+        let thread = listed(ThreadScope::Mailbox(mailbox_id));
+        let conversation = store
+            .thread_emails(thread.thread_id, Some(mailbox_id))
+            .unwrap();
+        (thread.message_count, conversation.len() as u32)
+    };
+
+    assert_eq!(shown(inbox), (2, 2));
+    assert_eq!(shown(sent), (2, 2));
+    assert_eq!(shown(trash), (3, 3));
+    assert_eq!(listed(ThreadScope::Unified).message_count, 2);
+}
+
 fn mark_read_operation(email_id: i64) -> String {
     format!(r#"{{"kind":"set_keywords","email_ids":[{email_id}],"add":["Seen"],"remove":[]}}"#)
 }
