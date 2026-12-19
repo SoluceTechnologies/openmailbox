@@ -420,3 +420,28 @@ fn a_status_identical_to_the_previous_one_is_not_sent_again() {
         [SyncErrorKind::UntrustedCertificate, SyncErrorKind::Network]
     );
 }
+
+#[test]
+fn a_refused_flag_change_holds_back_imap_operations_but_not_sends() {
+    let (mut worker, _store) = worker_with_store();
+    let now = now_millis();
+    assert!(!worker.holds_back("set_keywords", now));
+
+    worker.operations_paused_until = now + 60_000;
+
+    assert!(worker.holds_back("set_keywords", now));
+    assert!(!worker.holds_back(operations::SEND_KIND, now));
+    assert!(!worker.holds_back("set_keywords", now + 60_000));
+}
+
+#[test]
+fn the_retry_timer_still_schedules_sends_while_imap_operations_are_paused() {
+    let (mut worker, store) = worker_with_store();
+    operations::enqueue(&store, "alice", &Operation::Delete { sources: vec![] }).unwrap();
+    worker.operations_paused_until = now_millis() + 60_000;
+    assert!(worker.next_retry_delay().unwrap() > Duration::from_secs(50));
+
+    operations::enqueue(&store, "alice", &hello()).unwrap();
+
+    assert!(worker.next_retry_delay().unwrap() < Duration::from_secs(1));
+}
