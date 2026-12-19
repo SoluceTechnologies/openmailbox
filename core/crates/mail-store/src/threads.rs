@@ -60,6 +60,14 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
     Ok(())
 }
 
+fn shown_in_conversation(email: &str, context_mailbox: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM email_mailbox cm JOIN mailbox cb ON cb.id = cm.mailbox_id
+           WHERE cm.email_id = {email}.id
+             AND (cm.mailbox_id = {context_mailbox} OR cb.role IS NULL OR cb.role NOT IN ('trash', 'junk')))"
+    )
+}
+
 fn parse_cursor(cursor: Option<&str>) -> (i64, i64) {
     cursor
         .and_then(|value| value.split_once(':'))
@@ -182,7 +190,9 @@ impl Store {
         let connection = self.read();
         let mut statement = connection
             .prepare_cached(&format!(
-                "SELECT mt.rowid, mt.thread_id, mt.mailbox_id, mt.message_count, mt.unread_count, mt.is_flagged,
+                "SELECT mt.rowid, mt.thread_id, mt.mailbox_id,
+                   (SELECT COUNT(*) FROM email x WHERE x.thread_id = mt.thread_id AND {conversation}),
+                   mt.unread_count, mt.is_flagged,
                    mt.has_attachment, mt.last_received_at, mt.category, mt.remind_at, mt.reminded, {EMAIL_COLUMNS}
                  FROM mailbox_thread mt JOIN email e ON e.id = mt.latest_email_id
                  WHERE {scope_filter}
@@ -190,7 +200,8 @@ impl Store {
                    AND (?5 IS NULL OR mt.category = ?5)
                    AND (mt.last_received_at < ?2 OR (mt.last_received_at = ?2 AND mt.rowid < ?3))
                  ORDER BY mt.last_received_at DESC, mt.rowid DESC
-                 LIMIT ?4"
+                 LIMIT ?4",
+                conversation = shown_in_conversation("x", "mt.mailbox_id"),
             ))
             .storage()?;
         let mut last_position = None;
@@ -237,11 +248,9 @@ impl Store {
         let mut statement = connection
             .prepare_cached(&format!(
                 "SELECT {EMAIL_COLUMNS} FROM email e
-                 WHERE e.thread_id = ?1 AND EXISTS (
-                   SELECT 1 FROM email_mailbox em JOIN mailbox m ON m.id = em.mailbox_id
-                   WHERE em.email_id = e.id
-                     AND (em.mailbox_id = ?2 OR m.role IS NULL OR m.role NOT IN ('trash', 'junk')))
-                 ORDER BY e.received_at"
+                 WHERE e.thread_id = ?1 AND {conversation}
+                 ORDER BY e.received_at",
+                conversation = shown_in_conversation("e", "?2"),
             ))
             .storage()?;
         statement
