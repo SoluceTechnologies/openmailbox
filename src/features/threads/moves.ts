@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import type { InfiniteData } from '@tanstack/react-query';
-import { Destination, type ThreadPage } from '@openmailbox/mail-core';
+import { Destination, type MessageMove, type ThreadPage } from '@openmailbox/mail-core';
 
 import type { ThreadReference } from '@/core/actions';
 import { mailCore } from '@/core/mailCore';
@@ -15,10 +15,15 @@ const threadKey = (thread: ThreadReference) => `${thread.mailboxId}:${thread.thr
 
 export const referenceKey = (reference: ThreadReference) => `${threadKey(reference)}:${reference.emailIds?.join(',') ?? ''}`;
 
-const relocate = (reference: ThreadReference, destination: Destination, holdMs: number) =>
-  reference.emailIds
-    ? mailCore().moveEmails(reference.emailIds, reference.mailboxId, destination, holdMs)
-    : mailCore().moveThread(reference.mailboxId, reference.threadId, destination, holdMs);
+async function relocate(reference: ThreadReference, destination: Destination, holdMs: number): Promise<MessageMove[]> {
+  if (reference.emailIds) {
+    const relocation = await mailCore().moveEmails(reference.emailIds, reference.mailboxId, destination, holdMs);
+    return [{ relocation, sourceMailboxId: reference.mailboxId }];
+  }
+  if (reference.unified) return mailCore().moveUnifiedThread(reference.mailboxId, reference.threadId, destination, holdMs);
+  const relocation = await mailCore().moveThread(reference.mailboxId, reference.threadId, destination, holdMs);
+  return [{ relocation, sourceMailboxId: reference.mailboxId }];
+}
 
 export function hideFromLists(threads: ThreadReference[]): void {
   const gone = new Set(threads.filter((thread) => !thread.emailIds).map(threadKey));
@@ -33,13 +38,8 @@ export function hideFromLists(threads: ThreadReference[]): void {
 export async function moveWithUndo(threads: ThreadReference[], destination: Destination, label: string): Promise<void> {
   haptic();
   hideFromLists(threads);
-  const results = await Promise.allSettled(
-    threads.map(async (thread) => ({
-      relocation: await relocate(thread, destination, UNDO_HOLD_MS),
-      sourceMailboxId: thread.mailboxId,
-    })),
-  );
-  const moves = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  const results = await Promise.allSettled(threads.map((thread) => relocate(thread, destination, UNDO_HOLD_MS)));
+  const moves = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   const undoable = moves.filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0);
   if (undoable.length > 0) useUndoStore.getState().show({ label, moves: undoable });
   const failure = results.find((result) => result.status === 'rejected');

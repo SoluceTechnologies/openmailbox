@@ -91,6 +91,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_move_emails(uniffiSelf: bigint, emailIds: Uint8Array, fromMailboxId: Uint8Array, destination: Uint8Array, holdMs: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_move_messages(uniffiSelf: bigint, emailIds: Uint8Array, contextMailboxId: Uint8Array, destination: Uint8Array, holdMs: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_move_thread(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, destination: Uint8Array, holdMs: number): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_move_unified_thread(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, destination: Uint8Array, holdMs: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_background(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_on_foreground(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_open_mailbox(uniffiSelf: bigint, mailboxId: Uint8Array): bigint;
@@ -148,6 +149,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_emails(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_messages(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_thread(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_move_unified_thread(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_background(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_on_foreground(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_open_mailbox(): number;

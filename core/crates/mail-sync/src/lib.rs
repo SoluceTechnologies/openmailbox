@@ -865,6 +865,20 @@ impl Engine {
         )
     }
 
+    pub fn move_unified_thread(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+        destination: Destination,
+        hold: Duration,
+    ) -> Result<Vec<(i64, Relocation)>> {
+        self.move_from_sources(
+            self.store.unified_thread_sources(mailbox_id, thread_id)?,
+            destination,
+            hold,
+        )
+    }
+
     pub fn move_messages(
         &self,
         email_ids: &[i64],
@@ -872,8 +886,20 @@ impl Engine {
         destination: Destination,
         hold: Duration,
     ) -> Result<Vec<(i64, Relocation)>> {
-        self.store
-            .email_mailboxes(email_ids, context_mailbox_id)?
+        self.move_from_sources(
+            self.store.email_mailboxes(email_ids, context_mailbox_id)?,
+            destination,
+            hold,
+        )
+    }
+
+    fn move_from_sources(
+        &self,
+        sources: Vec<(i64, Vec<i64>)>,
+        destination: Destination,
+        hold: Duration,
+    ) -> Result<Vec<(i64, Relocation)>> {
+        sources
             .into_iter()
             .map(|(source_mailbox_id, source_email_ids)| {
                 self.move_emails(&source_email_ids, source_mailbox_id, destination, hold)

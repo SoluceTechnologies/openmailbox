@@ -213,13 +213,16 @@ describe('thread list', () => {
     expect(core.listThreads).toHaveBeenCalledWith(expect.anything(), EMPTY_THREAD_FILTER, undefined, undefined, 50);
   });
 
-  it('slides a row away before a full swipe archives its thread', async () => {
+  it('slides a row away before a full swipe archives its whole conversation from All Inboxes', async () => {
     useSettingsStore.setState({ swipeLeft: 'archive' });
     queryClient.setQueryData(queryKeys.mailboxes, [
       makeMailbox({ unreadCount: 1 }),
       makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: MailboxRole.Archive }),
     ]);
-    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-archive' });
+    core.moveUnifiedThread.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-inbox', relocation: { emailIds: ['email-1'], targetMailboxId: 'mailbox-archive' } },
+      { sourceMailboxId: 'mailbox-projects', relocation: { emailIds: ['email-2'], targetMailboxId: 'mailbox-archive' } },
+    ]);
     const timing = jest.spyOn(reanimated, 'withTiming');
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Lancement du projet Atlas');
@@ -231,10 +234,23 @@ describe('thread list', () => {
 
     const slide = timing.mock.calls.findIndex(([target]) => target === -Dimensions.get('window').width);
     expect(slide).toBeGreaterThanOrEqual(0);
-    expect(timing.mock.invocationCallOrder[slide]).toBeLessThan(core.moveThread.mock.invocationCallOrder[0]);
-    expect(core.moveThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
-    expect(Destination.Archive.instanceOf(core.moveThread.mock.calls[0][2])).toBe(true);
+    expect(timing.mock.invocationCallOrder[slide]).toBeLessThan(core.moveUnifiedThread.mock.invocationCallOrder[0]);
+    expect(core.moveUnifiedThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
+    expect(Destination.Archive.instanceOf(core.moveUnifiedThread.mock.calls[0][2])).toBe(true);
+    expect(core.moveThread).not.toHaveBeenCalled();
     timing.mockRestore();
+
+    await act(() => useUndoStore.getState().undo());
+    expect(
+      core.moveEmails.mock.calls.map(([emailIds, fromMailboxId, destination]) => [
+        emailIds,
+        fromMailboxId,
+        Destination.Mailbox.instanceOf(destination) && destination.inner.mailboxId,
+      ]),
+    ).toEqual([
+      [['email-1'], 'mailbox-archive', 'mailbox-inbox'],
+      [['email-2'], 'mailbox-archive', 'mailbox-projects'],
+    ]);
   });
 
   it('opens a thread of All Inboxes in the mailbox it was listed from, as part of All Inboxes', async () => {
@@ -336,14 +352,16 @@ describe('thread list', () => {
       makeMailbox({ unreadCount: 1 }),
       makeMailbox({ id: 'mailbox-clients', name: 'Clients', role: undefined }),
     ]);
-    core.moveThread.mockResolvedValue({ emailIds: ['email-1'], targetMailboxId: 'mailbox-clients' });
+    core.moveUnifiedThread.mockResolvedValue([
+      { sourceMailboxId: 'mailbox-inbox', relocation: { emailIds: ['email-1'], targetMailboxId: 'mailbox-clients' } },
+    ]);
     renderWithProviders(<MailboxScreen />);
     fireEvent(await screen.findByText('Facture disponible'), 'longPress');
     fireEvent.press(await screen.findByRole('button', { name: 'Move…' }));
 
     await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Clients' })));
 
-    const [, , destination] = core.moveThread.mock.calls[0];
+    const [, , destination] = core.moveUnifiedThread.mock.calls[0];
     expect(Destination.Mailbox.instanceOf(destination) && destination.inner.mailboxId).toBe('mailbox-clients');
   });
 
@@ -364,10 +382,12 @@ describe('thread list', () => {
         makeMailbox({ id: 'bob-archive', accountId: 'account-2', name: 'Archive', role: MailboxRole.Archive }),
       ]);
       core.listThreads.mockResolvedValue({ threads: [UNREAD, READ, OTHER_ACCOUNT_THREAD] });
-      core.moveThread.mockImplementation(async (mailboxId) => ({
-        emailIds: [`${mailboxId}-email`],
-        targetMailboxId: mailboxId === 'bob-inbox' ? 'bob-archive' : 'mailbox-archive',
-      }));
+      core.moveUnifiedThread.mockImplementation(async (mailboxId) => [
+        {
+          sourceMailboxId: mailboxId,
+          relocation: { emailIds: [`${mailboxId}-email`], targetMailboxId: mailboxId === 'bob-inbox' ? 'bob-archive' : 'mailbox-archive' },
+        },
+      ]);
     });
 
     it('turns rows into checkboxes', async () => {
@@ -434,7 +454,7 @@ describe('thread list', () => {
 
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
-      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-2']]);
+      expect(core.moveUnifiedThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([['mailbox-inbox', 'thread-2']]);
     });
 
     it('marks the selected conversations of All Inboxes read in every inbox', async () => {
@@ -464,7 +484,7 @@ describe('thread list', () => {
 
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 
-      expect(core.moveThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
+      expect(core.moveUnifiedThread.mock.calls.map(([mailboxId, threadId]) => [mailboxId, threadId])).toEqual([
         ['mailbox-inbox', 'thread-2'],
         ['bob-inbox', 'thread-3'],
       ]);

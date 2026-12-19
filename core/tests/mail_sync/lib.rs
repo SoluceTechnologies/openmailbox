@@ -1677,3 +1677,70 @@ fn a_conversation_flagged_from_all_inboxes_queues_each_of_its_inbox_messages_onc
     email_ids.sort();
     assert_eq!(email_ids, expected);
 }
+
+#[test]
+fn archiving_a_conversation_from_all_inboxes_moves_it_out_of_the_inbox_and_the_folders() {
+    let (fixture, inbox, projects, thread_id) = conversation_split_between_inbox_and_projects();
+    let archive = fixture.id(MailboxRole::Archive);
+
+    let moves = fixture
+        .engine
+        .move_unified_thread(projects, thread_id, Destination::Archive, Duration::ZERO)
+        .unwrap();
+
+    let mut sources: Vec<i64> = moves.iter().map(|(source, _)| *source).collect();
+    sources.sort();
+    let mut expected = vec![inbox, projects];
+    expected.sort();
+    assert_eq!(sources, expected);
+    assert!(
+        moves
+            .iter()
+            .all(|(_, relocation)| relocation.target_mailbox_id == Some(archive))
+    );
+    assert!(fixture.threads(inbox).is_empty());
+    assert!(fixture.threads(projects).is_empty());
+    assert_eq!(fixture.threads(archive), vec![thread_id]);
+}
+
+#[test]
+fn moving_a_conversation_from_all_inboxes_leaves_its_copies_in_other_folders() {
+    let fixture = Fixture::with_accounts(&["alice"]);
+    let (inbox, projects, archive) = inbox_projects_and_archive(&fixture);
+    fixture
+        .engine
+        .store
+        .set_mailbox_in_unified(projects, true)
+        .unwrap();
+    deliver_in_conversation(&fixture, inbox, "first@x", &[], 1_000);
+    deliver_in_conversation(&fixture, archive, "archived@x", &["first@x"], 2_000);
+    let thread_id = fixture.threads(inbox)[0];
+    let archived = fixture
+        .engine
+        .store
+        .thread_email_ids(archive, thread_id)
+        .unwrap();
+
+    let moves = fixture
+        .engine
+        .move_unified_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(projects),
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].0, inbox);
+    assert!(fixture.threads(inbox).is_empty());
+    assert_eq!(fixture.threads(projects), vec![thread_id]);
+    assert_eq!(
+        fixture
+            .engine
+            .store
+            .thread_email_ids(archive, thread_id)
+            .unwrap(),
+        archived
+    );
+}
