@@ -22,6 +22,7 @@ import 'dayjs/locale/fr-ca';
 import 'dayjs/locale/fr-ch';
 import 'dayjs/locale/it';
 import 'dayjs/locale/it-ch';
+import 'dayjs/locale/lb';
 import 'dayjs/locale/nl';
 import 'dayjs/locale/nl-be';
 import 'dayjs/locale/oc-lnc';
@@ -35,6 +36,7 @@ import en from '@/locales/en.json';
 import es from '@/locales/es.json';
 import fr from '@/locales/fr.json';
 import it from '@/locales/it.json';
+import lb from '@/locales/lb.json';
 import nl from '@/locales/nl.json';
 import oc from '@/locales/oc.json';
 import pt from '@/locales/pt.json';
@@ -52,6 +54,7 @@ export const LANGUAGES = [
   { code: 'nl', label: 'Nederlands', english: 'Dutch', dayjs: 'nl' },
   { code: 'oc', label: 'Occitan', english: 'Occitan', dayjs: 'oc-lnc' },
   { code: 'zh', label: '简体中文', english: 'Chinese (Simplified)', dayjs: 'zh-cn' },
+  { code: 'lb', label: 'Lëtzebuergesch', english: 'Luxembourgish', dayjs: 'lb' },
 ] as const;
 
 export type AppLanguage = (typeof LANGUAGES)[number]['code'];
@@ -100,6 +103,7 @@ i18n.use(initReactI18next).init({
     nl: { translation: nl },
     oc: { translation: oc },
     zh: { translation: zh },
+    lb: { translation: lb },
   },
   lng: getInitialLanguage(),
   fallbackLng: 'en',
