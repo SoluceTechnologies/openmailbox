@@ -63,6 +63,7 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
         onAccessibilityAction={surface.onAccessibilityAction}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.pressed : 'transparent' }]}
       >
+        {accountAccent ? <View testID="account-indicator" style={[styles.accountBar, { backgroundColor: accountAccent }]} /> : null}
         {selected !== undefined ? (
           <View style={styles.checkbox}>
             <Checkbox checked={selected} onPress={() => onOpen(thread)} accessibilityLabel={senderName} />
@@ -78,7 +79,6 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
         <ContactAvatar email={showRecipients ? sender?.email : (thread.latest.originalSender ?? sender?.email)} name={senderName} size={40} business={!showRecipients && isBusinessCategory(thread.category)} />
         <View style={[styles.content, { borderBottomColor: colors.border }]}>
           <View style={styles.line}>
-            {accountAccent ? <View style={[styles.accountDot, { backgroundColor: accountAccent }]} /> : null}
             <View style={styles.senderLine}>
               <Typography numberOfLines={1} style={[styles.sender, { color: colors.text, fontWeight: unread ? '700' : '600' }]}>
                 {senderName}
@@ -125,12 +125,12 @@ export const ThreadRow = memo(ThreadRowImpl);
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 12 },
+  accountBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
   checkbox: { paddingLeft: 14, paddingTop: 20 },
   indicator: { width: 22, alignItems: 'center', paddingTop: 16 },
   unreadDot: { width: 9, height: 9, borderRadius: 4.5 },
   content: { flex: 1, marginLeft: 10, paddingRight: 16, paddingBottom: 12, gap: 1, borderBottomWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  accountDot: { width: 7, height: 7, borderRadius: 3.5 },
   senderLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sender: { flexShrink: 1, fontSize: 16, lineHeight: 21 },
   count: { fontSize: 14, fontWeight: '400' },
