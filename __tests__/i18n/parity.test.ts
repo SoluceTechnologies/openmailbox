@@ -1,6 +1,7 @@
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import es from '@/locales/es.json';
+import fi from '@/locales/fi.json';
 import fr from '@/locales/fr.json';
 import italian from '@/locales/it.json';
 import nl from '@/locales/nl.json';
@@ -16,6 +17,7 @@ const LOCALES: [string, Messages][] = [
   ['fr', fr],
   ['de', de],
   ['es', es],
+  ['fi', fi],
   ['it', italian],
   ['pt', pt],
   ['nl', nl],

@@ -9,7 +9,7 @@ const mockGetLocales = getLocales as jest.Mock;
 
 describe('languages', () => {
   it('ships the same languages as Deck', () => {
-    expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'nl', 'oc', 'zh']);
+    expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'fi', 'ru', 'it', 'pt', 'nl', 'oc', 'zh']);
   });
 
   it('labels every language in its own name and in English', () => {
@@ -41,6 +41,7 @@ describe('languages', () => {
     ['fr', 'CA', 'fr-ca'], ['fr', 'CH', 'fr-ch'], ['fr', 'FR', 'fr'], ['fr', null, 'fr'],
     ['de', 'AT', 'de-at'], ['de', 'CH', 'de-ch'], ['de', 'DE', 'de'],
     ['es', 'US', 'es-us'], ['es', 'MX', 'es-mx'], ['es', 'DO', 'es-do'], ['es', 'PR', 'es-pr'], ['es', 'ES', 'es'],
+    ['fi', 'FI', 'fi'],
     ['it', 'CH', 'it-ch'], ['it', 'IT', 'it'], ['nl', 'BE', 'nl-be'], ['nl', 'NL', 'nl'],
     ['pt', 'BR', 'pt-br'], ['pt', 'PT', 'pt'],
     ['ru', 'RU', 'ru'], ['oc', 'FR', 'oc-lnc'], ['zh', 'TW', 'zh-cn'], ['zh', 'CN', 'zh-cn'],

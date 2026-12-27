@@ -17,6 +17,7 @@ import 'dayjs/locale/es-do';
 import 'dayjs/locale/es-mx';
 import 'dayjs/locale/es-pr';
 import 'dayjs/locale/es-us';
+import 'dayjs/locale/fi';
 import 'dayjs/locale/fr';
 import 'dayjs/locale/fr-ca';
 import 'dayjs/locale/fr-ch';
@@ -33,6 +34,7 @@ import 'dayjs/locale/zh-cn';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import es from '@/locales/es.json';
+import fi from '@/locales/fi.json';
 import fr from '@/locales/fr.json';
 import it from '@/locales/it.json';
 import nl from '@/locales/nl.json';
@@ -46,6 +48,7 @@ export const LANGUAGES = [
   { code: 'fr', label: 'Français', english: 'French', dayjs: 'fr' },
   { code: 'de', label: 'Deutsch', english: 'German', dayjs: 'de' },
   { code: 'es', label: 'Español', english: 'Spanish', dayjs: 'es' },
+  { code: 'fi', label: 'Suomi', english: 'Finnish', dayjs: 'fi' },
   { code: 'ru', label: 'Русский', english: 'Russian', dayjs: 'ru' },
   { code: 'it', label: 'Italiano', english: 'Italian', dayjs: 'it' },
   { code: 'pt', label: 'Português', english: 'Portuguese', dayjs: 'pt' },
@@ -94,6 +97,7 @@ i18n.use(initReactI18next).init({
     fr: { translation: fr },
     de: { translation: de },
     es: { translation: es },
+    fi: { translation: fi },
     ru: { translation: ru },
     it: { translation: it },
     pt: { translation: pt },
