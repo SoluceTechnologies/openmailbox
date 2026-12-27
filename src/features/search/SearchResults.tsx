@@ -19,7 +19,7 @@ import type { RowSurface } from '@/features/threads/components/ThreadRow';
 import { SelectionToolbar } from '@/features/threads/components/SelectionToolbar';
 import { useThreadActions } from '@/features/threads/useThreadActions';
 import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
-import { Button, Checkbox, EmptyState, Typography } from '@/ui/components';
+import { Button, Checkbox, Chip, EmptyState, Typography } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
@@ -140,8 +140,9 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
   const router = useRouter();
   const { colors } = useTheme();
   const [scope, setScope] = useState<Scope>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const deferredQuery = useDeferredValue(query);
-  const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
+  const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined, unreadOnly);
   const departed = useDepartedHitsStore((state) => state.emailIds);
   useEffect(() => () => useDepartedHitsStore.getState().forget(), [deferredQuery]);
   const threads = useMemo(
@@ -214,6 +215,19 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 />
               </View>
             ) : null}
+            <View style={styles.filter}>
+              <Chip
+                small
+                active={unreadOnly}
+                accessibilityLabel={t('threads.filters.unread')}
+                onPress={() => {
+                  selection.clear();
+                  setUnreadOnly((current) => !current);
+                }}
+              >
+                {t('threads.filters.unread')}
+              </Chip>
+            </View>
             {threads.length > 0 || selecting ? (
               <View style={[styles.section, { borderBottomColor: colors.border }]}>
                 <Typography weight="600" numberOfLines={1} style={[styles.sectionTitle, { color: colors.textSecondary }]}>
@@ -268,7 +282,8 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
 
 const styles = StyleSheet.create({
   header: { paddingTop: 8 },
-  scope: { paddingHorizontal: 16, paddingBottom: 16 },
+  scope: { paddingHorizontal: 16, paddingBottom: 8 },
+  filter: { paddingHorizontal: 16, paddingBottom: 16 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   sectionTitle: { flex: 1, fontSize: 15 },
   sectionButton: { minHeight: 0, paddingVertical: 0, paddingHorizontal: 0 },

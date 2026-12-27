@@ -121,11 +121,12 @@ export function useBody(emailId: string, enabled = true) {
   });
 }
 
-export function useSearch(query: string, mailboxIds: string[] = EMPTY_IDS) {
+export function useSearch(query: string, mailboxIds: string[] = EMPTY_IDS, unreadOnly = false) {
   const trimmed = query.trim();
+  const asked = unreadOnly ? `${trimmed} is:unread` : trimmed;
   return useQuery({
-    queryKey: queryKeys.search(trimmed, mailboxIds),
-    queryFn: () => mailCore().search(trimmed, SEARCH_LIMIT, mailboxIds),
+    queryKey: queryKeys.search(asked, mailboxIds),
+    queryFn: () => mailCore().search(asked, SEARCH_LIMIT, mailboxIds),
     enabled: trimmed.length > 1,
     placeholderData: (previous) => (trimmed.length > 1 ? previous : undefined),
   });

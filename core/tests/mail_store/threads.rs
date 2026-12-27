@@ -576,6 +576,40 @@ fn search_keeps_to_the_mailboxes_asked_and_says_where_each_hit_is() {
 }
 
 #[test]
+fn search_leaves_out_read_messages_when_the_query_asks_for_unread() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, true),
+                message(2, "b@x", &[], 2_000, false),
+            ],
+        )
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(3, "c@x", &[], 3_000, false)])
+        .unwrap();
+
+    assert_eq!(store.search("subj", 10, &[]).unwrap().len(), 3);
+
+    let unread = store.search("subj is:unread", 10, &[]).unwrap();
+    let received: Vec<i64> = unread.iter().map(|hit| hit.email.received_at).collect();
+    assert_eq!(received, vec![3_000, 2_000]);
+
+    let newest = store.search("subj IS:UNREAD", 1, &[]).unwrap();
+    assert_eq!(newest.len(), 1);
+    assert_eq!(newest[0].email.received_at, 3_000);
+
+    let in_inbox = store.search("subj is:unread", 10, &[inbox]).unwrap();
+    assert_eq!(in_inbox.len(), 1);
+    assert_eq!(in_inbox[0].mailbox_id, inbox);
+
+    assert!(store.search("is:unread", 10, &[]).unwrap().is_empty());
+}
+
+#[test]
 fn search_finds_words_inside_text_written_without_spaces() {
     let (store, _directory, inbox, _) = setup();
     let with = |uid: u32, subject: &str, name: &str, preview: &str| {

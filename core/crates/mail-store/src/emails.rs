@@ -607,7 +607,8 @@ impl Store {
     }
 
     pub fn search(&self, query: &str, limit: u32, mailbox_ids: &[i64]) -> Result<Vec<SearchHit>> {
-        let match_expression = fts_query(query);
+        let (query, unread_only) = without_unread_operator(query);
+        let match_expression = fts_query(&query);
         if match_expression.is_empty() {
             return Ok(Vec::new());
         }
@@ -624,18 +625,23 @@ impl Store {
                       ORDER BY m.role = 'inbox' DESC LIMIT 1) AS hit_mailbox_id
                    FROM email e
                    WHERE e.search_key IN (
-                     SELECT rowid FROM email_fts WHERE email_fts MATCH ?1 ORDER BY rowid DESC LIMIT ?4))
+                     SELECT email_fts.rowid FROM email_fts JOIN email ON email.search_key = email_fts.rowid
+                     WHERE email_fts MATCH ?1 AND (?5 = 0 OR email.is_seen = 0)
+                     ORDER BY email_fts.rowid DESC LIMIT ?4))
                  WHERE hit_mailbox_id IS NOT NULL
                  ORDER BY search_key DESC LIMIT ?2"
             ))
             .storage()?;
         statement
-            .query_map(params![match_expression, limit, scope, candidates], |row| {
-                Ok(SearchHit {
-                    email: email_from_row(row, 0)?,
-                    mailbox_id: row.get(17)?,
-                })
-            })
+            .query_map(
+                params![match_expression, limit, scope, candidates, unread_only],
+                |row| {
+                    Ok(SearchHit {
+                        email: email_from_row(row, 0)?,
+                        mailbox_id: row.get(17)?,
+                    })
+                },
+            )
             .storage()?
             .collect::<rusqlite::Result<_>>()
             .storage()
@@ -1010,6 +1016,19 @@ fn adjust_counts(
         .execute(params![mailbox_id, total_delta, unread_delta])
         .storage()?;
     Ok(())
+}
+
+fn without_unread_operator(query: &str) -> (String, i64) {
+    let mut unread_only = false;
+    let mut terms: Vec<&str> = Vec::new();
+    for term in query.split_whitespace() {
+        if term.eq_ignore_ascii_case("is:unread") {
+            unread_only = true;
+        } else {
+            terms.push(term);
+        }
+    }
+    (terms.join(" "), i64::from(unread_only))
 }
 
 fn fts_query(query: &str) -> String {

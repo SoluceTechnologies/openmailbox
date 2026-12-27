@@ -131,6 +131,17 @@ describe('SearchResults', () => {
     expect(screen.queryByText(i18n.t('threads.categorize'))).toBeNull();
   });
 
+  it('narrows the results to unread messages once the unread chip is on', async () => {
+    renderWithProviders(<SearchResults query="atlas" />);
+    await screen.findByText('Claire Dubois');
+    expect(core.search).toHaveBeenLastCalledWith('atlas', expect.any(Number), []);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+
+    await waitFor(() => expect(core.search).toHaveBeenLastCalledWith('atlas is:unread', expect.any(Number), []));
+    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(true);
+  });
+
   it('clears the selection when the search scope changes', async () => {
     renderWithProviders(<SearchResults query="atlas" currentMailboxIds={['mailbox-inbox']} />);
     await screen.findByText('Claire Dubois');

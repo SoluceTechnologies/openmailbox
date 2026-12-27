@@ -151,7 +151,7 @@ describe('search screen', () => {
       fireEvent.press(screen.getByText('Devis signé'));
 
       fireEvent.press(screen.getByRole('button', { name: 'Mark' }));
-      await act(async () => fireEvent.press(await screen.findByText(label)));
+      await act(async () => fireEvent.press((await screen.findAllByText(label)).at(-1)!));
 
       expect(core.setKeywords.mock.calls).toEqual([[['email-7'], add, remove]]);
     });

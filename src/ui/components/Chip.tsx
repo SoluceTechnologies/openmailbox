@@ -13,17 +13,21 @@ interface ChipProps {
   rounded?: boolean;
   small?: boolean;
   activeColor?: string;
+  accessibilityLabel?: string;
   children?: React.ReactNode;
 }
 
 function Chip({
-  active = false, onPress, icon, disabled = false, fullWidth = false, rounded = false, small = false, activeColor, children,
+  active = false, onPress, icon, disabled = false, fullWidth = false, rounded = false, small = false, activeColor, accessibilityLabel, children,
 }: ChipProps) {
   const { colors, radius } = useTheme();
   const activeBg = activeColor ?? colors.chipActive;
 
   return (
     <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: active }}
       onPress={onPress}
       disabled={disabled}
       animated={!disabled}
