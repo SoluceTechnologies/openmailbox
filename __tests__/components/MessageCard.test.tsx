@@ -7,6 +7,7 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import type { VisibleInsets } from '@/features/threads/components/SwipeActions';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { lightTheme } from '@/theme';
 import { formatListDate } from '@/utils/dates';
 import i18n from '@/utils/i18n';
@@ -35,12 +36,20 @@ function setup({
   email = READ_EMAIL,
   expanded = false,
   isLast = false,
+  canArchive = true,
   onAction = jest.fn(),
   visibleInsets,
-}: { email?: EmailSummary; expanded?: boolean; isLast?: boolean; onAction?: jest.Mock; visibleInsets?: SharedValue<VisibleInsets> } = {}) {
+}: {
+  email?: EmailSummary;
+  expanded?: boolean;
+  isLast?: boolean;
+  canArchive?: boolean;
+  onAction?: jest.Mock;
+  visibleInsets?: SharedValue<VisibleInsets>;
+} = {}) {
   const onToggle = jest.fn();
   const card = (shown: EmailSummary) => (
-    <MessageCard email={shown} expanded={expanded} isLast={isLast} onToggle={onToggle} onAction={onAction} visibleInsets={visibleInsets} />
+    <MessageCard email={shown} expanded={expanded} isLast={isLast} canArchive={canArchive} onToggle={onToggle} onAction={onAction} visibleInsets={visibleInsets} />
   );
   const { rerender } = renderWithProviders(card(email));
   return { onToggle, onAction, showEmail: (next: EmailSummary) => rerender(card(next)) };
@@ -88,7 +97,10 @@ describe('MessageCard', () => {
     await i18n.changeLanguage('en');
   });
   afterAll(() => jest.useRealTimers());
-  beforeEach(() => swipeableMethods.close.mockClear());
+  beforeEach(() => {
+    swipeableMethods.close.mockClear();
+    useSettingsStore.setState({ readerSwipe: 'delete' });
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it('asks for no layout callback unless the screen scrolls to the card', () => {
@@ -293,6 +305,35 @@ describe('MessageCard', () => {
       ['delete', READ_EMAIL, expect.any(Function)],
     ]);
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('offers Archive on the trailing swipe and accessibility actions when enabled, falling back to Delete when unavailable', () => {
+    useSettingsStore.setState({ readerSwipe: 'archive' });
+    const { onAction } = setup({ canArchive: true });
+    startSwipe();
+    const trailing = screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.items)?.props.items;
+    expect(trailing.map((item: { label: string }) => item.label)).toEqual(['Reply', 'Flag', 'Archive']);
+    expect(screen.getByHintText('Shows the full message').props.accessibilityActions.map(({ name }: { name: string }) => name)).toEqual([
+      'markUnread',
+      'reply',
+      'flag',
+      'archive',
+    ]);
+    fireEvent.press(swipeButton('Archive'));
+    expect(swipeableMethods.close).toHaveBeenCalled();
+    expect(onAction).toHaveBeenCalledWith('archive', READ_EMAIL);
+
+    screen.unmount();
+    setup({ canArchive: false });
+    startSwipe();
+    const fallback = screen.UNSAFE_getAllByProps({ side: 'right' }).find((node) => node.props.items)?.props.items;
+    expect(fallback.map((item: { label: string }) => item.label)).toEqual(['Reply', 'Flag', 'Delete']);
+    expect(screen.getByHintText('Shows the full message').props.accessibilityActions.map(({ name }: { name: string }) => name)).toEqual([
+      'markUnread',
+      'reply',
+      'flag',
+      'delete',
+    ]);
   });
 
   it('names the opposite read and flag actions for screen readers on an open unread flagged card', () => {

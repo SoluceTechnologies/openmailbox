@@ -11,6 +11,7 @@ import { MessageBody } from '@/features/reader/components/MessageBody';
 import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
 
@@ -88,6 +89,7 @@ describe('reader', () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
     mockFocused = true;
     useUndoStore.setState({ entry: null });
+    useSettingsStore.setState({ readerSwipe: 'delete' });
     queryClient.clear();
     queryClient.setQueryData(queryKeys.mailboxes, [
       makeMailbox(),
@@ -138,6 +140,30 @@ describe('reader', () => {
     expect(Destination.Archive.instanceOf(destination)).toBe(true);
     expect(hold).toBe(5000);
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('archives the thread from a message card swipe and goes back to the list', async () => {
+    useSettingsStore.setState({ readerSwipe: 'archive' });
+    core.moveThread.mockResolvedValue({ emailIds: ['email-1', 'email-2'], targetMailboxId: 'mailbox-archive' });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const [header] = screen.getAllByHintText('Shows the full message');
+    await act(async () => fireEvent(header, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } }));
+    const [, , destination, hold] = core.moveThread.mock.calls[0];
+    expect(Destination.Archive.instanceOf(destination)).toBe(true);
+    expect(hold).toBe(UNDO_HOLD_MS);
+    expect(useUndoStore.getState().entry?.label).toBe('Archived');
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('stays in the thread when archiving from a message card fails', async () => {
+    useSettingsStore.setState({ readerSwipe: 'archive' });
+    core.moveThread.mockRejectedValue(new Error('offline'));
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const [header] = screen.getAllByHintText('Shows the full message');
+    await act(async () => fireEvent(header, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } }));
+    expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
   it('draws the sender in More with the shape of the latest message category', async () => {

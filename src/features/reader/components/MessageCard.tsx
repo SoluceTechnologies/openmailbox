@@ -9,10 +9,11 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
-import { MESSAGE_ACTION_PRESENTATION, type MessageActionId } from '@/features/reader/messageActions';
+import { MESSAGE_ACTION_PRESENTATION, readerSwipeActions, type MessageActionId } from '@/features/reader/messageActions';
 import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { Typography } from '@/ui/components';
 import { displayName, type MailAddress } from '@/utils/addresses';
 import { formatFullDate, formatListDate } from '@/utils/dates';
@@ -30,6 +31,7 @@ interface MessageCardProps {
   email: EmailSummary;
   expanded: boolean;
   isLast: boolean;
+  canArchive?: boolean;
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number, height: number) => void;
@@ -49,9 +51,10 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
   );
 }
 
-function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
+function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const readerSwipe = useSettingsStore((state) => state.readerSwipe);
   const [details, setDetails] = useState(false);
   const swipeable = useRef<SwipeableMethods>(null);
   const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(email.id);
@@ -85,6 +88,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     [removeCard, onAction, email],
   );
 
+  const rightActions = useMemo(
+    () => readerSwipeActions(readerSwipe, flagAction, canArchive),
+    [readerSwipe, flagAction, canArchive],
+  );
+
   const swipeItems = useMemo((): SwipeItems => {
     const item = (action: Extract<MessageActionId, ThreadActionId>): SwipeActionItem => {
       const { label, Icon } = MESSAGE_ACTION_PRESENTATION[action];
@@ -101,10 +109,10 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     };
     return {
       left: [item(readAction)],
-      right: [item('reply'), item(flagAction), item('delete')],
+      right: rightActions.map(item),
       fullRight: true,
     };
-  }, [t, readAction, flagAction, onMenuAction, removing]);
+  }, [t, readAction, rightActions, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height),
@@ -112,7 +120,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   );
 
   const toggle = () => onToggle(email.id);
-  const swipeAccessibilityActions = ([readAction, 'reply', flagAction, 'delete'] as const).map((action) => ({
+  const swipeAccessibilityActions = ([readAction, ...rightActions] as const).map((action) => ({
     name: action,
     label: t(MESSAGE_ACTION_PRESENTATION[action].label),
   }));
