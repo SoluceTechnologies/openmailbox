@@ -93,7 +93,9 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
                 <Typography style={[styles.date, { color: colors.primary, fontWeight: '600' }]}>{t('reminders.badge')}</Typography>
               </View>
             ) : (
-              <Typography style={[styles.date, { color: colors.textSecondary }]}>{formatListDate(thread.lastReceivedAt)}</Typography>
+              <Typography style={[styles.date, { color: unread ? colors.text : colors.textSecondary, fontWeight: unread ? '600' : '400' }]}>
+                {formatListDate(thread.lastReceivedAt)}
+              </Typography>
             )}
             <ChevronRight size={14} color={colors.textTertiary} />
           </View>
@@ -105,7 +107,7 @@ function ThreadRowImpl({ thread, surface, accountAccent, onOpen, onLongPress, se
             {thread.isFlagged ? <Flag size={13} color={colors.warning} fill={colors.warning} /> : null}
           </View>
           {previewLines > 0 ? (
-            <Typography numberOfLines={previewLines} style={[styles.preview, { color: colors.textSecondary }]}>
+            <Typography numberOfLines={previewLines} style={[styles.preview, { color: colors.textSecondary, fontWeight: unread ? '500' : '400' }]}>
               {thread.latest.preview ?? ''}
             </Typography>
           ) : null}
@@ -127,16 +129,16 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 12 },
   checkbox: { paddingLeft: 14, paddingTop: 20 },
   indicator: { width: 22, alignItems: 'center', paddingTop: 16 },
-  unreadDot: { width: 9, height: 9, borderRadius: 4.5 },
+  unreadDot: { width: 10, height: 10, borderRadius: 5 },
   content: { flex: 1, marginLeft: 10, paddingRight: 16, paddingBottom: 12, gap: 1, borderBottomWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   accountDot: { width: 7, height: 7, borderRadius: 3.5 },
   senderLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sender: { flexShrink: 1, fontSize: 16, lineHeight: 21 },
   count: { fontSize: 14, fontWeight: '400' },
-  date: { fontSize: 14, fontWeight: '400' },
+  date: { fontSize: 14 },
   subject: { flex: 1, fontSize: 15, lineHeight: 20 },
-  preview: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
+  preview: { fontSize: 14, lineHeight: 19 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pending: { fontSize: 12, lineHeight: 17, fontWeight: '500' },
 });
