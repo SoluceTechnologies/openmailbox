@@ -320,7 +320,8 @@
     "messageCount_one": "{{count}} messatge",
     "toFirstAndMore_one": "{{first}} e {{count}} de mai",
     "messageCount_other": "{{count}} messatges",
-    "toFirstAndMore_other": "{{first}} e {{count}} de mai"
+    "toFirstAndMore_other": "{{first}} e {{count}} de mai",
+    "zoom": "Agrandir lo messatge"
   },
   "reminders": {
     "action": "Me rapelar…",

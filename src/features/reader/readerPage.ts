@@ -5,10 +5,13 @@ export const PAGE = {
   dark: { background: '#1c1c1e', text: '#f1f1f1', quote: '#aaaaaa', rule: '#48484a', link: '#4ea5ff' },
 };
 
-export function documentFor(html: string, allowRemoteContent: boolean, page: (typeof PAGE)['light']): string {
+export function documentFor(html: string, allowRemoteContent: boolean, page: (typeof PAGE)['light'], zoomable = false): string {
   const images = allowRemoteContent ? 'data: https: http:' : 'data:';
+  const viewport = zoomable
+    ? 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes'
+    : 'width=device-width, initial-scale=1';
   return `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="${viewport}">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src ${images}; font-src data:; media-src 'none'; frame-src 'none'; form-action 'none';">
 <style>
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

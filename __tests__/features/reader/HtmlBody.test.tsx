@@ -135,3 +135,30 @@ describe('HtmlBody translation', () => {
     expect(injectJavaScript).toHaveBeenCalledWith(applyTranslationsScript(['Hello world']));
   });
 });
+
+describe('HtmlBody zoom', () => {
+  beforeAll(() => i18n.changeLanguage('en'));
+
+  it('opens a scrollable, zoomable full-screen viewer and closes it', () => {
+    render(
+      <ThemeProvider value={lightTheme}>
+        <HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />
+      </ThemeProvider>,
+    );
+    fireEvent(screen.root, 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    expect(screen.getAllByTestId('web-view')).toHaveLength(1);
+    expect(screen.getByTestId('web-view').props.scrollEnabled).toBe(false);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Zoom Message' }));
+    const views = screen.getAllByTestId('web-view');
+    expect(views).toHaveLength(2);
+    expect(views[1].props.scrollEnabled).toBe(true);
+    expect(views[1].props.scalesPageToFit).toBe(true);
+    expect(views[1].props.setBuiltInZoomControls).toBe(true);
+    expect(views[1].props.setDisplayZoomControls).toBe(false);
+    expect(views[1].props.source.html).toContain('maximum-scale=5, user-scalable=yes');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getAllByTestId('web-view')).toHaveLength(1);
+  });
+});
