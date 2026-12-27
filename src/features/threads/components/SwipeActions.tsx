@@ -50,6 +50,11 @@ const SWIPE_HIT_SLOP = { left: -BACK_SWIPE_EDGE };
 
 const revealWidth = (count: number, contentInset: number) => count * SLOT + SWIPE_GAP - contentInset;
 
+export function isFullSwipeArmed(revealed: number, rowWidth: number | undefined, width: number): boolean {
+  'worklet';
+  return revealed > width && rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + SLOT);
+}
+
 export function visibleCentre(frameTop: number, frameHeight: number, visibleTop: number, visibleBottom: number) {
   'worklet';
   const top = Math.max(frameTop, visibleTop);
@@ -172,6 +177,7 @@ interface SwipeActionsProps {
   side: Side;
   items: SwipeActionItem[];
   translation: SharedValue<number>;
+  rowWidth: SharedValue<number>;
   contentInset: number;
   hidden: boolean;
   fullSwipe: boolean;
@@ -180,7 +186,7 @@ interface SwipeActionsProps {
   onArm: (side: Side | null) => void;
 }
 
-function SwipeActions({ side, items, translation, contentInset, hidden, fullSwipe, mounted, visibleInsets, onArm }: SwipeActionsProps) {
+function SwipeActions({ side, items, translation, rowWidth, contentInset, hidden, fullSwipe, mounted, visibleInsets, onArm }: SwipeActionsProps) {
   const frame = useAnimatedRef<Animated.View>();
   const armed = useSharedValue(0);
   const offset = useSharedValue(0);
@@ -192,6 +198,7 @@ function SwipeActions({ side, items, translation, contentInset, hidden, fullSwip
       if (!dragging || before) return;
       const layout = measure(frame);
       if (!layout) return;
+      rowWidth.value = layout.width;
       const insets = visibleInsets?.value;
       offset.value = visibleCentre(layout.pageY, layout.height, insets?.top ?? 0, windowHeight - (insets?.bottom ?? 0)) - layout.height / 2;
     },
@@ -199,9 +206,10 @@ function SwipeActions({ side, items, translation, contentInset, hidden, fullSwip
   useAnimatedReaction(
     () => {
       const revealed = side === 'right' ? -translation.value : translation.value;
-      if (!fullSwipe || revealed <= width) return false;
-      const rowWidth = measure(frame)?.width;
-      return rowWidth !== undefined && revealed > Math.max(rowWidth * FULL_SWIPE, width + SLOT);
+      if (!fullSwipe) return false;
+      const measured = measure(frame)?.width;
+      if (measured !== undefined) rowWidth.value = measured;
+      return isFullSwipeArmed(revealed, measured, width);
     },
     (now, before) => {
       if (now === (before ?? false)) return;
@@ -266,13 +274,19 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
   const openItems = open?.key === itemKey ? open.items : null;
   const swiping = openItems !== null;
   const shown = openItems ?? items;
-  const latest = useRef({ itemKey, items, shown });
-  latest.current = { itemKey, items, shown };
+  const latest = useRef({ itemKey, items, shown, contentInset });
+  latest.current = { itemKey, items, shown, contentInset };
   const armedSide = useRef<Side | null>(null);
+  const translations = useRef<Partial<Record<Side, SharedValue<number>>>>({});
+  const leftRowWidth = useSharedValue(0);
+  const rightRowWidth = useSharedValue(0);
 
   const onOpenStartDrag = useCallback(() => setOpen({ key: latest.current.itemKey, items: latest.current.items }), []);
 
-  const onClose = useCallback(() => setOpen(null), []);
+  const onClose = useCallback(() => {
+    armedSide.current = null;
+    setOpen(null);
+  }, []);
 
   const onArm = useCallback((side: Side | null) => {
     armedSide.current = side;
@@ -281,46 +295,66 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
 
   const onWillOpen = useCallback((direction: SwipeDirection) => {
     const side: Side = direction === SwipeDirection.RIGHT ? 'left' : 'right';
-    const edge = latest.current.shown[side].at(-1);
-    if (armedSide.current !== side || !edge) haptic();
+    const current = latest.current;
+    const sideItems = current.shown[side];
+    const edge = sideItems.at(-1);
+    const fullSwipe = side === 'left' ? sideItems.length > 0 : current.shown.fullRight;
+    const translation = translations.current[side];
+    const revealed = translation ? (side === 'right' ? -translation.value : translation.value) : 0;
+    const measuredWidth = (side === 'left' ? leftRowWidth : rightRowWidth).value;
+    const armed =
+      armedSide.current === side ||
+      (fullSwipe &&
+        measuredWidth > 0 &&
+        isFullSwipeArmed(revealed, measuredWidth, revealWidth(sideItems.length, current.contentInset)));
+    armedSide.current = null;
+    if (!armed || !edge) haptic();
     else (edge.onFullSwipe ?? edge.onPress)();
-  }, []);
+  }, [leftRowWidth, rightRowWidth]);
 
   const renderLeftActions = useCallback(
-    (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <SwipeActions
-        side="left"
-        items={shown.left}
-        translation={translation}
-        contentInset={contentInset}
-        hidden={hidden}
-        fullSwipe
-        mounted={swiping}
-        visibleInsets={visibleInsets}
-        onArm={onArm}
-      />
-    ),
-    [shown.left, contentInset, hidden, swiping, visibleInsets, onArm],
-  );
-
-  const renderRightActions = useCallback(
-    (_: SharedValue<number>, translation: SharedValue<number>) => (
-      <>
-        {swipeRadius ? <SwipedCornerTracker translation={translation} radius={swipeRadius} /> : null}
+    (_: SharedValue<number>, translation: SharedValue<number>) => {
+      translations.current.left = translation;
+      return (
         <SwipeActions
-          side="right"
-          items={shown.right}
+          side="left"
+          items={shown.left}
           translation={translation}
+          rowWidth={leftRowWidth}
           contentInset={contentInset}
           hidden={hidden}
-          fullSwipe={shown.fullRight}
+          fullSwipe
           mounted={swiping}
           visibleInsets={visibleInsets}
           onArm={onArm}
         />
-      </>
-    ),
-    [swipeRadius, shown.right, shown.fullRight, contentInset, hidden, swiping, visibleInsets, onArm],
+      );
+    },
+    [shown.left, leftRowWidth, contentInset, hidden, swiping, visibleInsets, onArm],
+  );
+
+  const renderRightActions = useCallback(
+    (_: SharedValue<number>, translation: SharedValue<number>) => {
+      translations.current.right = translation;
+      return (
+        <>
+          {swipeRadius ? <SwipedCornerTracker translation={translation} radius={swipeRadius} /> : null}
+          <SwipeActions
+            side="right"
+            items={shown.right}
+            translation={translation}
+            rowWidth={rightRowWidth}
+            contentInset={contentInset}
+            hidden={hidden}
+            fullSwipe={shown.fullRight}
+            mounted={swiping}
+            visibleInsets={visibleInsets}
+            onArm={onArm}
+          />
+        </>
+      );
+    },
+    [swipeRadius, shown.right, rightRowWidth, shown.fullRight, contentInset, hidden, swiping, visibleInsets, onArm],
   );
 
   return (

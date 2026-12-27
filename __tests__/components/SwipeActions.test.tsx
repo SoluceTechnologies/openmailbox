@@ -102,6 +102,43 @@ describe('SwipeableItem', () => {
     expect(items.right[2].onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('runs a fast full swipe from live translation even before onArm runs on JS', () => {
+    reanimated.measure = jest.fn(() => ({ pageY: 100, height: 80, width: 390 }));
+    const reactions = recordReactions();
+    const items = makeItems();
+    renderWithProviders(<Item items={items} />);
+    const [, , , trailing] = reactions.slice(-4);
+    translation().value = -260;
+    trailing.prepare();
+    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    translation().value = 0;
+    expect(items.right[2].onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a previous arm when the swipe closes so a short swipe does not trigger it', () => {
+    const reactions = recordReactions();
+    const items = makeItems();
+    renderWithProviders(<Item items={items} />);
+    const [, trailing] = reactions.slice(-2);
+    act(() => trailing?.react(true, false));
+    act(() => swipeable().props.onSwipeableClose(SwipeDirection.LEFT));
+    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    expect(items.right[2].onPress).not.toHaveBeenCalled();
+  });
+
+  it('never runs a full swipe when fullRight is disabled', () => {
+    reanimated.measure = jest.fn(() => ({ pageY: 100, height: 80, width: 390 }));
+    const reactions = recordReactions();
+    const items = { ...makeItems(), fullRight: false };
+    renderWithProviders(<Item items={items} />);
+    const [, , , trailing] = reactions.slice(-4);
+    translation().value = -320;
+    trailing.prepare();
+    act(() => swipeable().props.onSwipeableWillOpen(SwipeDirection.LEFT));
+    translation().value = 0;
+    expect(items.right[2].onPress).not.toHaveBeenCalled();
+  });
+
   it('opens each side just wide enough for its circles, 10 pt from the content and from the edge', () => {
     renderWithProviders(<Item items={makeItems()} />);
     expect(placeholderWidths()).toEqual([70, 190]);
