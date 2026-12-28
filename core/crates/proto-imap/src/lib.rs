@@ -369,9 +369,9 @@ fn since_query(since_millis: i64, older_uids: &[u32]) -> String {
         .unwrap_or_default()
         .format("%d-%b-%Y");
     if older_uids.is_empty() {
-        return format!("SINCE {date}");
+        return format!("UNDELETED SINCE {date}");
     }
-    format!("OR SINCE {date} UID {}", uid_set(older_uids))
+    format!("UNDELETED OR SINCE {date} UID {}", uid_set(older_uids))
 }
 
 pub fn uid_set(uids: &[u32]) -> String {
@@ -614,8 +614,8 @@ impl ImapConnection {
         Ok(uids.into_iter().collect())
     }
 
-    pub async fn count_unseen(&mut self) -> Result<u32> {
-        let uids = search_complete(&mut self.session, "UNSEEN UNDELETED".into()).await?;
+    pub async fn count_unseen_deleted(&mut self) -> Result<u32> {
+        let uids = search_complete(&mut self.session, "UNSEEN DELETED".into()).await?;
         Ok(uids.len() as u32)
     }
 
