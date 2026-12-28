@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 
-import { applyTimeFormat, formatFullDate, formatListDate, formatTime, uses24HourClock } from '@/utils/dates';
+import { applyTimeFormat, formatDay, formatFullDate, formatListDate, formatReminderTime, formatTime, uses24HourClock } from '@/utils/dates';
 import i18n, { dayjsLocale } from '@/utils/i18n';
 
 const NOW = new Date(2026, 10, 6, 15, 30);
@@ -39,6 +39,22 @@ describe('dates', () => {
   it('formats the full date and time for the reader', () => {
     expect(formatFullDate(new Date(2026, 10, 6, 9, 5).getTime())).toBe('November 6, 2026 9:05 AM');
     expect(formatTime(new Date(2026, 10, 6, 21, 42).getTime())).toBe('9:42 PM');
+  });
+
+  describe('in Finnish', () => {
+    beforeAll(() => dayjs.locale(dayjsLocale('fi', 'FI')));
+    afterAll(() => dayjs.locale('en'));
+
+    it('writes dates and times without leading zeros', () => {
+      expect(formatListDate(new Date(2026, 9, 4, 12, 0).getTime())).toBe('4.10.2026');
+      expect(formatTime(new Date(2026, 9, 4, 8, 5).getTime())).toBe('8.05');
+      expect(formatFullDate(new Date(2026, 9, 4, 8, 5).getTime())).toBe('4. lokakuuta 2026, klo 8.05');
+      expect(formatDay(new Date(2026, 9, 4, 8, 5).getTime())).toBe('Su 4.10.2026');
+    });
+
+    it('writes the day of a reminder in numbers', () => {
+      expect(formatReminderTime(new Date(2026, 10, 9, 8, 0).getTime())).toBe('ma 9.11. klo 8.00');
+    });
   });
 
   describe('time format', () => {

@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { getLocales } from 'expo-localization';
+import dayjs from 'dayjs';
 import 'dayjs/locale/de';
 import 'dayjs/locale/de-at';
 import 'dayjs/locale/de-ch';
@@ -17,6 +18,7 @@ import 'dayjs/locale/es-do';
 import 'dayjs/locale/es-mx';
 import 'dayjs/locale/es-pr';
 import 'dayjs/locale/es-us';
+import 'dayjs/locale/fi';
 import 'dayjs/locale/fr';
 import 'dayjs/locale/fr-ca';
 import 'dayjs/locale/fr-ch';
@@ -34,6 +36,7 @@ import 'dayjs/locale/zh-cn';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import es from '@/locales/es.json';
+import fi from '@/locales/fi.json';
 import fr from '@/locales/fr.json';
 import it from '@/locales/it.json';
 import lb from '@/locales/lb.json';
@@ -48,6 +51,7 @@ export const LANGUAGES = [
   { code: 'fr', label: 'Français', english: 'French', dayjs: 'fr' },
   { code: 'de', label: 'Deutsch', english: 'German', dayjs: 'de' },
   { code: 'es', label: 'Español', english: 'Spanish', dayjs: 'es' },
+  { code: 'fi', label: 'Suomi', english: 'Finnish', dayjs: 'fi' },
   { code: 'ru', label: 'Русский', english: 'Russian', dayjs: 'ru' },
   { code: 'it', label: 'Italiano', english: 'Italian', dayjs: 'it' },
   { code: 'pt', label: 'Português', english: 'Portuguese', dayjs: 'pt' },
@@ -84,6 +88,9 @@ const REGIONAL_LOCALES: Partial<Record<AppLanguage, Record<string, string>>> = {
   pt: { BR: 'pt-br' },
 };
 
+const FINNISH_FORMATS = { LT: 'H.mm', L: 'D.M.YYYY', ll: 'D.M.YYYY', LLL: 'D. MMMM[ta] YYYY, [klo] H.mm' };
+Object.assign(dayjs.Ls.fi.formats, FINNISH_FORMATS);
+
 export function dayjsLocale(language: AppLanguage, regionCode?: string | null): string {
   const region = regionCode?.toUpperCase();
   if (language === 'en') return region ? (ENGLISH_REGIONS[region] ?? 'en-gb') : 'en';
@@ -97,6 +104,7 @@ i18n.use(initReactI18next).init({
     fr: { translation: fr },
     de: { translation: de },
     es: { translation: es },
+    fi: { translation: fi },
     ru: { translation: ru },
     it: { translation: it },
     pt: { translation: pt },
