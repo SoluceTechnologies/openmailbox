@@ -584,11 +584,15 @@ impl Worker {
         {
             return Ok(status.unseen.saturating_sub(*deleted));
         }
-        let deleted = self
+        let deleted = match self
             .with_imap(Some(&mailbox.remote_name), async |connection| {
                 connection.count_unseen_deleted().await
             })
-            .await?;
+            .await
+        {
+            Err(Error::Server(_)) => 0,
+            deleted => deleted?,
+        };
         self.deleted_unread.insert(mailbox.id, (*status, deleted));
         Ok(status.unseen.saturating_sub(deleted))
     }
@@ -733,10 +737,16 @@ impl Worker {
         let mut changed = !removed.is_empty();
         if !local_changes_pending {
             changed |= self.store.update_flags(mailbox.id, &updates)?;
-            changed |= self
+            match self
                 .confirm_moved_in(mailbox, &local_uids, &server_uids)
-                .await?;
-            changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
+                .await
+            {
+                Err(Error::Server(_)) => {}
+                confirmed => {
+                    changed |= confirmed?;
+                    changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
+                }
+            }
         }
         self.store.save_mailbox_sync_state(
             mailbox.id,
