@@ -207,7 +207,7 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
     store
         .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
         .unwrap();
-    store.set_mailbox_counts(inbox, 1, 1).unwrap();
+    store.set_mailbox_counts(inbox, 1, 1, 0).unwrap();
     let thread = store
         .list_threads(ThreadScope::Mailbox(inbox), &unread_only(), None, None, 10)
         .unwrap()
@@ -409,7 +409,7 @@ fn a_flag_change_and_its_operation_are_written_together() {
     store
         .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
         .unwrap();
-    store.set_mailbox_counts(inbox, 1, 1).unwrap();
+    store.set_mailbox_counts(inbox, 1, 1, 0).unwrap();
     let email_id = latest_email_in(&store, inbox);
 
     let refused = store.set_keywords_and_enqueue(
@@ -1738,4 +1738,14 @@ fn without_folders_in_all_inboxes_the_inbox_rows_are_listed_as_before() {
             (inbox, "Subject 1".to_string())
         ]
     );
+}
+
+#[test]
+fn counts_from_the_server_do_not_undo_a_change_made_while_it_answered() {
+    let (store, _directory, inbox, _) = setup();
+    store.set_mailbox_counts(inbox, 3, 3, 0).unwrap();
+    let known_unread = store.mailbox(inbox).unwrap().unread_count;
+    store.set_mailbox_counts(inbox, 3, 2, known_unread).unwrap();
+    assert!(!store.set_mailbox_counts(inbox, 3, 3, known_unread).unwrap());
+    assert_eq!(store.mailbox(inbox).unwrap().unread_count, 2);
 }

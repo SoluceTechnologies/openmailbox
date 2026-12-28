@@ -161,10 +161,10 @@ fn uid_set_collapses_consecutive_uids() {
 #[test]
 fn the_window_search_also_asks_for_older_uids_kept_locally() {
     let since = 1_765_000_000_000;
-    assert_eq!(since_query(since, &[]), "SINCE 06-Dec-2025");
+    assert_eq!(since_query(since, &[]), "UNDELETED SINCE 06-Dec-2025");
     assert_eq!(
         since_query(since, &[9, 3, 4]),
-        "OR SINCE 06-Dec-2025 UID 3:4,9"
+        "UNDELETED OR SINCE 06-Dec-2025 UID 3:4,9"
     );
 }
 

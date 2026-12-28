@@ -2322,6 +2322,10 @@ async fn expect_line(stream: &mut ImapStream, prefix: &str) {
 }
 
 async fn append_received_in_2020(mailbox: &str, raw: &str) {
+    append_with(mailbox, "(\\Seen) \"15-Mar-2020 10:00:00 +0000\"", raw).await;
+}
+
+async fn append_with(mailbox: &str, attributes: &str, raw: &str) {
     use tokio::io::AsyncWriteExt;
     let tcp = tokio::net::TcpStream::connect(("localhost", 3993))
         .await
@@ -2338,10 +2342,7 @@ async fn append_received_in_2020(mailbox: &str, raw: &str) {
         .await
         .unwrap();
     expect_line(&mut stream, "a OK").await;
-    let command = format!(
-        "b APPEND \"{mailbox}\" (\\Seen) \"15-Mar-2020 10:00:00 +0000\" {{{}}}\r\n",
-        raw.len()
-    );
+    let command = format!("b APPEND \"{mailbox}\" {attributes} {{{}}}\r\n", raw.len());
     stream.write_all(command.as_bytes()).await.unwrap();
     expect_line(&mut stream, "+").await;
     stream.write_all(raw.as_bytes()).await.unwrap();
@@ -2466,4 +2467,160 @@ async fn a_message_moved_into_a_folder_stays_there_when_older_than_the_folder_wi
         kept.is_some(),
         "the moved message left the folder it was moved to"
     );
+}
+
+async fn bob_on_server() -> proto_imap::ImapConnection {
+    proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap()
+}
+
+fn unread_message(subject: &str) -> String {
+    format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: {subject}\r\nMessage-ID: <{}@example.com>\r\n\r\nBody\r\n",
+        uuid::Uuid::new_v4()
+    )
+}
+
+struct OpenedFolder {
+    engine: Arc<Engine>,
+    mailbox_id: i64,
+}
+
+impl OpenedFolder {
+    async fn open(name: &str, imap_port: u16) -> OpenedFolder {
+        let directory =
+            std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+        let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+        engine.set_event_sink(Arc::new(|_| {}));
+        engine.on_foreground();
+        engine
+            .add_account(
+                AccountConfig {
+                    email: "bob@example.com".into(),
+                    display_name: "Bob".into(),
+                    username: "bob@example.com".into(),
+                    smtp_username: None,
+                    imap: endpoint(imap_port),
+                    smtp: endpoint(3465),
+                },
+                "secret".into(),
+                None,
+            )
+            .await
+            .unwrap();
+        let mailbox_id = eventually(&engine, || {
+            engine
+                .list_mailboxes(None)
+                .unwrap()
+                .into_iter()
+                .find(|mailbox| mailbox.remote_name == name)
+                .map(|mailbox| mailbox.id)
+        })
+        .await;
+        engine.open_mailbox(mailbox_id).unwrap();
+        OpenedFolder { engine, mailbox_id }
+    }
+
+    fn unread(&self) -> u32 {
+        self.engine
+            .list_mailboxes(None)
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.id == self.mailbox_id)
+            .unwrap()
+            .unread_count
+    }
+
+    fn threads(&self) -> Vec<ThreadSummary> {
+        self.engine
+            .list_threads(
+                ThreadScope::Mailbox(self.mailbox_id),
+                &ThreadFilter::default(),
+                None,
+                None,
+                10,
+            )
+            .unwrap()
+            .threads
+    }
+
+    async fn shows(&self, threads: usize, unread: u32) {
+        eventually(&self.engine, || {
+            (self.threads().len() == threads && self.unread() == unread).then_some(())
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn mail_marked_deleted_is_not_counted_unread() {
+    ensure_mailboxes().await;
+    let name = format!("Unread-{}", uuid::Uuid::new_v4().simple());
+    let mut connection = bob_on_server().await;
+    connection.create_mailbox(&name).await.unwrap();
+    append_with(&name, "(\\Deleted)", &unread_message("Marked deleted")).await;
+    append_with(&name, "()", &unread_message("First")).await;
+
+    let folder = OpenedFolder::open(&name, 3993).await;
+    folder.shows(1, 1).await;
+
+    append_with(&name, "()", &unread_message("Second")).await;
+    folder.shows(2, 2).await;
+
+    let read = folder.threads()[0].thread_id;
+    folder
+        .engine
+        .set_thread_keywords(folder.mailbox_id, read, &[Keyword::Seen], &[])
+        .unwrap();
+    assert_eq!(folder.unread(), 1);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    folder.engine.sync_now(None);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(folder.unread(), 1);
+    connection.delete_mailbox(&name).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn mail_another_client_marks_deleted_leaves_the_list_and_the_unread_count() {
+    ensure_mailboxes().await;
+    let name = format!("Unread-{}", uuid::Uuid::new_v4().simple());
+    let mut connection = bob_on_server().await;
+    connection.create_mailbox(&name).await.unwrap();
+    append_with(&name, "()", &unread_message("Kept")).await;
+    append_with(&name, "()", &unread_message("Deleted elsewhere")).await;
+    let folder = OpenedFolder::open(&name, 3993).await;
+    folder.shows(2, 2).await;
+
+    connection.select(&name).await.unwrap();
+    connection
+        .store_flags(&[2], true, &["\\Deleted"])
+        .await
+        .unwrap();
+    folder.shows(1, 1).await;
+    connection.delete_mailbox(&name).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_refused_search_keeps_the_unread_count_the_server_announced() {
+    ensure_mailboxes().await;
+    let name = format!("Unread-{}", uuid::Uuid::new_v4().simple());
+    let mut connection = bob_on_server().await;
+    connection.create_mailbox(&name).await.unwrap();
+    append_with(&name, "()", &unread_message("First")).await;
+    append_with(&name, "()", &unread_message("Second")).await;
+    let proxy = Refusing::start(3993, "SEARCH").await;
+    proxy.refuse_everywhere(true);
+    let folder = OpenedFolder::open(&name, proxy.port).await;
+    eventually(&folder.engine, || (folder.unread() > 0).then_some(())).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(folder.unread(), 2);
+    connection.delete_mailbox(&name).await.unwrap();
 }
