@@ -278,8 +278,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
   latest.current = { itemKey, items, shown, contentInset };
   const armedSide = useRef<Side | null>(null);
   const translations = useRef<Partial<Record<Side, SharedValue<number>>>>({});
-  const leftRowWidth = useSharedValue(0);
-  const rightRowWidth = useSharedValue(0);
+  const rowWidth = useSharedValue(0);
 
   const onOpenStartDrag = useCallback(() => setOpen({ key: latest.current.itemKey, items: latest.current.items }), []);
 
@@ -301,7 +300,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
     const fullSwipe = side === 'left' ? sideItems.length > 0 : current.shown.fullRight;
     const translation = translations.current[side];
     const revealed = translation ? (side === 'right' ? -translation.value : translation.value) : 0;
-    const measuredWidth = (side === 'left' ? leftRowWidth : rightRowWidth).value;
+    const measuredWidth = rowWidth.value;
     const armed =
       armedSide.current === side ||
       (fullSwipe &&
@@ -310,7 +309,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
     armedSide.current = null;
     if (!armed || !edge) haptic();
     else (edge.onFullSwipe ?? edge.onPress)();
-  }, [leftRowWidth, rightRowWidth]);
+  }, [rowWidth]);
 
   const renderLeftActions = useCallback(
     (_: SharedValue<number>, translation: SharedValue<number>) => {
@@ -320,7 +319,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
           side="left"
           items={shown.left}
           translation={translation}
-          rowWidth={leftRowWidth}
+          rowWidth={rowWidth}
           contentInset={contentInset}
           hidden={hidden}
           fullSwipe
@@ -330,7 +329,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
         />
       );
     },
-    [shown.left, leftRowWidth, contentInset, hidden, swiping, visibleInsets, onArm],
+    [shown.left, rowWidth, contentInset, hidden, swiping, visibleInsets, onArm],
   );
 
   const renderRightActions = useCallback(
@@ -343,7 +342,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
             side="right"
             items={shown.right}
             translation={translation}
-            rowWidth={rightRowWidth}
+            rowWidth={rowWidth}
             contentInset={contentInset}
             hidden={hidden}
             fullSwipe={shown.fullRight}
@@ -354,7 +353,7 @@ export function SwipeableItem({ itemKey, swipeableRef, items, hidden, enabled, c
         </>
       );
     },
-    [swipeRadius, shown.right, rightRowWidth, shown.fullRight, contentInset, hidden, swiping, visibleInsets, onArm],
+    [swipeRadius, shown.right, rowWidth, shown.fullRight, contentInset, hidden, swiping, visibleInsets, onArm],
   );
 
   return (
