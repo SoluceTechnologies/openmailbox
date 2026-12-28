@@ -503,7 +503,8 @@ describe('reader', () => {
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
     expect(screen.queryByText('Bonjour à tous.')).toBeNull();
-    expect(screen.queryByText('Jeudi me convient.')).toBeNull();
+    expect(screen.getByText('Jeudi me convient.')).toBeOnTheScreen();
+    expect(screen.UNSAFE_getAllByType(MessageBody.type)).toHaveLength(1);
   });
 
   it('expands and marks read the message of a notification that syncs after the conversation opened', async () => {

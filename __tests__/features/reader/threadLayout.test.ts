@@ -99,16 +99,16 @@ describe('openingState', () => {
     expect(state.target).toBe('e1');
   });
 
-  it('expands the opened message as well as a later reply, and frames the opened one', () => {
+  it('expands the opened message instead of a later reply, and frames it', () => {
     const state = openingState(buildThread(8), 'e4');
-    expect(state.expanded).toEqual(new Set(['e4', 'e8']));
+    expect(state.expanded).toEqual(new Set(['e4']));
     expect(state.pinned).toContain('e4');
     expect(state.target).toBe('e4');
   });
 
   it('still starts reading at the first unread message when the opened one is unread', () => {
     const state = openingState(buildThread(8, ['e5', 'e7']), 'e7');
-    expect(state.expanded).toEqual(new Set(['e5', 'e7', 'e8']));
+    expect(state.expanded).toEqual(new Set(['e5', 'e7']));
     expect(state.target).toBe('e5');
   });
 
