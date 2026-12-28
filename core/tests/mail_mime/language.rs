@@ -81,3 +81,38 @@ fn keeps_text_after_a_bare_ampersand() {
     assert!(visible.contains("AT&T and Tom & Jerry"));
     assert!(visible.contains("été"));
 }
+
+const RUSSIAN: &str = "Здравствуйте! Мы обновили условия использования сервиса и хотим рассказать, что именно изменилось для вашей организации в новом году. Пожалуйста, ознакомьтесь с новыми правилами до конца месяца.";
+const THAI: &str = "เรามีความยินดีที่จะแจ้งให้ทราบว่าสำนักงานแห่งใหม่ของเราจะเปิดทำการในเดือนหน้า พนักงานทุกคนได้รับเชิญให้เข้าร่วมงานเลี้ยงต้อนรับเล็กๆ";
+const HINDI: &str = "हमें यह बताते हुए खुशी हो रही है कि हमारा नया कार्यालय अगले महीने खुलेगा। सभी कर्मचारियों को एक छोटे स्वागत समारोह में आमंत्रित किया गया है।";
+
+fn behind_preheader(filler: &str, count: usize) -> String {
+    format!(
+        "<html><body><div style=\"display:none\">{}</div><table><tr><td><p>{RUSSIAN}</p></td></tr></table></body></html>",
+        filler.repeat(count)
+    )
+}
+
+#[test]
+fn reads_past_an_invisible_preheader() {
+    let html = behind_preheader("\u{34f}\u{200c}\u{2007}\u{2800}", 400);
+    assert_eq!(detect_language(Some(&html), "").as_deref(), Some("ru"));
+}
+
+#[test]
+fn reads_past_an_invisible_preheader_written_as_entities() {
+    let html = behind_preheader("&zwnj;&#8199;&#847;", 1500);
+    assert_eq!(detect_language(Some(&html), "").as_deref(), Some("ru"));
+}
+
+#[test]
+fn reads_past_blank_characters_in_plain_text() {
+    let text = format!("{}\n{RUSSIAN}", "\u{200b}\u{a0}".repeat(1500));
+    assert_eq!(detect_language(None, &text).as_deref(), Some("ru"));
+}
+
+#[test]
+fn still_detects_thai_and_hindi() {
+    assert_eq!(detect_language(None, THAI).as_deref(), Some("th"));
+    assert_eq!(detect_language(None, HINDI).as_deref(), Some("hi"));
+}
