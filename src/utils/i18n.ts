@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { getLocales } from 'expo-localization';
+import dayjs from 'dayjs';
 import 'dayjs/locale/de';
 import 'dayjs/locale/de-at';
 import 'dayjs/locale/de-ch';
@@ -83,6 +84,9 @@ const REGIONAL_LOCALES: Partial<Record<AppLanguage, Record<string, string>>> = {
   nl: { BE: 'nl-be' },
   pt: { BR: 'pt-br' },
 };
+
+const FINNISH_FORMATS = { LT: 'H.mm', L: 'D.M.YYYY', ll: 'D.M.YYYY', LLL: 'D. MMMM[ta] YYYY, [klo] H.mm' };
+Object.assign(dayjs.Ls.fi.formats, FINNISH_FORMATS);
 
 export function dayjsLocale(language: AppLanguage, regionCode?: string | null): string {
   const region = regionCode?.toUpperCase();
