@@ -338,7 +338,8 @@
     "messageCount_few": "{{count}} сообщения",
     "toFirstAndMore_few": "{{first}} и ещё {{count}}",
     "messageCount_many": "{{count}} сообщений",
-    "toFirstAndMore_many": "{{first}} и ещё {{count}}"
+    "toFirstAndMore_many": "{{first}} и ещё {{count}}",
+    "zoom": "Увеличить письмо"
   },
   "reminders": {
     "action": "Напомнить…",

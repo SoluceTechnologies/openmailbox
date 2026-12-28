@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, Flag, Paperclip, Reply } from 'lucide-react-native';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
+import { useBody } from '@/core/hooks';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MESSAGE_ACTION_PRESENTATION, readerSwipeActions, type MessageActionId } from '@/features/reader/messageActions';
@@ -21,6 +22,7 @@ import { formatFullDate, formatListDate } from '@/utils/dates';
 import { AddressMenu } from './AddressMenu';
 import { MessageBody } from './MessageBody';
 import { MessageMenu } from './MessageMenu';
+import { ZoomableSubject } from './ZoomableSubject';
 
 const DETAILS_ACTION = 'details';
 const CARD_INSET = 0;
@@ -48,6 +50,19 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
         <AddressMenu key={address.email} address={address} />
       ))}
     </View>
+  );
+}
+
+function ExpandedMessage({ email }: { email: EmailSummary }) {
+  const { t } = useTranslation();
+  const [zoomed, setZoomed] = useState(false);
+  const closeZoom = useCallback(() => setZoomed(false), []);
+  const html = useBody(email.id).data?.html;
+  return (
+    <>
+      <ZoomableSubject subject={email.subject || t('reader.noSubject')} onZoom={html ? () => setZoomed(true) : undefined} />
+      <MessageBody emailId={email.id} accountId={email.accountId} zoomed={zoomed} onCloseZoom={closeZoom} />
+    </>
   );
 }
 
@@ -210,10 +225,7 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
           {expanded ? (
             <>
               <View style={[styles.separator, { backgroundColor: colors.border }]} />
-              <Typography testID="message-subject" style={[styles.subject, { color: colors.text }]}>
-                {email.subject || t('reader.noSubject')}
-              </Typography>
-              <MessageBody emailId={email.id} accountId={email.accountId} />
+              <ExpandedMessage email={email} />
               <View style={styles.footer}>
                 <MessageMenu email={email} isLast={isLast} onAction={onMenuAction} />
               </View>
@@ -234,7 +246,6 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: CARD_INSET, marginVertical: 4, paddingVertical: 12, gap: 12, borderRadius: MESSAGE_CARD_RADIUS },
   headerPressable: { paddingHorizontal: 16 },
   answered: { position: 'absolute', left: -14, top: 6 },
-  subject: { fontSize: 22, lineHeight: 28, fontWeight: '700', paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   date: { fontSize: 15, lineHeight: 22, fontWeight: '400' },

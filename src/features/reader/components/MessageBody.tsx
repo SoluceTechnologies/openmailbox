@@ -84,12 +84,16 @@ export function BodyContent({
   hasRemoteContent,
   attachments,
   onOpen,
+  zoomed,
+  onCloseZoom,
 }: {
   html?: string;
   text: string;
   hasRemoteContent: boolean;
   attachments: Attachment[];
   onOpen: (attachment: Attachment) => Promise<void>;
+  zoomed?: boolean;
+  onCloseZoom?: () => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -139,6 +143,8 @@ export function BodyContent({
           translatedTexts={translation.translatedTexts}
           restoreRequested={translation.restoreRequested}
           onTextsCollected={translation.onTextsCollected}
+          zoomed={zoomed}
+          onCloseZoom={onCloseZoom}
         />
       ) : shownText.trim() ? (
         <Typography variant="body1" weight="400" selectable style={styles.text}>
@@ -164,7 +170,14 @@ export function BodyContent({
   );
 }
 
-function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: string }) {
+interface MessageBodyProps {
+  emailId: string;
+  accountId?: string;
+  zoomed?: boolean;
+  onCloseZoom?: () => void;
+}
+
+function MessageBodyImpl({ emailId, accountId, zoomed, onCloseZoom }: MessageBodyProps) {
   const { t } = useTranslation();
   const body = useBody(emailId);
   const { invite, senders } = useInvite(body.data?.calendar, accountId);
@@ -198,6 +211,8 @@ function MessageBodyImpl({ emailId, accountId }: { emailId: string; accountId?: 
         hasRemoteContent={hasRemoteContent}
         attachments={attachments}
         onOpen={(attachment) => openAttachment(emailId, attachment)}
+        zoomed={zoomed}
+        onCloseZoom={onCloseZoom}
       />
     </View>
   );

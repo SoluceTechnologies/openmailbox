@@ -320,7 +320,8 @@
     "messageCount_one": "{{count}} viesti",
     "toFirstAndMore_one": "{{first}} ja {{count}} muu",
     "messageCount_other": "{{count}} viestiä",
-    "toFirstAndMore_other": "{{first}} ja {{count}} muuta"
+    "toFirstAndMore_other": "{{first}} ja {{count}} muuta",
+    "zoom": "Suurenna viesti"
   },
   "reminders": {
     "action": "Muistuta…",

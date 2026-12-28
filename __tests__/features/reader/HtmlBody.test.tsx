@@ -1,12 +1,15 @@
 import type { ComponentProps } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Modal, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { HtmlBody } from '@/features/reader/components/HtmlBody';
+import * as readerPage from '@/features/reader/readerPage';
 import { applyTranslationsScript, collectTextNodesScript, restoreOriginalScript } from '@/features/reader/translationScript';
 import { lightTheme } from '@/theme';
 import i18n from '@/utils/i18n';
+
+import { renderWithProviders } from '../../helpers/render';
 
 const { injectJavaScript } = jest.requireMock('react-native-webview') as { injectJavaScript: jest.Mock };
 const mockPush = jest.fn();
@@ -133,5 +136,84 @@ describe('HtmlBody translation', () => {
     act(() => page().onLoadEnd());
 
     expect(injectJavaScript).toHaveBeenCalledWith(applyTranslationsScript(['Hello world']));
+  });
+});
+
+describe('HtmlBody zoom', () => {
+  beforeAll(() => i18n.changeLanguage('en'));
+
+  it('closes the zoom viewer before writing to a tapped address, so the composer is not hidden behind it', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    const open = screen.getAllByTestId('web-view')[1].props.onShouldStartLoadWithRequest;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    expect(open({ url: 'https://openmailbox.eu' })).toBe(false);
+    expect(alert).toHaveBeenCalled();
+    expect(onCloseZoom).not.toHaveBeenCalled();
+    expect(open({ url: 'mailto:alice@example.com' })).toBe(false);
+    expect(onCloseZoom).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/compose', params: { mailto: 'mailto:alice@example.com' } });
+  });
+
+  it('builds the zoomable document only once zoomed', () => {
+    const documentFor = jest.spyOn(readerPage, 'documentFor');
+    const zoomableDocuments = () => documentFor.mock.calls.filter(([, , , zoomable]) => zoomable).length;
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
+    expect(zoomableDocuments()).toBe(0);
+    screen.unmount();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed />);
+    expect(zoomableDocuments()).toBe(1);
+    documentFor.mockRestore();
+  });
+
+  it('closes on the Android back button', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+    expect(onCloseZoom).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks for blocked images in the zoom viewer too', () => {
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent zoomed />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    expect(screen.getAllByTestId('web-view')[1].props.injectedJavaScript).toContain('reportBrokenImage(image)');
+  });
+
+  it('offers no zoom of its own where mail is only previewed', () => {
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    expect(screen.getAllByTestId('web-view')).toHaveLength(1);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('lightens dark text in the zoom viewer too, which iOS only does for a view with a message handler', () => {
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed />, { dark: true });
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    const viewer = screen.getAllByTestId('web-view')[1].props;
+    expect(viewer.injectedJavaScript).toContain('if (true) darken();');
+    expect(viewer.onMessage).toEqual(expect.any(Function));
+    expect(viewer.indicatorStyle).toBe('white');
+  });
+
+  it('shows a scrollable, zoomable full-screen viewer below the status bar', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    const views = screen.getAllByTestId('web-view');
+    expect(views).toHaveLength(2);
+    expect(views[0].props.scrollEnabled).toBe(false);
+    expect(views[1].props.scrollEnabled).toBe(true);
+    expect(views[1].props.scalesPageToFit).toBe(true);
+    expect(views[1].props.setBuiltInZoomControls).toBe(true);
+    expect(views[1].props.setDisplayZoomControls).toBe(false);
+    expect(views[1].props.source.html).toContain('maximum-scale=5, user-scalable=yes');
+
+    const close = screen.getByRole('button', { name: 'Close' });
+    const paddings = [];
+    for (let node = close.parent; node; node = node.parent) paddings.push(StyleSheet.flatten(node.props.style)?.paddingTop);
+    expect(paddings).toContain(47);
+    fireEvent.press(close);
+    expect(onCloseZoom).toHaveBeenCalled();
   });
 });
