@@ -87,9 +87,9 @@ pub fn parse_summary(header: &[u8], partial_text: &[u8]) -> ParsedHeaders {
         reply_to: addresses(message.reply_to()),
         date: message.date().map(|date| date.to_timestamp() * 1000),
         has_attachment: is_mixed || (!partial_text.is_empty() && message.has_attachments()),
-        preview: message.body_preview(PREVIEW_LENGTH * 2).map(|preview| {
-            normalize_whitespace(preview.trim_end_matches('\u{fffd}'), PREVIEW_LENGTH)
-        }),
+        preview: message
+            .body_preview(usize::MAX)
+            .and_then(|preview| server_preview(preview.trim_end_matches('\u{fffd}'))),
         signals: sending_signals(&message),
         original_sender: original_sender(&message),
     }
@@ -180,16 +180,18 @@ fn addresses(list: Option<AddressList>) -> Vec<Address> {
 }
 
 pub fn server_preview(text: &str) -> Option<String> {
-    Some(normalize_whitespace(text, PREVIEW_LENGTH)).filter(|preview| !preview.is_empty())
-}
-
-fn normalize_whitespace(text: &str, max_characters: usize) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(max_characters)
-        .collect()
+    let mut preview = String::new();
+    for word in text.split_whitespace().filter_map(language::visible_word) {
+        if !preview.is_empty() {
+            preview.push(' ');
+        }
+        preview.push_str(word);
+        if preview.chars().count() >= PREVIEW_LENGTH {
+            break;
+        }
+    }
+    let preview: String = preview.chars().take(PREVIEW_LENGTH).collect();
+    (!preview.is_empty()).then_some(preview)
 }
 
 pub fn with_bcc_header(raw: &[u8], recipients: &[String]) -> Vec<u8> {
