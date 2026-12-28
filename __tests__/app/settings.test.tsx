@@ -1,5 +1,5 @@
-import { Alert, AppState, Linking, Platform } from 'react-native';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Alert, AppState, Linking, Modal, Platform } from 'react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as BackgroundTask from 'expo-background-task';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
@@ -26,6 +26,15 @@ jest.mock('expo-intent-launcher', () => ({
   startActivityAsync: jest.fn(async () => ({ resultCode: 0 })),
 }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => mockRouter, useLocalSearchParams: () => ({ id: 'account-1' }), router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true } }));
+
+async function selectOption(name: string) {
+  const modal = await waitFor(() => {
+    const visible = screen.UNSAFE_getAllByType(Modal).find((element) => element.props.visible);
+    if (!visible) throw new Error('No open select modal');
+    return visible;
+  });
+  return within(modal).getByRole('button', { name });
+}
 
 describe('settings', () => {
   beforeAll(() => i18n.changeLanguage('en'));
@@ -143,16 +152,24 @@ describe('settings', () => {
   });
 
   it('lets each swipe direction run a chosen action', async () => {
-    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' });
+    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read', readerSwipe: 'delete' });
     renderWithProviders(<ReadingSettingsScreen />);
     expect(screen.getByText('Archive')).toBeOnTheScreen();
     expect(screen.getByText('Read / Unread')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Swipe Left' }));
-    fireEvent.press(await screen.findByText('Delete'));
+    fireEvent.press(await selectOption('Delete'));
     expect(useSettingsStore.getState().swipeLeft).toBe('delete');
     fireEvent.press(screen.getByRole('button', { name: 'Swipe Right' }));
-    fireEvent.press(await screen.findByText('None'));
+    fireEvent.press(await selectOption('None'));
     expect(useSettingsStore.getState().swipeRight).toBe('none');
+  });
+
+  it('lets the swipe inside a message archive instead of delete', async () => {
+    useSettingsStore.setState({ readerSwipe: 'delete' });
+    renderWithProviders(<ReadingSettingsScreen />);
+    fireEvent.press(screen.getByRole('button', { name: 'Swipe in a Message' }));
+    fireEvent.press(await selectOption('Archive'));
+    expect(useSettingsStore.getState().readerSwipe).toBe('archive');
   });
 
   it('lets the message list preview be set to one line', async () => {

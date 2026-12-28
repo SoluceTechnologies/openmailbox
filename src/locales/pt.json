@@ -381,6 +381,7 @@
     "reading": "Leitura",
     "swipe": "Opções de deslize",
     "swipeHint": "Deslizar até ao fim executa a ação mais exterior. Nas contas sem caixa de arquivo, Arquivar move o correio para o lixo.",
+    "readerSwipe": "Deslizar numa mensagem",
     "swipeLeft": "Deslizar para a esquerda",
     "swipeMove": "Mover",
     "swipeNone": "Nenhuma",
