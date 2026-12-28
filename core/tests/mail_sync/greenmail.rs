@@ -2624,3 +2624,27 @@ async fn a_refused_search_keeps_the_unread_count_the_server_announced() {
     assert_eq!(folder.unread(), 2);
     connection.delete_mailbox(&name).await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_refused_search_leaves_the_synced_mail_in_place_until_it_is_accepted_again() {
+    ensure_mailboxes().await;
+    let name = format!("Refused-{}", uuid::Uuid::new_v4().simple());
+    let mut connection = bob_on_server().await;
+    connection.create_mailbox(&name).await.unwrap();
+    append_with(&name, "()", &unread_message("First")).await;
+    append_with(&name, "()", &unread_message("Second")).await;
+    let proxy = Refusing::start(3993, "SEARCH").await;
+    let folder = OpenedFolder::open(&name, proxy.port).await;
+    folder.shows(2, 2).await;
+
+    proxy.refuse_everywhere(true);
+    append_with(&name, "()", &unread_message("Third")).await;
+    folder.engine.sync_now(None);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(folder.threads().len(), 2, "the synced mail was removed");
+
+    proxy.refuse_everywhere(false);
+    folder.shows(3, 3).await;
+    connection.delete_mailbox(&name).await.unwrap();
+}

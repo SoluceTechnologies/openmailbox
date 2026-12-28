@@ -469,6 +469,26 @@ async fn a_message_answered_in_several_fetch_responses_makes_one_summary() {
 }
 
 #[tokio::test]
+async fn a_refused_search_is_a_server_error_instead_of_an_empty_mailbox() {
+    for refusal in [
+        "{tag} NO [LIMIT] search refused\r\n",
+        "{tag} BAD unknown search key\r\n",
+    ] {
+        let mut session = scripted_session(refusal, false).await;
+        let result = search_complete(&mut session, "ALL".into()).await;
+        assert!(matches!(result, Err(Error::Server(_))), "{result:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_search_answered_in_several_lines_gives_every_uid() {
+    let reply = "* SEARCH 4 7\r\n* 3 EXISTS\r\n* SEARCH 9\r\n{tag} OK SEARCH completed\r\n";
+    let mut session = scripted_session(reply, false).await;
+    let uids = search_complete(&mut session, "ALL".into()).await.unwrap();
+    assert_eq!(uids, [4, 7, 9].into());
+}
+
+#[tokio::test]
 async fn a_refused_preview_fetch_is_a_server_error() {
     let mut session = scripted_session("{tag} NO [SERVERBUG] preview failed\r\n", false).await;
     let result = timed(fetch_summaries_with_preview(&mut session, &[7])).await;
