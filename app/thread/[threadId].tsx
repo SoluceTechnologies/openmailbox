@@ -324,7 +324,6 @@ export default function ThreadScreen() {
       </SafeAreaView>
       {NATIVE_CHROME ? null : (
       <View style={[styles.toolbar, { paddingBottom: Math.max(insets.bottom, 8), backgroundColor: colors.tabBar, borderTopColor: colors.tabBarBorder }]}>
-        {toolbarIcon(t('threads.delete'), <Trash2 size={22} color={colors.primary} />, () => thread && onAction('delete', thread), !thread)}
         {toolbarIcon(t('threads.move'), <FolderInput size={22} color={colors.primary} />, () => thread && setMoving(thread), !thread)}
         {toolbarIcon(
           flagged ? t('threads.unflag') : t('threads.flag'),
@@ -334,6 +333,7 @@ export default function ThreadScreen() {
         )}
         {toolbarIcon(t('compose.reply'), <Reply size={22} color={colors.primary} />, () => setReplyMenuVisible(true), !latest)}
         {toolbarIcon(t('threads.more'), <Ellipsis size={22} color={colors.primary} />, () => setSheetVisible(true), !thread)}
+        {toolbarIcon(t('threads.delete'), <Trash2 size={22} color={colors.danger} />, () => thread && onAction('delete', thread), !thread)}
       </View>
       )}
       <Sheet visible={replyMenuVisible} onClose={() => setReplyMenuVisible(false)} title={t('compose.reply')}>

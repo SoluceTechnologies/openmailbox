@@ -549,6 +549,14 @@ describe('reader', () => {
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });
 
+  it('keeps delete last in the Android reader bar', async () => {
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const barLabels = ['Move…', 'Flag', 'Reply', 'More', 'Delete'];
+    const shown = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
+    expect(shown.filter((label) => barLabels.includes(label)).slice(-barLabels.length)).toEqual(barLabels);
+  });
+
   it('reads, flags and deletes the conversation in every inbox when opened from All Inboxes', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', unified: '1' };
     core.moveUnifiedThread.mockResolvedValue([
