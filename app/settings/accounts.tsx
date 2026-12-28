@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronsUpDown, Plus, Signature, TriangleAlert } from 'lucide-react-native';
+import { ChevronsUpDown, Inbox, Plus, Signature, TriangleAlert } from 'lucide-react-native';
 
 import { useAccounts } from '@/core/hooks';
 import { accountName } from '@/features/accounts/accountName';
@@ -22,6 +22,8 @@ export default function AccountsSettingsScreen() {
   const setAccountOrder = useSettingsStore((state) => state.setAccountOrder);
   const storedDefaultId = useSettingsStore((state) => state.defaultAccountId);
   const setDefaultAccountId = useSettingsStore((state) => state.setDefaultAccountId);
+  const inboxOnlyDefaultAccount = useSettingsStore((state) => state.inboxOnlyDefaultAccount);
+  const setInboxOnlyDefaultAccount = useSettingsStore((state) => state.setInboxOnlyDefaultAccount);
   const sentFromFooter = useSettingsStore((state) => state.sentFromFooter);
   const setSentFromFooter = useSettingsStore((state) => state.setSentFromFooter);
   const defaultAccount = accounts.find((account) => account.id === storedDefaultId) ?? accounts[0];
@@ -82,6 +84,18 @@ export default function AccountsSettingsScreen() {
                 title={t('accounts.defaultAccount')}
                 detail={accountName(defaultAccount, accountNames)}
                 trailing={<ChevronsUpDown size={16} color={colors.textTertiary} />}
+              />
+            }
+          />
+          <ListRow
+            title={t('accounts.inboxOnlyDefault')}
+            subtitle={t('accounts.inboxOnlyDefaultHint')}
+            leading={<Inbox size={22} color={colors.primary} />}
+            trailing={
+              <Toggle
+                value={inboxOnlyDefaultAccount}
+                onValueChange={setInboxOnlyDefaultAccount}
+                accessibilityLabel={t('accounts.inboxOnlyDefault')}
               />
             }
           />

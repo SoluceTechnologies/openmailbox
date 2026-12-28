@@ -86,10 +86,21 @@ export default function MailboxScreen() {
   const filterEnabled = useSettingsStore((state) => state.filterEnabled);
   const setFilterEnabled = useSettingsStore((state) => state.setFilterEnabled);
   const filterCriteria = useSettingsStore((state) => state.filterCriteria);
+  const inboxOnlyDefaultAccount = useSettingsStore((state) => state.inboxOnlyDefaultAccount);
+  const defaultAccountId = useSettingsStore((state) => state.defaultAccountId);
   const today = new Date().toDateString();
-  const filter = useMemo(
+  const baseFilter = useMemo(
     () => (filterEnabled ? coreFilter(filterCriteria, accounts.map((candidate) => candidate.id), unified, new Date()) : EMPTY_THREAD_FILTER),
     [filterEnabled, filterCriteria, accounts, unified, today],
+  );
+  const chosenDefaultAccount =
+    defaultAccountId === null
+      ? accounts[0]
+      : accounts.find((candidate) => candidate.id === defaultAccountId);
+  const onlyAccount = unified && inboxOnlyDefaultAccount && chosenDefaultAccount ? chosenDefaultAccount.id : null;
+  const filter = useMemo(
+    () => (onlyAccount ? { ...baseFilter, accountIds: [onlyAccount] } : baseFilter),
+    [baseFilter, onlyAccount],
   );
   const filterKey = JSON.stringify(filter);
   const kept = useRef({ filterKey, threadIds: [] as string[] });
@@ -127,12 +138,17 @@ export default function MailboxScreen() {
 
   const account = accounts.find((candidate) => candidate.id === mailbox?.accountId);
   const accountIds = useMemo(
-    () => (unified ? accounts.map((candidate) => candidate.id) : account ? [account.id] : []),
-    [unified, accounts, account],
+    () => (unified ? (onlyAccount ? [onlyAccount] : accounts.map((candidate) => candidate.id)) : account ? [account.id] : []),
+    [unified, accounts, account, onlyAccount],
   );
   const scopedMailboxes = useMemo(
-    () => (unified ? mailboxes.filter(isInAllInboxes) : mailbox ? [mailbox] : []),
-    [unified, mailboxes, mailbox],
+    () =>
+      unified
+        ? mailboxes.filter((candidate) => isInAllInboxes(candidate) && (!onlyAccount || candidate.accountId === onlyAccount))
+        : mailbox
+          ? [mailbox]
+          : [],
+    [unified, mailboxes, mailbox, onlyAccount],
   );
   const unreadCount = scopedMailboxes.reduce((total, candidate) => total + candidate.unreadCount, 0);
   const syncLabel = useSyncLabel(accountIds);
@@ -142,7 +158,7 @@ export default function MailboxScreen() {
     () => new Map(accounts.map((candidate) => [candidate.id, accountColor(candidate.color)])),
     [accounts],
   );
-  const showAccountAccent = unified && accounts.length > 1;
+  const showAccountAccent = unified && !onlyAccount && accounts.length > 1;
 
   useEffect(() => {
     if (!unified) mailCore().openMailbox(scope).catch(() => undefined);
@@ -215,9 +231,10 @@ export default function MailboxScreen() {
   );
 
   const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
+  const headerAccount = onlyAccount ? accounts.find((candidate) => candidate.id === onlyAccount) : account;
   const subtitle = selection.active
     ? t('threads.selectedCount', { count: selectedThreads.length })
-    : [unified || !account ? null : accountName(account, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
+    : [(unified && !onlyAccount) || !headerAccount ? null : accountName(headerAccount, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
     .filter(Boolean)
     .join(' · ');
   const allSelected = selection.active && everySelected(selection.selected, data);

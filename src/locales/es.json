@@ -26,6 +26,8 @@
     "reorderHint": "Mantén pulsada una cuenta y arrástrala para cambiar el orden de las cuentas en Buzones.",
     "defaultAccount": "Cuenta predeterminada",
     "defaultAccountHint": "Los mensajes nuevos redactados desde Todas las bandejas o compartidos desde otra app se envían desde esta cuenta.",
+    "inboxOnlyDefault": "La bandeja muestra solo esta cuenta",
+    "inboxOnlyDefaultHint": "La bandeja unificada y el inicio de la app muestran solo esta cuenta en lugar de todas mezcladas.",
     "senderName": "Remitente",
     "sentFrom": "Enviado desde Open Mailbox",
     "sentFromHint": "Añade esta línea con un enlace a openmailbox.eu debajo de tu firma. Puedes borrarla de cualquier mensaje.",

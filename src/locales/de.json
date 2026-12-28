@@ -26,6 +26,8 @@
     "reorderHint": "Halte einen Account gedrückt und ziehe ihn, um die Reihenfolge der Accounts in Postfächer zu ändern.",
     "defaultAccount": "Standardaccount",
     "defaultAccountHint": "Neue E-Mails, die in „Alle Eingänge“ verfasst oder aus einer anderen App geteilt werden, werden von diesem Account gesendet.",
+    "inboxOnlyDefault": "Posteingang nur für dieses Konto",
+    "inboxOnlyDefaultHint": "Der gemeinsame Posteingang und der App-Start zeigen nur dieses Konto statt aller Konten gemischt.",
     "senderName": "Absender",
     "sentFrom": "Gesendet mit Open Mailbox",
     "sentFromHint": "Fügt diese Zeile mit einem Link zu openmailbox.eu unter deiner Signatur hinzu. Du kannst sie weiterhin aus einer Nachricht löschen.",

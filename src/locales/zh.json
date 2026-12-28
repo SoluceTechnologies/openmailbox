@@ -26,6 +26,8 @@
     "reorderHint": "长按一个账号并拖动，可调整账号在邮箱列表中的顺序。",
     "defaultAccount": "默认账号",
     "defaultAccountHint": "从全部收件箱新建的邮件、或从其他应用分享来的邮件，都从此账号发出。",
+    "inboxOnlyDefault": "收件箱只显示此账户",
+    "inboxOnlyDefaultHint": "统一收件箱和应用启动时只显示此账户，而不是把所有账户混在一起。",
     "senderName": "发件人名称",
     "sentFrom": "由 Open Mailbox 发送",
     "sentFromHint": "在你的签名下方加上这一行，并附 openmailbox.eu 的链接。你仍可在邮件中删掉它。",
