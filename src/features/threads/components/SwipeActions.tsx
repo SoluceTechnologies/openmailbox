@@ -206,7 +206,7 @@ function SwipeActions({ side, items, translation, rowWidth, contentInset, hidden
   useAnimatedReaction(
     () => {
       const revealed = side === 'right' ? -translation.value : translation.value;
-      if (!fullSwipe) return false;
+      if (!fullSwipe || revealed <= width) return false;
       const measured = measure(frame)?.width;
       if (measured !== undefined) rowWidth.value = measured;
       return isFullSwipeArmed(revealed, measured, width);

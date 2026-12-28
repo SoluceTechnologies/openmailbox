@@ -115,6 +115,20 @@ describe('SwipeableItem', () => {
     expect(items.right[2].onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('does not measure the row again until the swipe is past its buttons', () => {
+    reanimated.measure = jest.fn(() => ({ pageY: 100, height: 80, width: 390 }));
+    const reactions = recordReactions();
+    renderWithProviders(<Item items={makeItems()} />);
+    const [, , , trailing] = reactions.slice(-4);
+    translation().value = -100;
+    trailing.prepare();
+    expect(reanimated.measure).not.toHaveBeenCalled();
+    translation().value = -260;
+    trailing.prepare();
+    translation().value = 0;
+    expect(reanimated.measure).toHaveBeenCalledTimes(1);
+  });
+
   it('clears a previous arm when the swipe closes so a short swipe does not trigger it', () => {
     const reactions = recordReactions();
     const items = makeItems();
