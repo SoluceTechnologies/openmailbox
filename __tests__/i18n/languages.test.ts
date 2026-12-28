@@ -9,7 +9,7 @@ const mockGetLocales = getLocales as jest.Mock;
 
 describe('languages', () => {
   it('ships the same languages as Deck', () => {
-    expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'nl', 'oc', 'zh']);
+    expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'nl', 'oc', 'zh', 'lb']);
   });
 
   it('labels every language in its own name and in English', () => {
@@ -44,6 +44,7 @@ describe('languages', () => {
     ['it', 'CH', 'it-ch'], ['it', 'IT', 'it'], ['nl', 'BE', 'nl-be'], ['nl', 'NL', 'nl'],
     ['pt', 'BR', 'pt-br'], ['pt', 'PT', 'pt'],
     ['ru', 'RU', 'ru'], ['oc', 'FR', 'oc-lnc'], ['zh', 'TW', 'zh-cn'], ['zh', 'CN', 'zh-cn'],
+    ['lb', 'LU', 'lb'],
   ] as const)('formats %s dates for region %s with the %s dayjs locale', (language, region, expected) => {
     expect(dayjsLocale(language, region)).toBe(expected);
     expect(Object.keys(dayjs.Ls)).toContain(expected);
