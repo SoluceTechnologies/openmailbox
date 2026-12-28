@@ -10,7 +10,7 @@ function actions(overrides: Partial<ThreadActionContext>) {
 
 describe('thread actions', () => {
   it('offers the full set in the inbox', () => {
-    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'remind', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
+    expect(actions({})).toEqual(['reply', 'replyAll', 'forward', 'print', 'remind', 'snooze', 'delete', 'flag', 'markRead', 'move', 'archive', 'junk', 'categorize']);
   });
 
   it('offers to remove a reminder instead of setting another one', () => {
@@ -18,8 +18,22 @@ describe('thread actions', () => {
     expect(actions({ reminder: true })).not.toContain('remind');
   });
 
+  it('offers only to end the snooze of a snoozed thread', () => {
+    const offered = actions({ snoozed: true, reminder: true });
+    expect(offered).toContain('unsnooze');
+    expect(offered).not.toContain('snooze');
+    expect(offered).not.toContain('removeReminder');
+  });
+
+  it('snoozes by swipe only where the thread can leave the inbox', () => {
+    const thread = { unreadCount: 0, isFlagged: false, reminded: false, snoozed: false };
+    expect(swipeAction('snooze', thread, true, true)).toBe('snooze');
+    expect(swipeAction('snooze', thread, true, false)).toBe('remind');
+    expect(swipeAction('snooze', { ...thread, snoozed: true, remindAt: 1_000 }, true, false)).toBe('unsnooze');
+  });
+
   it('turns the remind swipe into removing the reminder of a reminded thread', () => {
-    const thread = { unreadCount: 0, isFlagged: false, reminded: false };
+    const thread = { unreadCount: 0, isFlagged: false, reminded: false, snoozed: false };
     expect(swipeAction('remind', thread, true)).toBe('remind');
     expect(swipeAction('remind', { ...thread, remindAt: 1_000 }, true)).toBe('removeReminder');
     expect(swipeAction('remind', { ...thread, reminded: true }, true)).toBe('removeReminder');

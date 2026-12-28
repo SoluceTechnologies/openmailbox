@@ -336,6 +336,16 @@
     "pending": "Erinnerung für {{when}}",
     "notification": "Erinnerung · {{sender}}"
   },
+  "snooze": {
+    "action": "Zurückstellen…",
+    "title": "Zurückstellen",
+    "set": "Bis dahin zurückstellen",
+    "remove": "Nicht mehr zurückstellen",
+    "mailbox": "Zurückgestellt",
+    "empty": "Keine zurückgestellten E-Mails",
+    "emptyHint": "Zurückgestellte Konversationen kehren zum gewählten Zeitpunkt oder bei einer neuen Nachricht in den Eingang zurück.",
+    "failed": "Konversation konnte nicht zurückgestellt werden"
+  },
   "search": {
     "allMailboxes": "Alle Postfächer",
     "currentMailbox": "Aktuelles Postfach",

@@ -319,11 +319,20 @@ pub struct ThreadSummary {
     pub category: Category,
     pub remind_at: Option<i64>,
     pub reminded: bool,
+    pub snoozed: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ThreadReminder {
+    pub remind_at: Option<i64>,
+    pub reminded: bool,
+    pub snoozed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadScope {
     Unified,
+    Snoozed,
     Mailbox(i64),
 }
 

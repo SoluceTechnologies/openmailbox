@@ -15,16 +15,16 @@ async function cancelReminderNotifications(emailIds: string[]): Promise<void> {
   await Promise.all(emailIds.map((emailId) => Notifications.cancelScheduledNotificationAsync(reminderNotificationId(emailId))));
 }
 
-async function scheduleReminderNotification(thread: ThreadSummary, at: Date): Promise<void> {
+async function scheduleReminderNotification(thread: ThreadSummary, emailId: string, at: Date): Promise<void> {
   if (!(await requestNotificationPermission())) return;
   const sender = displayName(thread.latest.from[0]) || i18n.t('threads.unknownSender');
   await Notifications.scheduleNotificationAsync({
-    identifier: reminderNotificationId(thread.latest.id),
+    identifier: reminderNotificationId(emailId),
     content: {
       title: `⏰ ${i18n.t('reminders.notification', { sender })}`,
       body: thread.latest.subject || i18n.t('reader.noSubject'),
       sound: true,
-      data: { accountId: thread.accountId, mailboxId: thread.mailboxId, threadId: thread.threadId, emailId: thread.latest.id },
+      data: { accountId: thread.accountId, mailboxId: thread.mailboxId, threadId: thread.threadId, emailId },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -49,12 +49,22 @@ export async function clearReminder(thread: ThreadSummary): Promise<void> {
   await cancelReminderNotifications(await mailCore().clearThreadReminders(thread.threadId));
 }
 
-export async function setReminder(thread: ThreadSummary, at: Date): Promise<void> {
-  await clearReminder(thread);
-  await mailCore().setReminder(thread.latest.id, at.getTime());
+async function surfaceOrSchedule(thread: ThreadSummary, emailId: string, at: Date): Promise<void> {
   if (at.getTime() <= Date.now()) {
     await surfaceReminders();
     return;
   }
-  await scheduleReminderNotification(thread, at).catch(() => undefined);
+  await scheduleReminderNotification(thread, emailId, at).catch(() => undefined);
+}
+
+export async function setReminder(thread: ThreadSummary, at: Date): Promise<void> {
+  await clearReminder(thread);
+  await mailCore().setReminder(thread.latest.id, at.getTime());
+  await surfaceOrSchedule(thread, thread.latest.id, at);
+}
+
+export async function snoozeThread(thread: ThreadSummary, until: Date): Promise<void> {
+  await clearReminder(thread);
+  const emailId = await mailCore().snoozeThread(thread.mailboxId, thread.threadId, until.getTime());
+  await surfaceOrSchedule(thread, emailId, until);
 }

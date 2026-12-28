@@ -336,6 +336,16 @@
     "pending": "提醒时间：{{when}}",
     "notification": "提醒 · {{sender}}"
   },
+  "snooze": {
+    "action": "稍后处理…",
+    "title": "稍后处理",
+    "set": "推迟到此时间",
+    "remove": "取消推迟",
+    "mailbox": "已推迟",
+    "empty": "没有已推迟的邮件",
+    "emptyHint": "已推迟的对话会在到期时或收到新邮件时返回收件箱。",
+    "failed": "无法推迟此对话"
+  },
   "search": {
     "allMailboxes": "全部邮箱",
     "currentMailbox": "当前邮箱",

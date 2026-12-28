@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 
 import { mailCore } from './mailCore';
-import { queryKeys, UNIFIED_SCOPE } from './queryClient';
+import { queryKeys, SNOOZED_SCOPE, UNIFIED_SCOPE } from './queryClient';
 
 const THREAD_PAGE_SIZE = 50;
 const SEARCH_LIMIT = 100;
@@ -52,6 +52,7 @@ export function useMailboxes(): Mailbox[] {
 }
 
 function threadScope(scope: string): ThreadScope {
+  if (scope === SNOOZED_SCOPE) return new ThreadScope.Snoozed();
   return scope === UNIFIED_SCOPE ? new ThreadScope.Unified() : new ThreadScope.Mailbox({ mailboxId: scope });
 }
 

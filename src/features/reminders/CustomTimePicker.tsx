@@ -12,9 +12,10 @@ export interface CustomTimePickerProps {
   minimum: Date;
   initial: Date;
   onPick: (at: Date) => void;
+  setLabel: string;
 }
 
-export function CustomTimePicker({ minimum, initial, onPick }: CustomTimePickerProps) {
+export function CustomTimePicker({ minimum, initial, onPick, setLabel }: CustomTimePickerProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -41,7 +42,7 @@ export function CustomTimePicker({ minimum, initial, onPick }: CustomTimePickerP
       ) : null}
       {open ? (
         <ListRow
-          title={t('reminders.set')}
+          title={setLabel}
           detail={formatReminderTime(selection.getTime())}
           leading={<Check size={22} color={colors.primary} />}
           chevron={false}

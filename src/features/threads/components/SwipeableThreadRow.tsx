@@ -19,7 +19,7 @@ import { ThreadRow, type RowSurface } from './ThreadRow';
 export { BACK_SWIPE_EDGE } from './SwipeActions';
 
 const MENU_ORDER: ThreadActionId[] = [
-  'reply', 'replyAll', 'forward', 'remind', 'removeReminder', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
+  'reply', 'replyAll', 'forward', 'remind', 'removeReminder', 'snooze', 'unsnooze', 'print', 'markRead', 'markUnread', 'flag', 'unflag',
   'move', 'categorize', 'archive', 'moveToInbox', 'junk', 'notJunk', 'delete',
 ];
 const REMOVING_ACTIONS: ThreadActionId[] = ['delete', 'archive', 'moveToInbox', 'junk', 'notJunk'];
@@ -28,6 +28,7 @@ interface SwipeableThreadRowProps {
   thread: ThreadSummary;
   accountAccent?: string;
   canArchive: boolean;
+  canSnooze?: boolean;
   menuActions?: ThreadActionId[];
   onOpen: (thread: ThreadSummary) => void;
   onLongPress?: (thread: ThreadSummary) => void;
@@ -39,7 +40,7 @@ interface SwipeableThreadRowProps {
   children?: (surface: RowSurface) => ReactNode;
 }
 
-function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
+function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, canSnooze, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
   const { t } = useTranslation();
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
@@ -81,8 +82,8 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
         onFullSwipe: side && REMOVING_ACTIONS.includes(action) ? removeRow(side, action) : undefined,
       };
     };
-    const leading = swipeAction(swipeRight, thread, canArchive);
-    const trailing = swipeAction(swipeLeft, thread, canArchive);
+    const leading = swipeAction(swipeRight, thread, canArchive, canSnooze);
+    const trailing = swipeAction(swipeLeft, thread, canArchive, canSnooze);
     const flag: ThreadActionId = thread.isFlagged ? 'unflag' : 'flag';
     return {
       left: leading ? [item(leading, 'left')] : [],

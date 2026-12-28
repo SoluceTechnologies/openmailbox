@@ -21,6 +21,7 @@ export function useThreadActions(
   onMove?: (thread: ThreadSummary) => void,
   onCategorize?: (thread: ThreadSummary) => void,
   referenceOf: (thread: ThreadSummary) => ThreadReference = wholeConversation,
+  onSnoozed?: () => void,
 ) {
   const router = useRouter();
   const { t } = useTranslation();
@@ -58,9 +59,13 @@ export function useThreadActions(
           case 'print':
             return printThread(thread);
           case 'remind':
-            useReminderTarget.setState({ thread });
+            useReminderTarget.setState({ thread, snooze: false, onSnoozed: undefined });
+            return router.push('/remind');
+          case 'snooze':
+            useReminderTarget.setState({ thread, snooze: true, onSnoozed });
             return router.push('/remind');
           case 'removeReminder':
+          case 'unsnooze':
             return clearReminder(thread);
           case 'viewSource':
             return openSource(thread.latest.id, t('reader.source')).catch(() => Alert.alert(t('reader.loadFailed')));
@@ -89,7 +94,7 @@ export function useThreadActions(
       })();
       return Promise.resolve(work).catch(() => false);
     },
-    [router, t, index, onMove, onCategorize, referenceOf],
+    [router, t, index, onMove, onCategorize, referenceOf, onSnoozed],
   );
 
   const moveTo = useCallback(

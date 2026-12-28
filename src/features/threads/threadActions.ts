@@ -1,7 +1,9 @@
 import {
   AlarmClock,
+  AlarmClockOff,
   Archive,
   BellOff,
+  Clock,
   FileCode,
   Flag,
   FlagOff,
@@ -32,6 +34,8 @@ export type ThreadActionId =
   | 'print'
   | 'remind'
   | 'removeReminder'
+  | 'snooze'
+  | 'unsnooze'
   | 'delete'
   | 'flag'
   | 'unflag'
@@ -51,13 +55,17 @@ export interface ThreadActionContext {
   flagged: boolean;
   unread: boolean;
   reminder?: boolean;
+  snoozed?: boolean;
 }
 
 const BACK_TO_INBOX: (MailboxRole | undefined)[] = [MailboxRole.Trash, MailboxRole.Archive, MailboxRole.All];
 const NEVER_JUNK: (MailboxRole | undefined)[] = [MailboxRole.Junk, MailboxRole.Trash, MailboxRole.Sent, MailboxRole.Drafts];
 
-export function availableThreadActions({ role, accountRoles, flagged, unread, reminder }: ThreadActionContext): ThreadActionId[] {
-  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', reminder ? 'removeReminder' : 'remind', 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
+export function availableThreadActions({ role, accountRoles, flagged, unread, reminder, snoozed }: ThreadActionContext): ThreadActionId[] {
+  const later: ThreadActionId[] = snoozed
+    ? ['unsnooze']
+    : [reminder ? 'removeReminder' : 'remind', ...(role === MailboxRole.Inbox ? (['snooze'] as const) : [])];
+  const actions: ThreadActionId[] = ['reply', 'replyAll', 'forward', 'print', ...later, 'delete', flagged ? 'unflag' : 'flag', unread ? 'markRead' : 'markUnread', 'move'];
   if (BACK_TO_INBOX.includes(role)) actions.push('moveToInbox');
   else if (role !== MailboxRole.Junk && (accountRoles.has(MailboxRole.Archive) || accountRoles.has(MailboxRole.All))) {
     actions.push('archive');
@@ -91,6 +99,7 @@ export function threadActionContext(thread: ThreadSummary, index: MailboxIndex):
     flagged: thread.isFlagged,
     unread: thread.unreadCount > 0,
     reminder: hasReminder(thread),
+    snoozed: thread.snoozed,
   };
 }
 
@@ -98,14 +107,15 @@ export function hasReminder(thread: Pick<ThreadSummary, 'remindAt' | 'reminded'>
   return thread.remindAt != null || thread.reminded;
 }
 
-export type SwipeChoice = 'none' | 'read' | 'flag' | 'remind' | 'move' | 'archive' | 'delete';
+export type SwipeChoice = 'none' | 'read' | 'flag' | 'remind' | 'snooze' | 'move' | 'archive' | 'delete';
 
-export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'remind', 'move', 'archive', 'delete'];
+export const SWIPE_CHOICES: SwipeChoice[] = ['none', 'read', 'flag', 'remind', 'snooze', 'move', 'archive', 'delete'];
 
 export function swipeAction(
   choice: SwipeChoice,
-  thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged' | 'remindAt' | 'reminded'>,
+  thread: Pick<ThreadSummary, 'unreadCount' | 'isFlagged' | 'remindAt' | 'reminded' | 'snoozed'>,
   canArchive: boolean,
+  canSnooze = false,
 ): ThreadActionId | null {
   switch (choice) {
     case 'none':
@@ -115,7 +125,11 @@ export function swipeAction(
     case 'flag':
       return thread.isFlagged ? 'unflag' : 'flag';
     case 'remind':
+      if (thread.snoozed) return 'unsnooze';
       return hasReminder(thread) ? 'removeReminder' : 'remind';
+    case 'snooze':
+      if (canSnooze && !thread.snoozed) return 'snooze';
+      return swipeAction('remind', thread, canArchive);
     case 'archive':
       return canArchive ? 'archive' : 'delete';
     default:
@@ -137,6 +151,8 @@ export const THREAD_ACTION_PRESENTATION: Record<
   print: { label: 'threads.print', Icon: Printer, symbol: 'printer' },
   remind: { label: 'reminders.action', Icon: AlarmClock, symbol: 'alarm' },
   removeReminder: { label: 'reminders.remove', Icon: BellOff, symbol: 'bell.slash' },
+  snooze: { label: 'snooze.action', Icon: Clock, symbol: 'clock' },
+  unsnooze: { label: 'snooze.remove', Icon: AlarmClockOff, symbol: 'clock.arrow.circlepath' },
   delete: { label: 'threads.delete', Icon: Trash2, symbol: 'trash', destructive: true },
   flag: { label: 'threads.flag', Icon: Flag, symbol: 'flag' },
   unflag: { label: 'threads.unflag', Icon: FlagOff, symbol: 'flag.slash' },

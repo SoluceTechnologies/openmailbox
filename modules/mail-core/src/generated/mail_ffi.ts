@@ -1366,7 +1366,8 @@ export type ThreadSummary = {
     lastReceivedAt: number,
     category: Category,
     remindAt?: number,
-    reminded: boolean
+    reminded: boolean,
+    snoozed: boolean
 }
 
 /**
@@ -1402,7 +1403,8 @@ const FfiConverterTypeThreadSummary = (() => {
                 lastReceivedAt: FfiConverterFloat64.readFromCursor(c), 
                 category: FfiConverterTypeCategory.readFromCursor(c), 
                 remindAt: FfiConverterOptionalFloat64.readFromCursor(c), 
-                reminded: FfiConverterBool.readFromCursor(c)
+                reminded: FfiConverterBool.readFromCursor(c), 
+                snoozed: FfiConverterBool.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
@@ -1419,6 +1421,7 @@ const FfiConverterTypeThreadSummary = (() => {
             FfiConverterTypeCategory.writeIntoCursor(value.category, c);
             FfiConverterOptionalFloat64.writeIntoCursor(value.remindAt, c);
             FfiConverterBool.writeIntoCursor(value.reminded, c);
+            FfiConverterBool.writeIntoCursor(value.snoozed, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.key) +
@@ -1433,7 +1436,8 @@ const FfiConverterTypeThreadSummary = (() => {
              FfiConverterFloat64.allocationSize(value.lastReceivedAt) +
              FfiConverterTypeCategory.allocationSize(value.category) +
              FfiConverterOptionalFloat64.allocationSize(value.remindAt) +
-             FfiConverterBool.allocationSize(value.reminded);
+             FfiConverterBool.allocationSize(value.reminded) +
+             FfiConverterBool.allocationSize(value.snoozed);
             
         }
     };
@@ -1485,7 +1489,8 @@ const FfiConverterTypeThreadPage = (() => {
 
 export type ThreadReminder = {
     remindAt?: number,
-    reminded: boolean
+    reminded: boolean,
+    snoozed: boolean
 }
 
 /**
@@ -1510,16 +1515,19 @@ const FfiConverterTypeThreadReminder = (() => {
         readFromCursor(c: Cursor): TypeName {
             return {
                 remindAt: FfiConverterOptionalFloat64.readFromCursor(c), 
-                reminded: FfiConverterBool.readFromCursor(c)
+                reminded: FfiConverterBool.readFromCursor(c), 
+                snoozed: FfiConverterBool.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
             FfiConverterOptionalFloat64.writeIntoCursor(value.remindAt, c);
             FfiConverterBool.writeIntoCursor(value.reminded, c);
+            FfiConverterBool.writeIntoCursor(value.snoozed, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterOptionalFloat64.allocationSize(value.remindAt) +
-             FfiConverterBool.allocationSize(value.reminded);
+             FfiConverterBool.allocationSize(value.reminded) +
+             FfiConverterBool.allocationSize(value.snoozed);
             
         }
     };
@@ -2934,6 +2942,7 @@ const FfiConverterTypeKeyword = (() => {
 // Enum: ThreadScope
 export enum ThreadScope_Tags {
     Unified = "Unified",
+    Snoozed = "Snoozed",
     Mailbox = "Mailbox"
 }
 export const ThreadScope = (() => {
@@ -2958,6 +2967,30 @@ export const ThreadScope = (() => {
 
         static instanceOf(obj: any): obj is Unified_ {
             return obj.tag === ThreadScope_Tags.Unified;
+        }
+
+    }
+
+    type Snoozed__interface = {
+        tag: ThreadScope_Tags.Snoozed
+    };
+    class Snoozed_ extends UniffiEnum implements Snoozed__interface {
+        /**
+         * @private
+         * This field is private and should not be used, use `tag` instead.
+         */
+        readonly [uniffiTypeNameSymbol] = "ThreadScope";
+        readonly tag = ThreadScope_Tags.Snoozed;
+        constructor() {
+            super("ThreadScope", "Snoozed");
+        }
+
+        static new(): Snoozed_ {
+            return new Snoozed_();
+        }
+
+        static instanceOf(obj: any): obj is Snoozed_ {
+            return obj.tag === ThreadScope_Tags.Snoozed;
         }
 
     }
@@ -3000,12 +3033,13 @@ inner: {mailboxId: string }): Mailbox_ {
     return Object.freeze({
         instanceOf,
   Unified: Unified_, 
+  Snoozed: Snoozed_, 
   Mailbox: Mailbox_
     });
 
 })();
 export type ThreadScope = InstanceType<
-    typeof ThreadScope['Unified' | 'Mailbox']
+    typeof ThreadScope['Unified' | 'Snoozed' | 'Mailbox']
 >;
 
 // FfiConverter for enum ThreadScope
@@ -3015,7 +3049,8 @@ const FfiConverterTypeThreadScope = (() => {
         readFromCursor(c: Cursor): TypeName {
             switch (c.readI32()) {
                 case 1: return new ThreadScope.Unified();
-                case 2: return new ThreadScope.Mailbox({mailboxId: FfiConverterString.readFromCursor(c) });
+                case 2: return new ThreadScope.Snoozed();
+                case 3: return new ThreadScope.Mailbox({mailboxId: FfiConverterString.readFromCursor(c) });
                 default: throw new UniffiInternalError.UnexpectedEnumCase();
             }
         }
@@ -3025,8 +3060,12 @@ const FfiConverterTypeThreadScope = (() => {
                     c.writeI32(1);
                     return;
                 }
-                case ThreadScope_Tags.Mailbox: {
+                case ThreadScope_Tags.Snoozed: {
                     c.writeI32(2);
+                    return;
+                }
+                case ThreadScope_Tags.Mailbox: {
+                    c.writeI32(3);
                     const inner = value.inner;
                     FfiConverterString.writeIntoCursor(inner.mailboxId, c);
                     return;
@@ -3039,6 +3078,9 @@ const FfiConverterTypeThreadScope = (() => {
         allocationSize(value: TypeName): number {
             switch (value.tag) {
                 case ThreadScope_Tags.Unified: {
+                    return 4;
+                }
+                case ThreadScope_Tags.Snoozed: {
                     return 4;
                 }
                 case ThreadScope_Tags.Mailbox: {
@@ -3369,6 +3411,7 @@ export interface MailCoreLike {
     setSenderCategory(sender: string, category: Category, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
     setUnifiedThreadKeywords(mailboxId: string, threadId: string, add: Array<Keyword>, remove: Array<Keyword>, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+    snoozeThread(mailboxId: string, threadId: string, until: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<string>;
     subscribe(listener: EventListener): void;
     suggestAddresses(query: string, limit: number, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<Address>>;
     surfaceDueReminders(asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<string>>;
@@ -4779,6 +4822,47 @@ private constructor(pointer: UniffiHandle) {
     }
     }
     
+    async snoozeThread(mailboxId: string, threadId: string, until: number, asyncOpts_?: { signal: AbortSignal }): Promise<string> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_snooze_thread(
+                    uniffiTypeMailCoreObjectFactory.clonePointer(this),FfiConverterString.lower(mailboxId, nativeModule().rustbuffer_alloc),FfiConverterString.lower(threadId, nativeModule().rustbuffer_alloc),FfiConverterFloat64.lower(until, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_poll_rust_buffer,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_cancel_rust_buffer,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_complete_rust_buffer,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_mail_ffi_rust_future_free_rust_buffer,
+            // Async returns always go through the JS-side converter: the
+            // FFI symbol returns the future handle (u64), and the user-level
+            // RustBuffer comes back via the shared `rust_future_complete_*`
+            // export. The bytes the runtime hands back must be deserialized
+            // here using the per-callable return-type converter.
+            // Borrowed view over foreign memory: the call site owns the free,
+            // as on the sync paths. Unconditional — a no-op where buffers are
+            // already JS-owned.
+            /*liftFunc:*/ (__rb) => {
+                try {
+                    return FfiConverterString.lift(__rb);
+                } finally {
+                    nativeModule().rustbuffer_free(__rb);
+                }
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeCoreError.lift.bind(FfiConverterTypeCoreError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
     subscribe(listener: EventListener): void {uniffiCaller.rustCall(
             /*caller:*/ (callStatus) => { nativeModule().ubrn_uniffi_mail_ffi_fn_method_mailcore_subscribe(
                 uniffiTypeMailCoreObjectFactory.clonePointer(this),
@@ -5442,6 +5526,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_unified_thread_keywords() !== 25231) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_set_unified_thread_keywords");
+    }
+    if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_snooze_thread() !== 12776) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_snooze_thread");
     }
     if (nativeModule().ubrn_uniffi_mail_ffi_checksum_method_mailcore_subscribe() !== 63803) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_mail_ffi_checksum_method_mailcore_subscribe");

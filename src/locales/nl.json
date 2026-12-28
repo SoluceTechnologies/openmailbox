@@ -336,6 +336,16 @@
     "pending": "Herinnering: {{when}}",
     "notification": "Herinnering · {{sender}}"
   },
+  "snooze": {
+    "action": "Snoozen…",
+    "title": "Snoozen",
+    "set": "Tot dan snoozen",
+    "remove": "Snoozen stoppen",
+    "mailbox": "Gesnoozed",
+    "empty": "Geen gesnoozede e-mail",
+    "emptyHint": "Gesnoozede gesprekken keren terug naar de inbox op het gekozen tijdstip of wanneer er een nieuw bericht binnenkomt.",
+    "failed": "Kan het gesprek niet snoozen"
+  },
   "search": {
     "allMailboxes": "Alle postbussen",
     "currentMailbox": "Huidige postbus",

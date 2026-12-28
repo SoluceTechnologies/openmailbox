@@ -336,6 +336,16 @@
     "pending": "Reminder set for {{when}}",
     "notification": "Reminder · {{sender}}"
   },
+  "snooze": {
+    "action": "Snooze…",
+    "title": "Snooze",
+    "set": "Snooze Until This Time",
+    "remove": "Unsnooze",
+    "mailbox": "Snoozed",
+    "empty": "No Snoozed Mail",
+    "emptyHint": "Snoozed conversations come back to the inbox when they are due or when a new message arrives.",
+    "failed": "Could Not Snooze the Conversation"
+  },
   "search": {
     "allMailboxes": "All Mailboxes",
     "currentMailbox": "Current Mailbox",

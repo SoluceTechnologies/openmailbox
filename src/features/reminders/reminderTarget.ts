@@ -1,4 +1,10 @@
 import { create } from 'zustand';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
-export const useReminderTarget = create<{ thread: ThreadSummary | null }>(() => ({ thread: null }));
+interface ReminderTarget {
+  thread: ThreadSummary | null;
+  snooze: boolean;
+  onSnoozed?: () => void;
+}
+
+export const useReminderTarget = create<ReminderTarget>(() => ({ thread: null, snooze: false }));

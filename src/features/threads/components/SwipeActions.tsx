@@ -28,6 +28,8 @@ export const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
   flag: '#ff9500',
   unflag: '#ff9500',
   remind: '#5e5ce6',
+  snooze: '#5e5ce6',
+  unsnooze: '#5e5ce6',
   removeReminder: '#5e5ce6',
   move: '#5856d6',
   archive: '#af52de',

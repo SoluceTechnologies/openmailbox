@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { mailCore } from '@/core/mailCore';
-import { clearReminder, setReminder, surfaceReminders } from '@/features/reminders/reminders';
+import { clearReminder, setReminder, snoozeThread, surfaceReminders } from '@/features/reminders/reminders';
 import i18n from '@/utils/i18n';
 
 import { makeEmail, makeThread } from '../../helpers/fixtures';
@@ -42,6 +42,19 @@ describe('reminders', () => {
       },
       trigger: { type: 'date', date: at },
     });
+  });
+
+  it('snoozes the thread in its mailbox and notifies about the message the core chose', async () => {
+    core.snoozeThread.mockResolvedValue('email-7');
+    const until = new Date(Date.now() + 3_600_000);
+
+    await snoozeThread(thread, until);
+
+    expect(core.snoozeThread).toHaveBeenCalledWith(thread.mailboxId, thread.threadId, until.getTime());
+    expect(core.setReminder).not.toHaveBeenCalled();
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ identifier: 'reminder-email-7', trigger: { type: 'date', date: until } }),
+    );
   });
 
   it('surfaces a reminder set in the past right away instead of scheduling it', async () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { CalendarDays, Clock, Moon, Sunrise, X, type LucideIcon } from 'lucide-r
 import { CustomTimePicker } from '@/features/reminders/CustomTimePicker';
 import { reminderPresets, type ReminderPresetId } from '@/features/reminders/presets';
 import { useReminderTarget } from '@/features/reminders/reminderTarget';
-import { setReminder } from '@/features/reminders/reminders';
+import { setReminder, snoozeThread } from '@/features/reminders/reminders';
 import { FormSection, IconButton, ListRow, ScreenHeader, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { displayName } from '@/utils/addresses';
@@ -25,15 +25,21 @@ export default function RemindScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const thread = useReminderTarget((state) => state.thread);
+  const { thread, snooze, onSnoozed } = useReminderTarget();
   const [now] = useState(() => new Date());
   const close = () => router.back();
 
   if (!thread) return null;
 
   const choose = (at: Date) => {
-    setReminder(thread, at).catch(() => undefined);
     close();
+    if (snooze) {
+      snoozeThread(thread, at)
+        .then(onSnoozed)
+        .catch(() => Alert.alert(t('snooze.failed')));
+    } else {
+      setReminder(thread, at).catch(() => undefined);
+    }
   };
   const presets = reminderPresets(now);
   const sender = displayName(thread.latest.from[0]) || t('threads.unknownSender');
@@ -58,7 +64,7 @@ export default function RemindScreen() {
           );
         })}
       </FormSection>
-      <CustomTimePicker minimum={now} initial={presets[presets.length - 1].at} onPick={choose} />
+      <CustomTimePicker minimum={now} initial={presets[presets.length - 1].at} onPick={choose} setLabel={t(snooze ? 'snooze.set' : 'reminders.set')} />
     </ScrollView>
   );
 
@@ -66,6 +72,7 @@ export default function RemindScreen() {
     return (
       <>
         {content}
+        <Stack.Screen options={{ title: t(snooze ? 'snooze.title' : 'reminders.title') }} />
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button icon="xmark" accessibilityLabel={t('common.cancel')} onPress={close} />
         </Stack.Toolbar>
@@ -77,7 +84,7 @@ export default function RemindScreen() {
     <ViewContainer grouped>
       <SafeAreaView edges={['top']} style={styles.flex}>
         <ScreenHeader
-          title={t('reminders.title')}
+          title={t(snooze ? 'snooze.title' : 'reminders.title')}
           right={
             <IconButton round size={40} accessibilityLabel={t('common.cancel')} onPress={close}>
               <X size={20} color={colors.text} />
