@@ -56,11 +56,12 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
 function ExpandedMessage({ email }: { email: EmailSummary }) {
   const { t } = useTranslation();
   const [zoomed, setZoomed] = useState(false);
+  const closeZoom = useCallback(() => setZoomed(false), []);
   const html = useBody(email.id).data?.html;
   return (
     <>
       <ZoomableSubject subject={email.subject || t('reader.noSubject')} onZoom={html ? () => setZoomed(true) : undefined} />
-      <MessageBody emailId={email.id} accountId={email.accountId} zoomed={zoomed} onCloseZoom={() => setZoomed(false)} />
+      <MessageBody emailId={email.id} accountId={email.accountId} zoomed={zoomed} onCloseZoom={closeZoom} />
     </>
   );
 }
