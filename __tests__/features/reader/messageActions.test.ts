@@ -36,7 +36,6 @@ describe('availableMessageActions', () => {
   });
 });
 
-
 describe('reader swipe actions', () => {
   it('keeps delete at the edge by default', () => {
     expect(readerSwipeActions('delete', 'flag')).toEqual(['reply', 'flag', 'delete']);
