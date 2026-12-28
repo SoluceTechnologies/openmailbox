@@ -7,6 +7,7 @@ import type { InboxFilter } from '@/features/categories/categories';
 import type { Partstat } from '@/features/invites/invite';
 import { DEFAULT_FILTER_CRITERIA, type FilterCriteria } from '@/features/threads/threadFilter';
 import type { SwipeChoice } from '@/features/threads/threadActions';
+import type { ReaderSwipe } from '@/features/reader/messageActions';
 import { linkedHtml } from '@/features/composer/prefill';
 import type { TimeFormat } from '@/utils/dates';
 import { getInitialLanguage, type AppLanguage } from '@/utils/i18n';
@@ -76,6 +77,7 @@ interface SettingsState {
   inviteEvents: Record<string, string>;
   swipeLeft: SwipeChoice;
   swipeRight: SwipeChoice;
+  readerSwipe: ReaderSwipe;
   setThemePreference: (preference: ThemePreference) => void;
   setLanguage: (language: AppLanguage) => void;
   setTimeFormat: (timeFormat: TimeFormat) => void;
@@ -106,6 +108,7 @@ interface SettingsState {
   setInviteEvent: (uid: string, eventId: string | null) => void;
   setSwipeLeft: (choice: SwipeChoice) => void;
   setSwipeRight: (choice: SwipeChoice) => void;
+  setReaderSwipe: (choice: ReaderSwipe) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -140,6 +143,7 @@ export const useSettingsStore = create<SettingsState>()(
       inviteEvents: {},
       swipeLeft: 'archive',
       swipeRight: 'read',
+      readerSwipe: 'delete',
       setThemePreference: (themePreference) => set({ themePreference }),
       setLanguage: (language) => set({ language }),
       setTimeFormat: (timeFormat) => set({ timeFormat }),
@@ -158,6 +162,7 @@ export const useSettingsStore = create<SettingsState>()(
       setFilterCriteria: (criteria) => set(({ filterCriteria }) => ({ filterCriteria: { ...filterCriteria, ...criteria } })),
       setSwipeLeft: (swipeLeft) => set({ swipeLeft }),
       setSwipeRight: (swipeRight) => set({ swipeRight }),
+      setReaderSwipe: (readerSwipe) => set({ readerSwipe }),
       setInviteAnswer: (uid, sequence, partstat, at) =>
         set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat, at } } })),
       setInviteEvent: (uid, eventId) =>
@@ -255,6 +260,7 @@ export const useSettingsStore = create<SettingsState>()(
         inviteEvents,
         swipeLeft,
         swipeRight,
+        readerSwipe,
       }) => ({
         themePreference,
         language,
@@ -285,6 +291,7 @@ export const useSettingsStore = create<SettingsState>()(
         inviteEvents,
         swipeLeft,
         swipeRight,
+        readerSwipe,
       }),
     },
   ),

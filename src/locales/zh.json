@@ -381,6 +381,7 @@
     "reading": "阅读",
     "swipe": "滑动选项",
     "swipeHint": "完整滑动将执行最外侧的操作。在没有归档邮箱的账号中，归档会将邮件移到废纸篓。",
+    "readerSwipe": "在邮件中滑动",
     "swipeLeft": "向左滑动",
     "swipeMove": "移动",
     "swipeNone": "无",
