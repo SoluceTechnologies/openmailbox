@@ -21,12 +21,13 @@ export function openingState(emails: EmailSummary[], openedId?: string) {
     if (index === 0 || index >= emails.length - PINNED_TAIL) pinned.add(email.id);
   }
   if (firstUnreadId !== undefined) expanded.add(firstUnreadId);
-  expanded.add(latestId);
-  if (openedId === undefined) return { expanded, pinned, target: firstUnreadId ?? latestId };
-  expanded.add(openedId);
-  pinned.add(openedId);
   const opened = emails.find((email) => email.id === openedId);
-  return { expanded, pinned, target: opened?.isSeen ? openedId : (firstUnreadId ?? latestId) };
+  if (opened === undefined) expanded.add(latestId);
+  if (openedId !== undefined) {
+    expanded.add(openedId);
+    pinned.add(openedId);
+  }
+  return { expanded, pinned, target: opened?.isSeen ? opened.id : (firstUnreadId ?? latestId) };
 }
 
 export function layoutThread(
