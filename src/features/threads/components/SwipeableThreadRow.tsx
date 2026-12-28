@@ -122,7 +122,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
           <Link
             href={{
               pathname: '/thread/[threadId]',
-              params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(unified ? { unified: '1' } : {}) },
+              params: { threadId: thread.threadId, mailboxId: thread.mailboxId, emailId: thread.latest.id, ...(unified ? { unified: '1' } : {}) },
             }}
             asChild
           >

@@ -275,7 +275,7 @@ describe('thread list', () => {
     fireEvent.press(await screen.findByText('Facture disponible'));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/thread/[threadId]',
-      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox', unified: '1' },
+      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox', emailId: 'email-2', unified: '1' },
     });
   });
 
@@ -285,7 +285,7 @@ describe('thread list', () => {
     fireEvent.press(await screen.findByText('Facture disponible'));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/thread/[threadId]',
-      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox' },
+      params: { threadId: 'thread-2', mailboxId: 'mailbox-inbox', emailId: 'email-2' },
     });
   });
 
