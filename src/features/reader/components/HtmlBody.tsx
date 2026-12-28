@@ -1,11 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { X, ZoomIn } from 'lucide-react-native';
+
+import { IconButton } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
 import { documentFor, PAGE } from '../readerPage';
@@ -133,6 +135,22 @@ Array.prototype.forEach.call(document.images, function (image) {
 true;
 `;
 
+function ZoomFrame({ background, onClose, children }: { background: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.modal, { backgroundColor: background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+        <IconButton round glass size={44} accessibilityLabel={t('common.close')} onPress={onClose}>
+          <X size={22} color={colors.text} />
+        </IconButton>
+      </View>
+      {children}
+    </View>
+  );
+}
+
 interface HtmlBodyProps {
   html: string;
   allowRemoteContent: boolean;
@@ -249,17 +267,7 @@ function HtmlBodyImpl({
       ) : null}
       {zoomed ? (
         <Modal visible animationType="fade" onRequestClose={() => setZoomed(false)}>
-          <SafeAreaView edges={['top', 'bottom']} style={[styles.modal, { backgroundColor: page.background }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('common.close')}
-                onPress={() => setZoomed(false)}
-                style={styles.closeButton}
-              >
-                <X size={22} color={colors.text} />
-              </Pressable>
-            </View>
+          <ZoomFrame background={page.background} onClose={() => setZoomed(false)}>
             <WebView
               ref={zoomWebViewRef}
               key={`zoom-${dark}`}
@@ -283,7 +291,7 @@ function HtmlBodyImpl({
               setDisplayZoomControls={false}
               style={[styles.webView, { backgroundColor: page.background }]}
             />
-          </SafeAreaView>
+          </ZoomFrame>
         </Modal>
       ) : null}
     </View>
@@ -310,13 +318,8 @@ const styles = StyleSheet.create({
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  closeButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -7,6 +7,8 @@ import { HtmlBody } from '@/features/reader/components/HtmlBody';
 import { applyTranslationsScript, collectTextNodesScript, restoreOriginalScript } from '@/features/reader/translationScript';
 import { lightTheme } from '@/theme';
 import i18n from '@/utils/i18n';
+
+import { renderWithProviders } from '../../helpers/render';
 
 const { injectJavaScript } = jest.requireMock('react-native-webview') as { injectJavaScript: jest.Mock };
 const mockPush = jest.fn();
@@ -140,12 +142,8 @@ describe('HtmlBody zoom', () => {
   beforeAll(() => i18n.changeLanguage('en'));
 
   it('opens a scrollable, zoomable full-screen viewer and closes it', () => {
-    render(
-      <ThemeProvider value={lightTheme}>
-        <HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />
-      </ThemeProvider>,
-    );
-    fireEvent(screen.root, 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
     expect(screen.getAllByTestId('web-view')).toHaveLength(1);
     expect(screen.getByTestId('web-view').props.scrollEnabled).toBe(false);
 
@@ -158,7 +156,11 @@ describe('HtmlBody zoom', () => {
     expect(views[1].props.setDisplayZoomControls).toBe(false);
     expect(views[1].props.source.html).toContain('maximum-scale=5, user-scalable=yes');
 
-    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    const close = screen.getByRole('button', { name: 'Close' });
+    const paddings = [];
+    for (let node = close.parent; node; node = node.parent) paddings.push(StyleSheet.flatten(node.props.style)?.paddingTop);
+    expect(paddings).toContain(47);
+    fireEvent.press(close);
     expect(screen.getAllByTestId('web-view')).toHaveLength(1);
   });
 });
