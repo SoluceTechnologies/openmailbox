@@ -91,6 +91,13 @@ fn is_invisible(character: char) -> bool {
     )
 }
 
+pub(crate) fn visible_word(word: &str) -> Option<&str> {
+    let shapes_text = |character| matches!(character, '\u{fe00}'..='\u{fe0f}');
+    word.chars()
+        .any(|character| !is_invisible(character))
+        .then(|| word.trim_matches(|character| is_invisible(character) && !shapes_text(character)))
+}
+
 fn push_visible(sample: &mut String, text: &str) {
     for character in text.chars().filter(|character| !is_invisible(*character)) {
         if !character.is_whitespace() {

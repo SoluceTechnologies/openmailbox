@@ -678,3 +678,39 @@ fn keeps_images_over_the_inline_limit_as_data() {
     );
     assert!(!String::from_utf8_lossy(&raw).contains("multipart/related"));
 }
+
+fn preview_of(html: &str) -> Option<String> {
+    let header = b"From: news@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n";
+    parse_summary(header, html.as_bytes()).preview
+}
+
+#[test]
+fn a_preview_starts_at_the_first_visible_text_after_a_hidden_preheader() {
+    let filler = "\u{34f}\u{200c}\u{2007}\u{2800} ".repeat(120);
+    let html = format!("<div style=\"display:none\">{filler}</div><p>Your invoice is ready.</p>");
+    assert_eq!(preview_of(&html).as_deref(), Some("Your invoice is ready."));
+}
+
+#[test]
+fn a_preview_drops_the_filler_that_follows_a_preheader() {
+    let filler = "&zwnj;&nbsp;&#847;".repeat(80);
+    let html = format!("<div>Save today{filler}</div><p>Everything is on sale.</p>");
+    assert_eq!(
+        preview_of(&html).as_deref(),
+        Some("Save today Everything is on sale.")
+    );
+}
+
+#[test]
+fn a_message_without_visible_text_has_no_preview() {
+    assert_eq!(preview_of(&"\u{34f}\u{200c} ".repeat(200)), None);
+    assert_eq!(server_preview(&"\u{200b}\u{34f} ".repeat(20)), None);
+}
+
+#[test]
+fn a_preview_keeps_the_joiners_that_shape_emoji_and_persian() {
+    let family = "Bonjour \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{2764}\u{fe0f}";
+    assert_eq!(server_preview(family).as_deref(), Some(family));
+    let persian = "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}";
+    assert_eq!(server_preview(persian).as_deref(), Some(persian));
+}
