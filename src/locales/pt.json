@@ -336,6 +336,16 @@
     "pending": "Lembrete: {{when}}",
     "notification": "Lembrete · {{sender}}"
   },
+  "snooze": {
+    "action": "Adiar…",
+    "title": "Adiar",
+    "set": "Adiar até essa hora",
+    "remove": "Cancelar adiamento",
+    "mailbox": "Adiados",
+    "empty": "Nenhum e-mail adiado",
+    "emptyHint": "As conversas adiadas voltam à caixa de entrada na hora escolhida ou quando chega uma nova mensagem.",
+    "failed": "Não foi possível adiar a conversa"
+  },
   "search": {
     "allMailboxes": "Todas as caixas",
     "currentMailbox": "Caixa atual",

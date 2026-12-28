@@ -336,6 +336,16 @@
     "pending": "Promemoria: {{when}}",
     "notification": "Promemoria · {{sender}}"
   },
+  "snooze": {
+    "action": "Posticipa…",
+    "title": "Posticipa",
+    "set": "Posticipa fino ad allora",
+    "remove": "Annulla posticipo",
+    "mailbox": "Posticipati",
+    "empty": "Nessun messaggio posticipato",
+    "emptyHint": "Le conversazioni posticipate tornano nella posta in arrivo all’ora scelta o quando arriva un nuovo messaggio.",
+    "failed": "Impossibile posticipare la conversazione"
+  },
   "search": {
     "allMailboxes": "Tutte le caselle",
     "currentMailbox": "Casella attuale",

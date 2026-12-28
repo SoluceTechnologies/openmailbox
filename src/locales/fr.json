@@ -336,6 +336,16 @@
     "pending": "Rappel prévu : {{when}}",
     "notification": "Rappel · {{sender}}"
   },
+  "snooze": {
+    "action": "Mettre en attente…",
+    "title": "Mettre en attente",
+    "set": "Mettre en attente jusque-là",
+    "remove": "Ne plus mettre en attente",
+    "mailbox": "En attente",
+    "empty": "Aucun message en attente",
+    "emptyHint": "Les conversations en attente reviennent dans la boîte de réception à l’heure choisie ou à l’arrivée d’un nouveau message.",
+    "failed": "Impossible de mettre la conversation en attente"
+  },
   "search": {
     "allMailboxes": "Toutes les boîtes",
     "currentMailbox": "Boîte actuelle",

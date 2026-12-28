@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { Inbox } from 'lucide-react-native';
+import { Clock, Inbox } from 'lucide-react-native';
 import { MailboxRole, type ThreadSummary } from '@openmailbox/mail-core';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 
@@ -13,7 +13,7 @@ import { BottomBar } from '@/components/BottomBar';
 import { conversationInAllInboxes, wholeConversation } from '@/core/actions';
 import { EMPTY_THREAD_FILTER, useAccounts, useCategoriesWithNewMail, useMailboxes, useThreads } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
-import { queryClient, UNIFIED_SCOPE } from '@/core/queryClient';
+import { queryClient, SNOOZED_SCOPE, UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { CategoryBar } from '@/features/categories/CategoryBar';
 import { CategoryPicker } from '@/features/categories/CategoryPicker';
@@ -69,6 +69,8 @@ export default function MailboxScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const scope = id ?? UNIFIED_SCOPE;
   const unified = scope === UNIFIED_SCOPE;
+  const snoozed = scope === SNOOZED_SCOPE;
+  const acrossAccounts = unified || snoozed;
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
@@ -83,7 +85,7 @@ export default function MailboxScreen() {
   const inboxFilter = useSettingsStore((state) => state.inboxFilter);
   const setInboxFilter = useSettingsStore((state) => state.setInboxFilter);
   const accountNames = useSettingsStore((state) => state.accountNames);
-  const filterEnabled = useSettingsStore((state) => state.filterEnabled);
+  const filterEnabled = useSettingsStore((state) => state.filterEnabled) && !snoozed;
   const setFilterEnabled = useSettingsStore((state) => state.setFilterEnabled);
   const filterCriteria = useSettingsStore((state) => state.filterCriteria);
   const today = new Date().toDateString();
@@ -127,8 +129,8 @@ export default function MailboxScreen() {
 
   const account = accounts.find((candidate) => candidate.id === mailbox?.accountId);
   const accountIds = useMemo(
-    () => (unified ? accounts.map((candidate) => candidate.id) : account ? [account.id] : []),
-    [unified, accounts, account],
+    () => (acrossAccounts ? accounts.map((candidate) => candidate.id) : account ? [account.id] : []),
+    [acrossAccounts, accounts, account],
   );
   const scopedMailboxes = useMemo(
     () => (unified ? mailboxes.filter(isInAllInboxes) : mailbox ? [mailbox] : []),
@@ -142,11 +144,11 @@ export default function MailboxScreen() {
     () => new Map(accounts.map((candidate) => [candidate.id, accountColor(candidate.color)])),
     [accounts],
   );
-  const showAccountAccent = unified && accounts.length > 1;
+  const showAccountAccent = acrossAccounts && accounts.length > 1;
 
   useEffect(() => {
-    if (!unified) mailCore().openMailbox(scope).catch(() => undefined);
-  }, [scope, unified]);
+    if (!acrossAccounts) mailCore().openMailbox(scope).catch(() => undefined);
+  }, [scope, acrossAccounts]);
 
   const [previewed, setPreviewed] = useState<ThreadSummary | null>(null);
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
@@ -155,7 +157,7 @@ export default function MailboxScreen() {
   const selection = useThreadSelection();
   const data = threads.data ?? [];
   const selectedThreads = selectedAmong(selection.selected, data);
-  const referenceOf = unified ? conversationInAllInboxes : wholeConversation;
+  const referenceOf = acrossAccounts ? conversationInAllInboxes : wholeConversation;
   const selectionActions = useSelectionActions(selectedThreads, selection.end, referenceOf);
   const threadActions = useThreadActions(setMoving, setCategorizing, referenceOf);
   const { run, actionsFor } = threadActions;
@@ -189,10 +191,10 @@ export default function MailboxScreen() {
       }
       router.push({
         pathname: '/thread/[threadId]',
-        params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(unified ? { unified: '1' } : {}) },
+        params: { threadId: thread.threadId, mailboxId: thread.mailboxId, ...(acrossAccounts ? { unified: '1' } : {}) },
       });
     },
-    [markKept, router, drafts, unified],
+    [markKept, router, drafts, acrossAccounts],
   );
 
   const renderItem = useCallback(
@@ -201,6 +203,7 @@ export default function MailboxScreen() {
         thread={item}
         accountAccent={showAccountAccent ? accentByAccount.get(item.accountId) : undefined}
         canArchive={actionsFor(item).includes('archive')}
+        canSnooze={actionsFor(item).includes('snooze')}
         menuActions={selection.active || drafts ? undefined : actionsFor(item)}
         onOpen={selection.active ? toggleSelected : openThread}
         onLongPress={setPreviewed}
@@ -208,13 +211,13 @@ export default function MailboxScreen() {
         onMore={setSheetThread}
         selected={selection.active ? selection.selected.has(item.key) : undefined}
         showRecipients={showRecipients}
-        unified={unified}
+        unified={acrossAccounts}
       />
     ),
-    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, unified],
+    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, acrossAccounts],
   );
 
-  const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
+  const title = snoozed ? t('snooze.mailbox') : unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';
   const subtitle = selection.active
     ? t('threads.selectedCount', { count: selectedThreads.length })
     : [unified || !account ? null : accountName(account, accountNames), unreadCount > 0 ? t('threads.unreadCount', { count: unreadCount }) : null, syncLabel]
@@ -280,16 +283,16 @@ export default function MailboxScreen() {
           <EmptyState loading title="" />
         ) : (
           <EmptyState
-            icon={<Inbox />}
-            title={filterEnabled ? t('threads.filters.emptyFiltered') : t('threads.empty')}
-            description={filterEnabled ? undefined : t('threads.emptyHint')}
+            icon={snoozed ? <Clock /> : <Inbox />}
+            title={snoozed ? t('snooze.empty') : filterEnabled ? t('threads.filters.emptyFiltered') : t('threads.empty')}
+            description={snoozed ? t('snooze.emptyHint') : filterEnabled ? undefined : t('threads.emptyHint')}
           />
         )
       }
       ListFooterComponent={
         threads.isFetchingNextPage ? (
           <Spinner style={styles.footer} />
-        ) : !threads.hasNextPage && data.length > 0 && !filterEnabled ? (
+        ) : !threads.hasNextPage && data.length > 0 && !filterEnabled && !snoozed ? (
           <View style={styles.footer}>
             <IconButton glass round size={40} label={t('threads.loadOlder')} onPress={loadOlder} />
           </View>
@@ -335,7 +338,7 @@ export default function MailboxScreen() {
     />
   );
 
-  const toolbarFilterPills = [
+  const toolbarFilterPills = snoozed ? null : [
     <Stack.Toolbar.Button
       key="off"
       icon="line.3.horizontal.decrease"
@@ -484,7 +487,7 @@ export default function MailboxScreen() {
       {selection.active ? (
         <SelectionToolbar threads={selectedThreads} onDone={selection.end} referenceOf={referenceOf} />
       ) : (
-        <BottomBar composeAccountId={account?.id} left={filterPill()} collapseSearch={filterEnabled} />
+        <BottomBar composeAccountId={account?.id} left={snoozed ? undefined : filterPill()} collapseSearch={filterEnabled} />
       )}
       {overlays}
     </ViewContainer>

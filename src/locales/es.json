@@ -336,6 +336,16 @@
     "pending": "Recordatorio: {{when}}",
     "notification": "Recordatorio · {{sender}}"
   },
+  "snooze": {
+    "action": "Posponer…",
+    "title": "Posponer",
+    "set": "Posponer hasta entonces",
+    "remove": "Dejar de posponer",
+    "mailbox": "Pospuestos",
+    "empty": "No hay correo pospuesto",
+    "emptyHint": "Las conversaciones pospuestas vuelven a la bandeja de entrada a la hora elegida o cuando llega un mensaje nuevo.",
+    "failed": "No se pudo posponer la conversación"
+  },
   "search": {
     "allMailboxes": "Todos los buzones",
     "currentMailbox": "Buzón actual",

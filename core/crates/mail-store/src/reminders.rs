@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use mail_model::Result;
+use mail_model::{Error, Result, ThreadReminder};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::emails::{mailboxes_of, thread_ids_of};
@@ -37,21 +37,51 @@ fn remove_thread_reminders(transaction: &Transaction, thread_id: i64) -> Result<
         .storage()
 }
 
+fn replace_reminder(
+    transaction: &Transaction,
+    email_id: i64,
+    remind_at: i64,
+    snoozed: bool,
+) -> Result<Vec<i64>> {
+    let threads = thread_ids_of(transaction, &[email_id])?;
+    for thread_id in &threads {
+        remove_thread_reminders(transaction, *thread_id)?;
+    }
+    transaction
+        .execute(
+            "INSERT INTO reminder (email_id, remind_at, snoozed) VALUES (?1, ?2, ?3)",
+            params![email_id, remind_at, snoozed],
+        )
+        .storage()?;
+    refresh_threads(transaction, &threads)?;
+    mailboxes_of(transaction, &thread_email_ids(transaction, &threads)?)
+}
+
 impl Store {
     pub fn set_reminder(&self, email_id: i64, remind_at: i64) -> Result<Vec<i64>> {
+        self.write(|transaction| replace_reminder(transaction, email_id, remind_at, false))
+    }
+
+    pub fn snooze_thread(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+        until: i64,
+    ) -> Result<(i64, Vec<i64>)> {
         self.write(|transaction| {
-            let threads = thread_ids_of(transaction, &[email_id])?;
-            for thread_id in &threads {
-                remove_thread_reminders(transaction, *thread_id)?;
-            }
-            transaction
-                .execute(
-                    "INSERT INTO reminder (email_id, remind_at) VALUES (?1, ?2)",
-                    params![email_id, remind_at],
+            let email_id = transaction
+                .query_row(
+                    "SELECT e.id FROM email e JOIN email_mailbox em ON em.email_id = e.id
+                     WHERE em.mailbox_id = ?1 AND e.thread_id = ?2
+                     ORDER BY e.received_at DESC, e.id DESC LIMIT 1",
+                    params![mailbox_id, thread_id],
+                    |row| row.get(0),
                 )
-                .storage()?;
-            refresh_threads(transaction, &threads)?;
-            mailboxes_of(transaction, &thread_email_ids(transaction, &threads)?)
+                .optional()
+                .storage()?
+                .ok_or_else(|| Error::InvalidInput("no such thread in the mailbox".into()))?;
+            let mailboxes = replace_reminder(transaction, email_id, until, true)?;
+            Ok((email_id, mailboxes))
         })
     }
 
@@ -89,17 +119,23 @@ impl Store {
         })
     }
 
-    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<(Option<i64>, bool)> {
+    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<ThreadReminder> {
         let connection = self.read();
         Ok(connection
             .query_row(
-                "SELECT remind_at, reminded FROM mailbox_thread WHERE mailbox_id = ?1 AND thread_id = ?2",
+                "SELECT remind_at, reminded, snoozed FROM mailbox_thread WHERE mailbox_id = ?1 AND thread_id = ?2",
                 params![mailbox_id, thread_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| {
+                    Ok(ThreadReminder {
+                        remind_at: row.get(0)?,
+                        reminded: row.get(1)?,
+                        snoozed: row.get(2)?,
+                    })
+                },
             )
             .optional()
             .storage()?
-            .unwrap_or((None, false)))
+            .unwrap_or_default())
     }
 
     pub fn pending_reminders(&self) -> Result<Vec<i64>> {

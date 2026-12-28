@@ -798,6 +798,12 @@ impl Engine {
         Ok(())
     }
 
+    pub fn snooze_thread(&self, mailbox_id: i64, thread_id: i64, until: i64) -> Result<i64> {
+        let (email_id, changed) = self.store.snooze_thread(mailbox_id, thread_id, until)?;
+        self.events.mailboxes_changed(changed);
+        Ok(email_id)
+    }
+
     pub fn clear_thread_reminders(&self, thread_id: i64) -> Result<Vec<i64>> {
         let (email_ids, changed) = self.store.clear_thread_reminders(thread_id)?;
         self.events.mailboxes_changed(changed);
@@ -814,7 +820,11 @@ impl Engine {
         Ok(email_ids)
     }
 
-    pub fn thread_reminder(&self, mailbox_id: i64, thread_id: i64) -> Result<(Option<i64>, bool)> {
+    pub fn thread_reminder(
+        &self,
+        mailbox_id: i64,
+        thread_id: i64,
+    ) -> Result<mail_model::ThreadReminder> {
         self.store.thread_reminder(mailbox_id, thread_id)
     }
 

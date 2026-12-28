@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import RemindScreen from '../../app/remind';
 import { useReminderTarget } from '@/features/reminders/reminderTarget';
-import { setReminder } from '@/features/reminders/reminders';
+import { setReminder, snoozeThread } from '@/features/reminders/reminders';
 import i18n from '@/utils/i18n';
 
 import { makeThread, NOW } from '../helpers/fixtures';
@@ -15,6 +15,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/features/reminders/reminders', () => ({
   setReminder: jest.fn(async () => undefined),
+  snoozeThread: jest.fn(async () => undefined),
   clearReminder: jest.fn(async () => undefined),
 }));
 
@@ -30,7 +31,7 @@ describe('remind sheet', () => {
 
   it('sets the chosen preset on the thread and closes', () => {
     const thread = makeThread();
-    useReminderTarget.setState({ thread });
+    useReminderTarget.setState({ thread, snooze: false });
     renderWithProviders(<RemindScreen />);
 
     fireEvent.press(screen.getByRole('button', { name: /^Tomorrow/ }));
@@ -40,5 +41,18 @@ describe('remind sheet', () => {
     tomorrowMorning.setHours(8, 0, 0, 0);
     expect(setReminder).toHaveBeenCalledWith(thread, tomorrowMorning);
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('snoozes instead when opened to snooze, then leaves the thread', async () => {
+    const thread = makeThread();
+    const onSnoozed = jest.fn();
+    useReminderTarget.setState({ thread, snooze: true, onSnoozed });
+    renderWithProviders(<RemindScreen />);
+
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: /^Tomorrow/ })));
+
+    expect(snoozeThread).toHaveBeenCalledWith(thread, expect.any(Date));
+    expect(setReminder).not.toHaveBeenCalled();
+    expect(onSnoozed).toHaveBeenCalled();
   });
 });

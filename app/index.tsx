@@ -4,12 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, Stack, useRouter, useTheme } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Inbox, Settings, TriangleAlert } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Clock, Inbox, Settings, TriangleAlert } from 'lucide-react-native';
 import { MailboxRole, type Account, type Mailbox } from '@openmailbox/mail-core';
 
 import { BottomBar } from '@/components/BottomBar';
 import { accountsQuery, useAccounts, useMailboxes } from '@/core/hooks';
-import { UNIFIED_SCOPE } from '@/core/queryClient';
+import { SNOOZED_SCOPE, UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { AllInboxesMenu, AllInboxesSheet } from '@/features/mailboxes/components/AllInboxesMenu';
 import { canShowInAllInboxes, mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
@@ -222,6 +222,11 @@ export default function MailboxesScreen() {
               <MailboxRow key={inbox.id} mailbox={inbox} title={accountName(account, accountNames)} accent={accountColor(account.color)} />
             ) : null;
           })}
+          <ListRow
+            title={t('snooze.mailbox')}
+            leading={<Clock size={22} color={colors.primary} />}
+            onPress={() => router.push(`/mailbox/${SNOOZED_SCOPE}`)}
+          />
         </FormSection>
         {accounts.map((account) => (
           <AccountSection

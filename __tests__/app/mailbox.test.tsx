@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Dimensions } from 'react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Category, Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
+import { Category, Destination, Keyword, MailboxRole, ThreadScope } from '@openmailbox/mail-core';
 
 import MailboxScreen from '../../app/mailbox/[id]';
 import { EMPTY_THREAD_FILTER } from '@/core/hooks';
@@ -72,6 +72,20 @@ describe('thread list', () => {
     renderWithProviders(<MailboxScreen />);
     expect(screen.getByText('3 unread')).toBeOnTheScreen();
     expect(await screen.findByText('Facture disponible')).toBeOnTheScreen();
+  });
+
+  it('lists snoozed mail without the filter or a mailbox to sync', async () => {
+    mockParams = { id: 'snoozed' };
+    useSettingsStore.setState({ filterEnabled: true });
+    renderWithProviders(<MailboxScreen />);
+    expect(screen.getByText('Snoozed')).toBeOnTheScreen();
+    expect(await screen.findByText('Facture disponible')).toBeOnTheScreen();
+    const [scope, filter, category] = core.listThreads.mock.calls[0];
+    expect(ThreadScope.Snoozed.instanceOf(scope)).toBe(true);
+    expect(filter).toEqual(EMPTY_THREAD_FILTER);
+    expect(category).toBeUndefined();
+    expect(core.openMailbox).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull();
   });
 
   it('filters from the bottom pill and opens the filters sheet', async () => {

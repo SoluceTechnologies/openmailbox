@@ -228,12 +228,14 @@ pub struct ThreadSummary {
     pub category: Category,
     pub remind_at: Option<f64>,
     pub reminded: bool,
+    pub snoozed: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ThreadReminder {
     pub remind_at: Option<f64>,
     pub reminded: bool,
+    pub snoozed: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -381,6 +383,7 @@ impl From<mail_sync::Relocation> for Relocation {
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum ThreadScope {
     Unified,
+    Snoozed,
     Mailbox { mailbox_id: String },
 }
 
@@ -664,6 +667,7 @@ impl From<mail_model::ThreadSummary> for ThreadSummary {
             category: thread.category.into(),
             remind_at: thread.remind_at.map(|at| at as f64),
             reminded: thread.reminded,
+            snoozed: thread.snoozed,
         }
     }
 }
@@ -1038,6 +1042,7 @@ impl MailCore {
         let filter = mail_model::ThreadFilter::try_from(filter)?;
         let scope = match scope {
             ThreadScope::Unified => mail_model::ThreadScope::Unified,
+            ThreadScope::Snoozed => mail_model::ThreadScope::Snoozed,
             ThreadScope::Mailbox { mailbox_id } => {
                 mail_model::ThreadScope::Mailbox(parse_id(&mailbox_id)?)
             }
@@ -1209,6 +1214,19 @@ impl MailCore {
             .await
     }
 
+    pub async fn snooze_thread(
+        &self,
+        mailbox_id: String,
+        thread_id: String,
+        until: f64,
+    ) -> CoreResult<String> {
+        let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
+        let email_id = self
+            .blocking(move |engine| engine.snooze_thread(mailbox_id, thread_id, until as i64))
+            .await?;
+        Ok(email_id.to_string())
+    }
+
     pub async fn clear_thread_reminders(&self, thread_id: String) -> CoreResult<Vec<String>> {
         let thread_id = parse_id(&thread_id)?;
         let email_ids = self
@@ -1230,12 +1248,13 @@ impl MailCore {
         thread_id: String,
     ) -> CoreResult<ThreadReminder> {
         let (mailbox_id, thread_id) = (parse_id(&mailbox_id)?, parse_id(&thread_id)?);
-        let (remind_at, reminded) = self
+        let reminder = self
             .blocking(move |engine| engine.thread_reminder(mailbox_id, thread_id))
             .await?;
         Ok(ThreadReminder {
-            remind_at: remind_at.map(|at| at as f64),
-            reminded,
+            remind_at: reminder.remind_at.map(|at| at as f64),
+            reminded: reminder.reminded,
+            snoozed: reminder.snoozed,
         })
     }
 

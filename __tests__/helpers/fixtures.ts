@@ -106,6 +106,7 @@ export function makeThread(overrides: Partial<ThreadSummary> = {}): ThreadSummar
     lastReceivedAt: latest.receivedAt,
     category: Category.Primary,
     reminded: false,
+    snoozed: false,
     ...overrides,
   };
 }

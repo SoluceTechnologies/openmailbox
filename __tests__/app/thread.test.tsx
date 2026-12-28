@@ -150,7 +150,7 @@ describe('reader', () => {
   });
 
   it('offers to remove the reminder of a reminded thread instead of setting another one', async () => {
-    core.threadReminder.mockResolvedValue({ remindAt: NOW + 3_600_000, reminded: false });
+    core.threadReminder.mockResolvedValue({ remindAt: NOW + 3_600_000, reminded: false, snoozed: false });
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
     fireEvent.press(screen.getByRole('button', { name: 'More' }));

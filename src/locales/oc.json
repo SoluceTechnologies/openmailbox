@@ -336,6 +336,16 @@
     "pending": "Rapèl previst : {{when}}",
     "notification": "Rapèl · {{sender}}"
   },
+  "snooze": {
+    "action": "Metre en espèra…",
+    "title": "Metre en espèra",
+    "set": "Metre en espèra fins alara",
+    "remove": "Quitar de metre en espèra",
+    "mailbox": "En espèra",
+    "empty": "Cap de messatge en espèra",
+    "emptyHint": "Las conversacions en espèra tornan dins la bóstia de recepcion a l’ora causida o quand arriba un messatge novèl.",
+    "failed": "Impossible de metre la conversacion en espèra"
+  },
   "search": {
     "allMailboxes": "Totas las bóstias",
     "currentMailbox": "Bóstia actuala",

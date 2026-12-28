@@ -5,7 +5,7 @@ import { notifyNewMail } from '@/services/notifications';
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
 
-import { queryClient, queryKeys, UNIFIED_SCOPE } from './queryClient';
+import { queryClient, queryKeys, SNOOZED_SCOPE, UNIFIED_SCOPE } from './queryClient';
 import { saveSecret } from './secrets';
 
 export function invalidateMailboxes(mailboxIds: Set<string>): void {
@@ -13,7 +13,7 @@ export function invalidateMailboxes(mailboxIds: Set<string>): void {
   queryClient.invalidateQueries({
     predicate: ({ queryKey }) =>
       (queryKey[0] === 'threads' || queryKey[0] === 'newestUnread') &&
-      (queryKey[1] === UNIFIED_SCOPE || mailboxIds.has(String(queryKey[1]))),
+      (queryKey[1] === UNIFIED_SCOPE || queryKey[1] === SNOOZED_SCOPE || mailboxIds.has(String(queryKey[1]))),
   });
   queryClient.invalidateQueries({ queryKey: ['thread'] });
   queryClient.invalidateQueries({ queryKey: ['search'] });

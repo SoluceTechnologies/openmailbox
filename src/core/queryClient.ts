@@ -14,6 +14,7 @@ export const queryClient = new QueryClient({
 });
 
 export const UNIFIED_SCOPE = 'unified';
+export const SNOOZED_SCOPE = 'snoozed';
 
 export const queryKeys = {
   accounts: ['accounts'] as const,

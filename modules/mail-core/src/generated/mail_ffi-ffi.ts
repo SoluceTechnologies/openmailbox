@@ -116,6 +116,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_sender_category(uniffiSelf: bigint, sender: Uint8Array, category: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_thread_keywords(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_set_unified_thread_keywords(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, add: Uint8Array, remove: Uint8Array): bigint;
+    ubrn_uniffi_mail_ffi_fn_method_mailcore_snooze_thread(uniffiSelf: bigint, mailboxId: Uint8Array, threadId: Uint8Array, until: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_subscribe(uniffiSelf: bigint, listener: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_suggest_addresses(uniffiSelf: bigint, query: Uint8Array, limit: number): bigint;
     ubrn_uniffi_mail_ffi_fn_method_mailcore_surface_due_reminders(uniffiSelf: bigint): bigint;
@@ -174,6 +175,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_sender_category(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_thread_keywords(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_set_unified_thread_keywords(): number;
+    ubrn_uniffi_mail_ffi_checksum_method_mailcore_snooze_thread(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_subscribe(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_suggest_addresses(): number;
     ubrn_uniffi_mail_ffi_checksum_method_mailcore_surface_due_reminders(): number;

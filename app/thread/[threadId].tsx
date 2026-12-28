@@ -34,7 +34,7 @@ const COMPOSE_ACTIONS: ThreadActionId[] = ['reply', 'replyAll', 'forward'];
 const REPLY_MENU: ThreadActionId[] = [
   ...COMPOSE_ACTIONS, 'flag', 'unflag', 'markRead', 'markUnread', 'archive', 'moveToInbox', 'junk', 'notJunk',
 ];
-const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'print', 'viewSource'];
+const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'snooze', 'unsnooze', 'print', 'viewSource'];
 const BOTTOM_TOOLBAR_HEIGHT = 56;
 
 function threadOpening(emails: EmailSummary[]) {
@@ -84,7 +84,6 @@ export default function ThreadScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
   const [categorizing, setCategorizing] = useState<ThreadSummary | null>(null);
-  const threadActions = useThreadActions(setMoving, setCategorizing, inAllInboxes ? conversationInAllInboxes : wholeConversation);
 
   const title = emails.length >= 2 ? t('reader.messageCount', { count: emails.length }) : '';
   const latest = emails[emails.length - 1];
@@ -106,6 +105,7 @@ export default function ThreadScreen() {
             category: latest.category,
             remindAt: reminder?.remindAt,
             reminded: reminder?.reminded ?? false,
+            snoozed: reminder?.snoozed ?? false,
           }
         : null,
     [latest, mailboxId, threadId, emails, flagged, reminder],
@@ -124,6 +124,12 @@ export default function ThreadScreen() {
     left.current = true;
     goBack();
   }, []);
+  const threadActions = useThreadActions(
+    setMoving,
+    setCategorizing,
+    inAllInboxes ? conversationInAllInboxes : wholeConversation,
+    leave,
+  );
 
   useFocusEffect(
     useCallback(() => {
