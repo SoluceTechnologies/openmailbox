@@ -381,6 +381,7 @@
     "reading": "Reading",
     "swipe": "Swipe Options",
     "swipeHint": "A full swipe runs the outermost action. In accounts without an Archive mailbox, Archive moves mail to the Trash.",
+    "readerSwipe": "Swipe in a Message",
     "swipeLeft": "Swipe Left",
     "swipeMove": "Move",
     "swipeNone": "None",

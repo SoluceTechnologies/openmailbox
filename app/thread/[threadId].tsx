@@ -228,6 +228,9 @@ export default function ThreadScreen() {
       refreshThread();
     }
   };
+  const leaveAfter = async (work: Promise<unknown>) => {
+    if ((await work) !== false) leave();
+  };
   const runMessageAction = (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>): unknown => {
     switch (action) {
       case 'reply':
@@ -250,6 +253,8 @@ export default function ThreadScreen() {
         return setMessageKeywords([email.id], [], [Keyword.Flagged]);
       case 'delete':
         return deleteMessage(email, slideAway);
+      case 'archive':
+        return thread ? leaveAfter(threadActions.run('archive', thread)) : undefined;
     }
   };
   const latestMessageAction = useRef(runMessageAction);
@@ -259,9 +264,6 @@ export default function ThreadScreen() {
     [],
   );
 
-  const leaveAfter = async (work: Promise<unknown>) => {
-    if ((await work) !== false) leave();
-  };
   const onAction = (action: ThreadActionId, target: ThreadSummary) => {
     const work = threadActions.run(action, target);
     if (!LEAVING_ACTIONS.includes(action)) return;
@@ -270,6 +272,7 @@ export default function ThreadScreen() {
   };
 
   const actions: ThreadActionId[] = thread ? [...threadActions.actionsFor(thread), ...(emails.length === 1 ? (['viewSource'] as const) : [])] : [];
+  const canArchive = actions.includes('archive');
   const runMenuAction = (action: ThreadActionId) => {
     if (COMPOSE_ACTIONS.includes(action)) compose(action as ComposeMode);
     else if (thread) onAction(action, thread);
@@ -312,6 +315,7 @@ export default function ThreadScreen() {
                   email={item.email}
                   expanded={expandedIds?.has(item.email.id) ?? false}
                   isLast={item.email === latest}
+                  canArchive={canArchive}
                   onToggle={toggle}
                   onAction={onMessageAction}
                   onLayout={item.email.id === start?.scrollTarget ? scrollToCard : undefined}

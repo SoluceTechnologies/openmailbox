@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Languages, TextAlignStart, Tags } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronsUpDown, CircleUserRound, ImageOff, Languages, Reply, TextAlignStart, Tags } from 'lucide-react-native';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
+import { READER_SWIPE_CHOICES } from '@/features/reader/messageActions';
 import { SWIPE_CHOICES, type SwipeChoice } from '@/features/threads/threadActions';
 import { PREVIEW_LINES, useSettingsStore, type PreviewLines } from '@/stores/settingsStore';
 import { FormSection, ListRow, Select, Toggle } from '@/ui/components';
@@ -18,13 +19,25 @@ const SWIPE_LABELS: Record<SwipeChoice, string> = {
   delete: 'threads.delete',
 };
 
-function SwipeSelect({ title, icon, value, onChange }: { title: string; icon: ReactNode; value: SwipeChoice; onChange: (choice: SwipeChoice) => void }) {
+function SwipeSelect({
+  title,
+  icon,
+  value,
+  onChange,
+  choices = SWIPE_CHOICES,
+}: {
+  title: string;
+  icon: ReactNode;
+  value: SwipeChoice;
+  onChange: (choice: SwipeChoice) => void;
+  choices?: SwipeChoice[];
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   return (
     <Select<SwipeChoice>
       value={value}
-      options={SWIPE_CHOICES.map((choice) => ({ value: choice, label: t(SWIPE_LABELS[choice]) }))}
+      options={choices.map((choice) => ({ value: choice, label: t(SWIPE_LABELS[choice]) }))}
       onChange={onChange}
       accessibilityLabel={title}
       trigger={
@@ -78,6 +91,8 @@ export default function ReadingSettingsScreen() {
   const setSwipeLeft = useSettingsStore((state) => state.setSwipeLeft);
   const swipeRight = useSettingsStore((state) => state.swipeRight);
   const setSwipeRight = useSettingsStore((state) => state.setSwipeRight);
+  const readerSwipe = useSettingsStore((state) => state.readerSwipe);
+  const setReaderSwipe = useSettingsStore((state) => state.setReaderSwipe);
 
   return (
     <SettingsPage title={t('settings.reading')}>
@@ -105,6 +120,13 @@ export default function ReadingSettingsScreen() {
           icon={<ArrowRight size={22} color={colors.primary} />}
           value={swipeRight}
           onChange={setSwipeRight}
+        />
+        <SwipeSelect
+          title={t('settings.readerSwipe')}
+          icon={<Reply size={22} color={colors.primary} />}
+          value={readerSwipe}
+          onChange={(choice) => setReaderSwipe(choice === 'archive' ? 'archive' : 'delete')}
+          choices={READER_SWIPE_CHOICES}
         />
       </FormSection>
 
