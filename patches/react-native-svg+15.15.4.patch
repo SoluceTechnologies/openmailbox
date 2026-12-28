@@ -1,0 +1,38 @@
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
+index 5fe876b..6c526b6 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
+@@ -42,7 +42,7 @@ class SVGLength {
+       value = 0;
+     } else if (length.codePointAt(percentIndex) == '%') {
+       unit = UnitType.PERCENTAGE;
+-      value = Double.valueOf(length.substring(0, percentIndex));
++      value = parse(length.substring(0, percentIndex));
+     } else {
+       int twoLetterUnitIndex = stringLength - 2;
+       if (twoLetterUnitIndex > 0) {
+@@ -84,14 +84,22 @@ class SVGLength {
+             unit = UnitType.NUMBER;
+             end = stringLength;
+         }
+-        value = Double.valueOf(length.substring(0, end));
++        value = parse(length.substring(0, end));
+       } else {
+         unit = UnitType.NUMBER;
+-        value = Double.valueOf(length);
++        value = parse(length);
+       }
+     }
+   }
+ 
++  private static double parse(String number) {
++    try {
++      return Double.parseDouble(number);
++    } catch (NumberFormatException malformed) {
++      return 0;
++    }
++  }
++
+   static SVGLength from(Dynamic dynamic) {
+     switch (dynamic.getType()) {
+       case Number:
