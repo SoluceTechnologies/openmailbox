@@ -1,4 +1,5 @@
 import { Alert, Linking } from 'react-native';
+import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { router } from 'expo-router';
 import type { TFunction } from 'i18next';
 
@@ -17,4 +18,11 @@ export function confirmOpenLink(url: string, t: TFunction): void {
     { text: t('common.cancel'), style: 'cancel' },
     { text: t('reader.openLink'), onPress: () => Linking.openURL(url).catch(() => undefined) },
   ]);
+}
+
+export function confirmLoadRequest(request: ShouldStartLoadRequest, t: TFunction): boolean {
+  if (request.url === 'about:blank' || request.url.startsWith('data:')) return true;
+  if (request.isTopFrame === false) return false;
+  confirmOpenLink(request.url, t);
+  return false;
 }

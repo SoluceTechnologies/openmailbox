@@ -1,4 +1,4 @@
-import { fetchImageAsDataUri } from '@/features/reader/components/HtmlBody';
+import { fetchImageAsDataUri } from '@/features/reader/bodyScripts';
 
 class FakeFileReader {
   result: string | null = null;

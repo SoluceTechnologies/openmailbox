@@ -1,9 +1,10 @@
 import type { ComponentProps } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, Modal, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { HtmlBody } from '@/features/reader/components/HtmlBody';
+import * as readerPage from '@/features/reader/readerPage';
 import { applyTranslationsScript, collectTextNodesScript, restoreOriginalScript } from '@/features/reader/translationScript';
 import { lightTheme } from '@/theme';
 import i18n from '@/utils/i18n';
@@ -153,6 +154,24 @@ describe('HtmlBody zoom', () => {
     expect(open({ url: 'mailto:alice@example.com' })).toBe(false);
     expect(onCloseZoom).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/compose', params: { mailto: 'mailto:alice@example.com' } });
+  });
+
+  it('builds the zoomable document only once zoomed', () => {
+    const documentFor = jest.spyOn(readerPage, 'documentFor');
+    const zoomableDocuments = () => documentFor.mock.calls.filter(([, , , zoomable]) => zoomable).length;
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
+    expect(zoomableDocuments()).toBe(0);
+    screen.unmount();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed />);
+    expect(zoomableDocuments()).toBe(1);
+    documentFor.mockRestore();
+  });
+
+  it('closes on the Android back button', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+    expect(onCloseZoom).toHaveBeenCalledTimes(1);
   });
 
   it('looks for blocked images in the zoom viewer too', () => {
