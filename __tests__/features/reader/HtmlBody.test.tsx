@@ -141,15 +141,20 @@ describe('HtmlBody translation', () => {
 describe('HtmlBody zoom', () => {
   beforeAll(() => i18n.changeLanguage('en'));
 
-  it('opens a scrollable, zoomable full-screen viewer and closes it', () => {
+  it('offers no zoom of its own where mail is only previewed', () => {
     renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
     fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
     expect(screen.getAllByTestId('web-view')).toHaveLength(1);
-    expect(screen.getByTestId('web-view').props.scrollEnabled).toBe(false);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 
-    fireEvent.press(screen.getByRole('button', { name: 'Zoom Message' }));
+  it('shows a scrollable, zoomable full-screen viewer below the status bar', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
     const views = screen.getAllByTestId('web-view');
     expect(views).toHaveLength(2);
+    expect(views[0].props.scrollEnabled).toBe(false);
     expect(views[1].props.scrollEnabled).toBe(true);
     expect(views[1].props.scalesPageToFit).toBe(true);
     expect(views[1].props.setBuiltInZoomControls).toBe(true);
@@ -161,6 +166,6 @@ describe('HtmlBody zoom', () => {
     for (let node = close.parent; node; node = node.parent) paddings.push(StyleSheet.flatten(node.props.style)?.paddingTop);
     expect(paddings).toContain(47);
     fireEvent.press(close);
-    expect(screen.getAllByTestId('web-view')).toHaveLength(1);
+    expect(onCloseZoom).toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handle
 import type { SharedValue } from 'react-native-reanimated';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
+import { queryClient, queryKeys } from '@/core/queryClient';
 import { MessageCard } from '@/features/reader/components/MessageCard';
 import type { VisibleInsets } from '@/features/threads/components/SwipeActions';
 import { lightTheme } from '@/theme';
@@ -347,6 +348,18 @@ describe('MessageCard', () => {
     screen.unmount();
     setup();
     expect(screen.queryByTestId('message-subject')).toBeNull();
+  });
+
+  it('offers to zoom beside the subject only when the mail has its own layout', async () => {
+    queryClient.setQueryData(queryKeys.body(UNREAD_EMAIL.id), { html: '<p>Hello</p>', text: 'Hello' });
+    setup({ email: UNREAD_EMAIL, expanded: true });
+    expect(screen.getByRole('button', { name: i18n.t('reader.zoom') })).toBeOnTheScreen();
+    screen.unmount();
+    queryClient.setQueryData(queryKeys.body(UNREAD_EMAIL.id), { text: 'Hello' });
+    setup({ email: UNREAD_EMAIL, expanded: true });
+    expect(screen.queryByRole('button', { name: i18n.t('reader.zoom') })).toBeNull();
+    screen.unmount();
+    queryClient.removeQueries({ queryKey: queryKeys.body(UNREAD_EMAIL.id) });
   });
 
   it('names the first recipient and counts the others on the To line', () => {

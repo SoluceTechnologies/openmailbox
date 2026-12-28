@@ -1,11 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Modal, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { X, ZoomIn } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 
 import { IconButton } from '@/ui/components';
 
@@ -159,6 +159,8 @@ interface HtmlBodyProps {
   translatedTexts?: string[] | null;
   restoreRequested?: boolean;
   onTextsCollected?: (texts: string[]) => void;
+  zoomed?: boolean;
+  onCloseZoom?: () => void;
 }
 
 function HtmlBodyImpl({
@@ -169,6 +171,8 @@ function HtmlBodyImpl({
   translatedTexts,
   restoreRequested,
   onTextsCollected,
+  zoomed = false,
+  onCloseZoom = () => undefined,
 }: HtmlBodyProps) {
   const { t } = useTranslation();
   const { colors, dark } = useTheme();
@@ -176,7 +180,6 @@ function HtmlBodyImpl({
   const page = useMemo(() => (background ? { ...base, background } : base), [base, background]);
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [width, setWidth] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const zoomWebViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const source = useMemo(() => ({ html: documentFor(html, allowRemoteContent, page) }), [html, allowRemoteContent, page]);
@@ -227,47 +230,31 @@ function HtmlBodyImpl({
   return (
     <View style={[styles.container, { height, backgroundColor: page.background }]} onLayout={onLayout}>
       {width > 0 ? (
-        <>
-          <WebView
-            ref={webViewRef}
-            key={`${width}-${dark}`}
-            source={source}
-            originWhitelist={['*']}
-            injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
-            onMessage={onMessage}
-            onLoadEnd={injectTranslationScript}
-            onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
-            scrollEnabled={false}
-            nestedScrollEnabled={false}
-            allowFileAccess={false}
-            allowsLinkPreview={false}
-            javaScriptCanOpenWindowsAutomatically={false}
-            setSupportMultipleWindows={false}
-            cacheEnabled={false}
-            incognito
-            scalesPageToFit={false}
-            setBuiltInZoomControls={false}
-            style={[styles.webView, { backgroundColor: page.background }]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('reader.zoom')}
-            onPress={() => setZoomed(true)}
-            style={({ pressed }) => [
-              styles.zoomButton,
-              {
-                backgroundColor: pressed ? colors.pressed : colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <ZoomIn size={18} color={colors.text} />
-          </Pressable>
-        </>
+        <WebView
+          ref={webViewRef}
+          key={`${width}-${dark}`}
+          source={source}
+          originWhitelist={['*']}
+          injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
+          onMessage={onMessage}
+          onLoadEnd={injectTranslationScript}
+          onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+          scrollEnabled={false}
+          nestedScrollEnabled={false}
+          allowFileAccess={false}
+          allowsLinkPreview={false}
+          javaScriptCanOpenWindowsAutomatically={false}
+          setSupportMultipleWindows={false}
+          cacheEnabled={false}
+          incognito
+          scalesPageToFit={false}
+          setBuiltInZoomControls={false}
+          style={[styles.webView, { backgroundColor: page.background }]}
+        />
       ) : null}
       {zoomed ? (
-        <Modal visible animationType="fade" onRequestClose={() => setZoomed(false)}>
-          <ZoomFrame background={page.background} onClose={() => setZoomed(false)}>
+        <Modal visible animationType="fade" onRequestClose={onCloseZoom}>
+          <ZoomFrame background={page.background} onClose={onCloseZoom}>
             <WebView
               ref={zoomWebViewRef}
               key={`zoom-${dark}`}
@@ -303,17 +290,6 @@ export const HtmlBody = memo(HtmlBodyImpl);
 const styles = StyleSheet.create({
   container: { width: '100%', borderRadius: 10, overflow: 'hidden' },
   webView: { flex: 1 },
-  zoomButton: {
-    position: 'absolute',
-    right: 8,
-    bottom: 8,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   modal: { flex: 1 },
   modalHeader: {
     flexDirection: 'row',

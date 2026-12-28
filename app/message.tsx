@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useTheme } from 'expo-router';
@@ -11,6 +12,7 @@ import { queryKeys } from '@/core/queryClient';
 import { fileUri, openAttachmentOfFile } from '@/features/attachments/openAttachment';
 import { BodyContent } from '@/features/reader/components/MessageBody';
 import { AddressLine } from '@/features/reader/components/MessageCard';
+import { ZoomableSubject } from '@/features/reader/components/ZoomableSubject';
 import { IconButton, Spinner, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { formatFullDate } from '@/utils/dates';
@@ -20,6 +22,7 @@ export default function MessageScreen() {
   const { path, name, mimeType } = useLocalSearchParams<{ path: string; name: string; mimeType: string }>();
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const [zoomed, setZoomed] = useState(false);
   const message = useQuery({
     queryKey: queryKeys.savedMessage(path),
     queryFn: () => mailCore().readMessageFile(path),
@@ -30,10 +33,8 @@ export default function MessageScreen() {
 
   const content = message.data ? (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ZoomableSubject selectable subject={message.data.subject || name} onZoom={message.data.body.html ? () => setZoomed(true) : undefined} />
       <View style={styles.header}>
-        <Typography variant="h4" selectable>
-          {message.data.subject || name}
-        </Typography>
         <AddressLine label={t('compose.headerFrom')} addresses={message.data.from} />
         <AddressLine label={t('compose.headerTo')} addresses={message.data.to} />
         <AddressLine label={t('compose.cc')} addresses={message.data.cc} />
@@ -49,6 +50,8 @@ export default function MessageScreen() {
           hasRemoteContent={message.data.body.hasRemoteContent}
           attachments={message.data.body.attachments}
           onOpen={(attachment) => openAttachmentOfFile(path, attachment)}
+          zoomed={zoomed}
+          onCloseZoom={() => setZoomed(false)}
         />
       </View>
     </ScrollView>
