@@ -325,7 +325,7 @@
   "reminders": {
     "action": "Muistuta…",
     "title": "Muistuta",
-    "inAnHour": "1 tunnin kuluttua",
+    "inAnHour": "Tunnin kuluttua",
     "tonight": "Tänään illalla",
     "tomorrow": "Huomenna",
     "nextWeek": "Ensi viikolla",
@@ -455,7 +455,7 @@
       "filteredBy": "Suodatettu",
       "flagged": "Merkityt",
       "include": "Sisällytä",
-      "includeFrom": "Sisällytä viestit lähettäjältä",
+      "includeFrom": "Sisällytä viestit tileiltä",
       "title": "Suodattimet",
       "toMe": "Vastaanottaja: minä",
       "today": "Vain tänään lähetetyt",
