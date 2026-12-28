@@ -112,6 +112,14 @@ fn reads_past_blank_characters_in_plain_text() {
 }
 
 #[test]
+fn reads_past_fillers_that_count_as_letters_or_marks() {
+    for filler in ["\u{3164}", "\u{ffa0}", "\u{fe0f}", "\u{2066}\u{2069}"] {
+        let html = behind_preheader(filler, 1500);
+        assert_eq!(detect_language(Some(&html), "").as_deref(), Some("ru"));
+    }
+}
+
+#[test]
 fn still_detects_thai_and_hindi() {
     assert_eq!(detect_language(None, THAI).as_deref(), Some("th"));
     assert_eq!(detect_language(None, HINDI).as_deref(), Some("hi"));
