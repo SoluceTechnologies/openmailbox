@@ -72,7 +72,7 @@ describe('notification actions', () => {
     await handleNotificationResponse(response(Notifications.DEFAULT_ACTION_IDENTIFIER, 'mail-5'));
     expect(opener).toHaveBeenCalledWith({
       pathname: '/thread/[threadId]',
-      params: { threadId: 'thread-1', mailboxId: 'mailbox-inbox' },
+      params: { threadId: 'thread-1', mailboxId: 'mailbox-inbox', emailId: '1' },
     });
     stop();
   });

@@ -37,8 +37,8 @@ const REPLY_MENU: ThreadActionId[] = [
 const MORE_MENU: ThreadActionId[] = ['remind', 'removeReminder', 'print', 'viewSource'];
 const BOTTOM_TOOLBAR_HEIGHT = 56;
 
-function threadOpening(emails: EmailSummary[]) {
-  const { expanded, pinned, target } = openingState(emails);
+function threadOpening(emails: EmailSummary[], openedId?: string) {
+  const { expanded, pinned, target } = openingState(emails, openedId);
   return {
     expanded,
     pinned,
@@ -49,7 +49,7 @@ function threadOpening(emails: EmailSummary[]) {
 }
 
 export default function ThreadScreen() {
-  const { threadId, mailboxId, unified } = useLocalSearchParams<{ threadId: string; mailboxId?: string; unified?: string }>();
+  const { threadId, mailboxId, emailId: openedId, unified } = useLocalSearchParams<{ threadId: string; mailboxId?: string; emailId?: string; unified?: string }>();
   const inAllInboxes = unified === '1';
   const { t } = useTranslation();
   const router = useRouter();
@@ -73,7 +73,7 @@ export default function ThreadScreen() {
   const reminder = useThreadReminder(threadId, mailboxId);
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
   const opening = useRef<ReturnType<typeof threadOpening> | null>(null);
-  if (!opening.current && emails.length > 0 && !emailsQuery.isFetching) opening.current = threadOpening(emails);
+  if (!opening.current && emails.length > 0 && !emailsQuery.isFetching) opening.current = threadOpening(emails, openedId);
   const start = opening.current;
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());

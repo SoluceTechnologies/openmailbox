@@ -25,7 +25,7 @@ const reanimated = jest.requireMock<{ withTiming: (target: number, config?: obje
 const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-let mockParams: { threadId: string; mailboxId: string; unified?: string } = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
+let mockParams: { threadId: string; mailboxId: string; emailId?: string; unified?: string } = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
 let mockFocused = true;
 let mockNativeChrome = false;
 jest.mock('@/ui/nativeChrome', () => ({
@@ -495,6 +495,27 @@ describe('reader', () => {
     const before = cardProps();
     fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', layoutOf(120, 600));
     cardProps().forEach((props, index) => expect(props).toBe(before[index]));
+  });
+
+  it('opens the message that was tapped even when a later reply of mine follows it', async () => {
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', emailId: 'email-1' };
+    core.threadEmails.mockResolvedValue([FIRST, { ...REPLY, isSeen: true }]);
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    expect(screen.queryByText('Bonjour à tous.')).toBeNull();
+    expect(screen.queryByText('Jeudi me convient.')).toBeNull();
+  });
+
+  it('expands and marks read the message of a notification that syncs after the conversation opened', async () => {
+    const LATE = makeEmail({ id: 'email-3', from: [{ name: 'Paul Girard', email: 'paul@example.org' }], isSeen: false, preview: 'Je confirme.' });
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', emailId: 'email-3' };
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    await screen.findByText('Paul Girard');
+    expect(screen.queryByText('Je confirme.')).toBeNull();
+    await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
   });
 
   it('opens on fresh messages instead of a stale cached conversation', async () => {
