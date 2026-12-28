@@ -45,6 +45,14 @@ export function useAccounts(): Account[] {
   return useMemo(() => sortAccounts(accounts, order), [accounts, order]);
 }
 
+export function useOnlyInboxAccountId(): string | null {
+  const accounts = useAccounts();
+  const enabled = useSettingsStore((state) => state.inboxOnlyDefaultAccount);
+  const defaultAccountId = useSettingsStore((state) => state.defaultAccountId);
+  if (!enabled) return null;
+  return (accounts.find((account) => account.id === defaultAccountId) ?? accounts[0])?.id ?? null;
+}
+
 export const mailboxesQuery = { queryKey: queryKeys.mailboxes, queryFn: () => mailCore().listMailboxes(undefined) };
 
 export function useMailboxes(): Mailbox[] {
@@ -75,14 +83,15 @@ export function useThreads(scope: string, filter: ThreadFilter, category?: Categ
   });
 }
 
-export function useCategoriesWithNewMail(scope: string, enabled: boolean): Category[] {
+export function useCategoriesWithNewMail(scope: string, enabled: boolean, accountId: string | null = null): Category[] {
   const seenAt = useSettingsStore((state) => state.categorySeenAt);
+  const filter = accountId ? { ...UNREAD_FILTER, accountIds: [accountId] } : UNREAD_FILTER;
   const newest = useQuery({
-    queryKey: queryKeys.newestUnread(scope),
+    queryKey: queryKeys.newestUnread(scope, accountId),
     queryFn: () =>
       Promise.all(
         CATEGORIES.map(async (category) => {
-          const page = await mailCore().listThreads(threadScope(scope), UNREAD_FILTER, category, undefined, 1);
+          const page = await mailCore().listThreads(threadScope(scope), filter, category, undefined, 1);
           return page.threads[0]?.lastReceivedAt ?? 0;
         }),
       ),

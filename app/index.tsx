@@ -8,7 +8,7 @@ import { ChevronDown, ChevronRight, Inbox, Settings, TriangleAlert } from 'lucid
 import { MailboxRole, type Account, type Mailbox } from '@openmailbox/mail-core';
 
 import { BottomBar } from '@/components/BottomBar';
-import { accountsQuery, useAccounts, useMailboxes } from '@/core/hooks';
+import { accountsQuery, useAccounts, useMailboxes, useOnlyInboxAccountId } from '@/core/hooks';
 import { UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { AllInboxesMenu, AllInboxesSheet } from '@/features/mailboxes/components/AllInboxesMenu';
@@ -170,7 +170,8 @@ export default function MailboxesScreen() {
     return grouped;
   }, [mailboxes]);
   const inboxes = mailboxes.filter((mailbox) => mailbox.role === MailboxRole.Inbox);
-  const unifiedUnread = inboxUnreadCount(mailboxes);
+  const onlyAccount = useOnlyInboxAccountId();
+  const unifiedUnread = inboxUnreadCount(onlyAccount ? mailboxes.filter((mailbox) => mailbox.accountId === onlyAccount) : mailboxes);
 
   useEffect(() => {
     if (accounts.length > 0 && !unifiedInboxOpened) {

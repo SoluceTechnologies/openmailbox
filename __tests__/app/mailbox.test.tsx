@@ -90,12 +90,21 @@ describe('thread list', () => {
     expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual(['account-1']);
   });
 
-  it('shows every account when the stored default account no longer exists', async () => {
+  it('falls back to the first account, as the settings do, when the stored default was removed', async () => {
     queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
     useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'removed' });
     renderWithProviders(<MailboxScreen />);
     await waitFor(() => expect(core.listThreads.mock.calls.find((call) => call[4] === 50)).toBeDefined());
-    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual([]);
+    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual(['account-1']);
+  });
+
+  it('looks for new mail in the categories of the default account only', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'account-2' });
+    renderWithProviders(<MailboxScreen />);
+    await waitFor(() => expect(core.listThreads.mock.calls.some((call) => call[4] === 1)).toBe(true));
+    const looked = core.listThreads.mock.calls.filter((call) => call[4] === 1).map((call) => call[1].accountIds);
+    expect(looked.every((accountIds) => accountIds.join() === 'account-2')).toBe(true);
   });
 
   it('leaves every account in the unified inbox when the setting is off', async () => {

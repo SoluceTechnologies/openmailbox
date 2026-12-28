@@ -11,7 +11,7 @@ import type { ThreadActionId } from '@/features/threads/threadActions';
 
 import { BottomBar } from '@/components/BottomBar';
 import { conversationInAllInboxes, wholeConversation } from '@/core/actions';
-import { EMPTY_THREAD_FILTER, useAccounts, useCategoriesWithNewMail, useMailboxes, useThreads } from '@/core/hooks';
+import { EMPTY_THREAD_FILTER, useAccounts, useCategoriesWithNewMail, useMailboxes, useOnlyInboxAccountId, useThreads } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { queryClient, UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
@@ -86,18 +86,13 @@ export default function MailboxScreen() {
   const filterEnabled = useSettingsStore((state) => state.filterEnabled);
   const setFilterEnabled = useSettingsStore((state) => state.setFilterEnabled);
   const filterCriteria = useSettingsStore((state) => state.filterCriteria);
-  const inboxOnlyDefaultAccount = useSettingsStore((state) => state.inboxOnlyDefaultAccount);
-  const defaultAccountId = useSettingsStore((state) => state.defaultAccountId);
+  const onlyInboxAccountId = useOnlyInboxAccountId();
   const today = new Date().toDateString();
   const baseFilter = useMemo(
     () => (filterEnabled ? coreFilter(filterCriteria, accounts.map((candidate) => candidate.id), unified, new Date()) : EMPTY_THREAD_FILTER),
     [filterEnabled, filterCriteria, accounts, unified, today],
   );
-  const chosenDefaultAccount =
-    defaultAccountId === null
-      ? accounts[0]
-      : accounts.find((candidate) => candidate.id === defaultAccountId);
-  const onlyAccount = unified && inboxOnlyDefaultAccount && chosenDefaultAccount ? chosenDefaultAccount.id : null;
+  const onlyAccount = unified ? onlyInboxAccountId : null;
   const filter = useMemo(
     () => (onlyAccount ? { ...baseFilter, accountIds: [onlyAccount] } : baseFilter),
     [baseFilter, onlyAccount],
@@ -128,7 +123,7 @@ export default function MailboxScreen() {
     [filterEnabled],
   );
   const threads = useThreads(scope, filter, categorized ? categoryOf(inboxFilter) : undefined, keep);
-  const categoriesWithNewMail = useCategoriesWithNewMail(scope, categorized);
+  const categoriesWithNewMail = useCategoriesWithNewMail(scope, categorized, onlyAccount);
   const markCategorySeen = useSettingsStore((state) => state.markCategorySeen);
   const newestShown = threads.isPlaceholderData ? undefined : threads.data?.[0]?.lastReceivedAt;
 
