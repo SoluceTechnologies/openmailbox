@@ -2322,6 +2322,10 @@ async fn expect_line(stream: &mut ImapStream, prefix: &str) {
 }
 
 async fn append_received_in_2020(mailbox: &str, raw: &str) {
+    append_with(mailbox, "(\\Seen) \"15-Mar-2020 10:00:00 +0000\"", raw).await;
+}
+
+async fn append_with(mailbox: &str, attributes: &str, raw: &str) {
     use tokio::io::AsyncWriteExt;
     let tcp = tokio::net::TcpStream::connect(("localhost", 3993))
         .await
@@ -2338,10 +2342,7 @@ async fn append_received_in_2020(mailbox: &str, raw: &str) {
         .await
         .unwrap();
     expect_line(&mut stream, "a OK").await;
-    let command = format!(
-        "b APPEND \"{mailbox}\" (\\Seen) \"15-Mar-2020 10:00:00 +0000\" {{{}}}\r\n",
-        raw.len()
-    );
+    let command = format!("b APPEND \"{mailbox}\" {attributes} {{{}}}\r\n", raw.len());
     stream.write_all(command.as_bytes()).await.unwrap();
     expect_line(&mut stream, "+").await;
     stream.write_all(raw.as_bytes()).await.unwrap();
@@ -2466,4 +2467,105 @@ async fn a_message_moved_into_a_folder_stays_there_when_older_than_the_folder_wi
         kept.is_some(),
         "the moved message left the folder it was moved to"
     );
+}
+
+async fn unread_on_server(mailbox: &str) -> u32 {
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.select(mailbox).await.unwrap();
+    connection.count_unseen().await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn mail_marked_deleted_is_not_counted_unread() {
+    ensure_mailboxes().await;
+    let folder = format!("Unread-{}", uuid::Uuid::new_v4().simple());
+    let mut connection = proto_imap::connect(
+        &endpoint(3993),
+        "bob@example.com",
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap();
+    connection.create_mailbox(&folder).await.unwrap();
+    let message = |subject: &str| {
+        format!(
+            "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: {subject}\r\nMessage-ID: <{}@example.com>\r\n\r\nBody\r\n",
+            uuid::Uuid::new_v4()
+        )
+    };
+    append_with(&folder, "(\\Deleted)", &message("Marked deleted")).await;
+    append_with(&folder, "()", &message("First")).await;
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    engine
+        .add_account(
+            AccountConfig {
+                email: "bob@example.com".into(),
+                display_name: "Bob".into(),
+                username: "bob@example.com".into(),
+                smtp_username: None,
+                imap: endpoint(3993),
+                smtp: endpoint(3465),
+            },
+            "secret".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let found = || {
+        engine
+            .list_mailboxes(None)
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.remote_name == folder)
+    };
+    let mailbox_id = eventually(&engine, || found().map(|mailbox| mailbox.id)).await;
+    let unread = || found().unwrap().unread_count;
+    let threads = || {
+        engine
+            .list_threads(
+                ThreadScope::Mailbox(mailbox_id),
+                &ThreadFilter::default(),
+                None,
+                None,
+                10,
+            )
+            .unwrap()
+            .threads
+    };
+    engine.open_mailbox(mailbox_id).unwrap();
+    eventually(&engine, || (threads().len() == 1).then_some(())).await;
+    assert_eq!(unread(), 1);
+
+    append_with(&folder, "()", &message("Second")).await;
+    eventually(&engine, || (threads().len() == 2).then_some(())).await;
+    assert_eq!(unread(), 2);
+
+    engine
+        .set_thread_keywords(mailbox_id, threads()[0].thread_id, &[Keyword::Seen], &[])
+        .unwrap();
+    assert_eq!(unread(), 1);
+    let started = Instant::now();
+    while unread_on_server(&folder).await != 1 {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the message was not marked read on the server"
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    engine.sync_now(None);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(unread(), 1);
+    connection.delete_mailbox(&folder).await.unwrap();
 }

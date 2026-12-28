@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
@@ -9,7 +9,7 @@ use mail_model::{
     RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
-use proto_imap::{ImapConnection, uid_set};
+use proto_imap::{ImapConnection, MailboxStatus, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::certificates::{
@@ -90,6 +90,7 @@ pub struct Worker {
     last_status: Option<SyncStatus>,
     synced_at: Option<i64>,
     operations_paused_until: i64,
+    counted_unread: HashMap<i64, (MailboxStatus, u32)>,
 }
 
 impl Worker {
@@ -122,6 +123,7 @@ impl Worker {
             last_status: None,
             synced_at: None,
             operations_paused_until: 0,
+            counted_unread: HashMap::new(),
         }
     }
 
@@ -566,6 +568,24 @@ impl Worker {
         Ok(())
     }
 
+    async fn count_unread(&mut self, mailbox: &Mailbox, status: &MailboxStatus) -> Result<u32> {
+        if status.unseen == 0 {
+            return Ok(0);
+        }
+        if let Some((counted, unread)) = self.counted_unread.get(&mailbox.id)
+            && counted == status
+        {
+            return Ok(*unread);
+        }
+        let unread = self
+            .with_imap(Some(&mailbox.remote_name), async |connection| {
+                connection.count_unseen().await
+            })
+            .await?;
+        self.counted_unread.insert(mailbox.id, (*status, unread));
+        Ok(unread)
+    }
+
     async fn sync_mailbox(
         &mut self,
         mailbox: &Mailbox,
@@ -581,9 +601,10 @@ impl Worker {
                 ))
             })
             .await?;
+        let unread = self.count_unread(mailbox, &status).await?;
         if self
             .store
-            .set_mailbox_counts(mailbox.id, status.messages, status.unseen)?
+            .set_mailbox_counts(mailbox.id, status.messages, unread)?
         {
             self.events.mailboxes_changed([mailbox.id]);
         }

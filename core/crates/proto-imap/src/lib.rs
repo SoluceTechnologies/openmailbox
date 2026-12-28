@@ -41,7 +41,7 @@ pub struct Capabilities {
     pub preview: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MailboxStatus {
     pub messages: u32,
     pub unseen: u32,
@@ -612,6 +612,11 @@ impl ImapConnection {
         let uids =
             search_complete(&mut self.session, since_query(since_millis, older_uids)).await?;
         Ok(uids.into_iter().collect())
+    }
+
+    pub async fn count_unseen(&mut self) -> Result<u32> {
+        let uids = search_complete(&mut self.session, "UNSEEN UNDELETED".into()).await?;
+        Ok(uids.len() as u32)
     }
 
     pub async fn fetch_summaries(&mut self, uids: &[u32]) -> Result<Vec<FetchedSummary>> {
