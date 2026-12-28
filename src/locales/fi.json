@@ -381,6 +381,7 @@
     "reading": "Lukeminen",
     "swipe": "Pyyhkäisyasetukset",
     "swipeHint": "Pitkä pyyhkäisy suorittaa uloimman toiminnon. Tileillä ilman Arkisto-kansiota Arkistoi siirtää viestit roskakoriin.",
+    "readerSwipe": "Pyyhkäisy viestissä",
     "swipeLeft": "Pyyhkäisy vasemmalle",
     "swipeMove": "Siirrä",
     "swipeNone": "Ei mitään",
