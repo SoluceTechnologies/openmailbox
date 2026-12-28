@@ -1,5 +1,71 @@
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/MarkerView.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/MarkerView.java
+index 8c79623..45491ba 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/MarkerView.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/MarkerView.java
+@@ -122,7 +122,7 @@ class MarkerView extends GroupView {
+     Point origin = position.origin;
+     markerTransform.setTranslate((float) origin.x, (float) origin.y);
+ 
+-    double markerAngle = "auto".equals(mOrient) ? -1 : Double.parseDouble(mOrient);
++    double markerAngle = "auto".equals(mOrient) ? -1 : SVGLength.parse(mOrient);
+     float degrees = 180 + (float) (markerAngle == -1 ? position.angle : markerAngle);
+     markerTransform.preRotate(degrees);
+ 
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PathView.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PathView.java
+index 06829bd..1f858fb 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PathView.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PathView.java
+@@ -13,6 +13,7 @@ import android.graphics.Canvas;
+ import android.graphics.Paint;
+ import android.graphics.Path;
+ import com.facebook.react.bridge.ReactContext;
++import java.util.ArrayList;
+ 
+ @SuppressLint("ViewConstructor")
+ class PathView extends RenderableView {
+@@ -25,8 +26,13 @@ class PathView extends RenderableView {
+   }
+ 
+   public void setD(String d) {
+-    mPath = PathParser.parse(d);
+-    elements = PathParser.elements;
++    try {
++      mPath = PathParser.parse(d);
++      elements = PathParser.elements;
++    } catch (RuntimeException | Error malformed) {
++      mPath = new Path();
++      elements = new ArrayList<>();
++    }
+     for (PathElement elem : elements) {
+       for (Point point : elem.points) {
+         point.x *= mScale;
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PropHelper.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PropHelper.java
+index c56e98e..4d1c55d 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PropHelper.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/PropHelper.java
+@@ -82,7 +82,7 @@ class PropHelper {
+     if (stringLength == 0 || length.equals("normal")) {
+       return 0d;
+     } else if (length.codePointAt(percentIndex) == '%') {
+-      return Double.valueOf(length.substring(0, percentIndex)) / 100 * relative;
++      return SVGLength.parse(length.substring(0, percentIndex)) / 100 * relative;
+     } else {
+       int twoLetterUnitIndex = stringLength - 2;
+       if (twoLetterUnitIndex > 0) {
+@@ -130,9 +130,9 @@ class PropHelper {
+             end = stringLength;
+         }
+ 
+-        return Double.valueOf(length.substring(0, end)) * unit * scale;
++        return SVGLength.parse(length.substring(0, end)) * unit * scale;
+       } else {
+-        return Double.valueOf(length) * scale;
++        return SVGLength.parse(length) * scale;
+       }
+     }
+   }
 diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
-index 5fe876b..6c526b6 100644
+index 5fe876b..a03a023 100644
 --- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
 +++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java
 @@ -42,7 +42,7 @@ class SVGLength {
@@ -25,7 +91,7 @@ index 5fe876b..6c526b6 100644
      }
    }
  
-+  private static double parse(String number) {
++  static double parse(String number) {
 +    try {
 +      return Double.parseDouble(number);
 +    } catch (NumberFormatException malformed) {

@@ -1,7 +1,19 @@
 const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
 
-test('a malformed length in a sender logo is read without throwing on Android', () => {
-  const source = readFileSync('node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SVGLength.java', 'utf8');
-  expect(source).toMatch(/catch \(NumberFormatException/);
-  expect(source).not.toMatch(/value = Double\.valueOf\(/);
+const source = (name: string) => readFileSync(`node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/${name}.java`, 'utf8');
+
+describe('a malformed sender logo on Android', () => {
+  it('has its lengths read without throwing', () => {
+    expect(source('SVGLength')).toMatch(/catch \(NumberFormatException/);
+    expect(source('SVGLength')).not.toMatch(/Double\.valueOf\(/);
+    expect(source('PropHelper')).not.toMatch(/Double\.valueOf\(/);
+  });
+
+  it('has its marker angles read without throwing', () => {
+    expect(source('MarkerView')).toContain('SVGLength.parse(mOrient)');
+  });
+
+  it('draws nothing for a path it cannot read', () => {
+    expect(source('PathView')).toMatch(/try \{\s+mPath = PathParser\.parse\(d\);/);
+  });
 });
