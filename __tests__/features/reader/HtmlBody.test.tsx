@@ -148,6 +148,15 @@ describe('HtmlBody zoom', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('lightens dark text in the zoom viewer too, which iOS only does for a view with a message handler', () => {
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed />, { dark: true });
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    const viewer = screen.getAllByTestId('web-view')[1].props;
+    expect(viewer.injectedJavaScript).toContain('if (true) darken();');
+    expect(viewer.onMessage).toEqual(expect.any(Function));
+    expect(viewer.indicatorStyle).toBe('white');
+  });
+
   it('shows a scrollable, zoomable full-screen viewer below the status bar', () => {
     const onCloseZoom = jest.fn();
     renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);

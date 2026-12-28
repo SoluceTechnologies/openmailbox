@@ -61,6 +61,8 @@ const DARKEN_SCRIPT = `
   }
 `;
 
+const runInjectedScriptOnIos = () => undefined;
+
 const zoomScript = (dark: boolean) => `
 (function () {
   ${DARKEN_SCRIPT}
@@ -261,6 +263,8 @@ function HtmlBodyImpl({
               source={zoomSource}
               originWhitelist={['*']}
               injectedJavaScript={zoomScript(dark)}
+              onMessage={runInjectedScriptOnIos}
+              indicatorStyle={dark ? 'white' : 'black'}
               onLoadEnd={injectZoomTranslation}
               onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
               scrollEnabled
