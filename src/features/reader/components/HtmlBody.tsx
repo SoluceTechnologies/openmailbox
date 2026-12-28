@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Modal, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
@@ -7,6 +7,7 @@ import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react-native';
 
+import { MAILTO } from '@/features/composer/prefill';
 import { IconButton } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
@@ -61,20 +62,7 @@ const DARKEN_SCRIPT = `
   }
 `;
 
-const runInjectedScriptOnIos = () => undefined;
-
-const zoomScript = (dark: boolean) => `
-(function () {
-  ${DARKEN_SCRIPT}
-  if (${dark}) darken();
-})();
-true;
-`;
-
-const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boolean) => `
-(function () {
-  ${DARKEN_SCRIPT}
-  if (${dark}) darken();
+const REPORT_BROKEN_IMAGES = `
   function reportBrokenImage(image) {
     if (image.dataset.reported || !/^https?:/i.test(image.src)) return;
     image.dataset.reported = '1';
@@ -84,6 +72,22 @@ const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boo
     if (image.complete && image.naturalWidth === 0) reportBrokenImage(image);
     else image.addEventListener('error', function () { reportBrokenImage(image); });
   });
+`;
+
+const zoomScript = (dark: boolean) => `
+(function () {
+  ${DARKEN_SCRIPT}
+  if (${dark}) darken();
+  ${REPORT_BROKEN_IMAGES}
+})();
+true;
+`;
+
+const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boolean) => `
+(function () {
+  ${DARKEN_SCRIPT}
+  if (${dark}) darken();
+  ${REPORT_BROKEN_IMAGES}
   var viewport = document.querySelector('meta[name=viewport]');
   var layoutWidth = ${availableWidth};
   function fit() {
@@ -140,9 +144,9 @@ true;
 function ZoomFrame({ background, onClose, children }: { background: string; onClose: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const { top, bottom, left, right } = useSafeAreaInsets();
   return (
-    <View style={[styles.modal, { backgroundColor: background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.modal, { backgroundColor: background, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
       <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
         <IconButton round glass size={44} accessibilityLabel={t('common.close')} onPress={onClose}>
           <X size={22} color={colors.text} />
@@ -202,20 +206,23 @@ function HtmlBodyImpl({
 
   useEffect(injectTranslationScript, [translationScript]);
 
+  const refetchBrokenImage = (message: string, view: RefObject<ComponentRef<typeof WebView> | null>): boolean => {
+    if (!message.startsWith(BROKEN_IMAGE_MESSAGE)) return false;
+    if (!allowRemoteContent) return true;
+    const url = message.slice(BROKEN_IMAGE_MESSAGE.length);
+    fetchImageAsDataUri(url).then((dataUri) => {
+      if (dataUri) view.current?.injectJavaScript(replaceImageSource(url, dataUri));
+    });
+    return true;
+  };
+
   const onMessage = (event: WebViewMessageEvent) => {
     const message = event.nativeEvent.data;
     if (message.startsWith(TRANSLATION_TEXTS_MESSAGE)) {
       onTextsCollected?.(parseCollectedTexts(message.slice(TRANSLATION_TEXTS_MESSAGE.length)));
       return;
     }
-    if (message.startsWith(BROKEN_IMAGE_MESSAGE)) {
-      if (!allowRemoteContent) return;
-      const url = message.slice(BROKEN_IMAGE_MESSAGE.length);
-      fetchImageAsDataUri(url).then((dataUri) => {
-        if (dataUri) webViewRef.current?.injectJavaScript(replaceImageSource(url, dataUri));
-      });
-      return;
-    }
+    if (refetchBrokenImage(message, webViewRef)) return;
     const measured = Number(message);
     if (Number.isFinite(measured) && measured > 0) setHeight(measured);
   };
@@ -225,6 +232,11 @@ function HtmlBodyImpl({
     if (request.isTopFrame === false) return false;
     confirmOpenLink(request.url, t);
     return false;
+  };
+
+  const onZoomedLoadRequest = (request: ShouldStartLoadRequest) => {
+    if (request.isTopFrame !== false && MAILTO.test(request.url)) onCloseZoom();
+    return onShouldStartLoadWithRequest(request);
   };
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width));
@@ -255,7 +267,7 @@ function HtmlBodyImpl({
         />
       ) : null}
       {zoomed ? (
-        <Modal visible animationType="fade" onRequestClose={onCloseZoom}>
+        <Modal visible animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onCloseZoom}>
           <ZoomFrame background={page.background} onClose={onCloseZoom}>
             <WebView
               ref={zoomWebViewRef}
@@ -263,10 +275,10 @@ function HtmlBodyImpl({
               source={zoomSource}
               originWhitelist={['*']}
               injectedJavaScript={zoomScript(dark)}
-              onMessage={runInjectedScriptOnIos}
+              onMessage={(event) => refetchBrokenImage(event.nativeEvent.data, zoomWebViewRef)}
               indicatorStyle={dark ? 'white' : 'black'}
               onLoadEnd={injectZoomTranslation}
-              onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+              onShouldStartLoadWithRequest={onZoomedLoadRequest}
               scrollEnabled
               bounces
               showsHorizontalScrollIndicator

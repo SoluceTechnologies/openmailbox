@@ -141,6 +141,26 @@ describe('HtmlBody translation', () => {
 describe('HtmlBody zoom', () => {
   beforeAll(() => i18n.changeLanguage('en'));
 
+  it('closes the zoom viewer before writing to a tapped address, so the composer is not hidden behind it', () => {
+    const onCloseZoom = jest.fn();
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} zoomed onCloseZoom={onCloseZoom} />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    const open = screen.getAllByTestId('web-view')[1].props.onShouldStartLoadWithRequest;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    expect(open({ url: 'https://openmailbox.eu' })).toBe(false);
+    expect(alert).toHaveBeenCalled();
+    expect(onCloseZoom).not.toHaveBeenCalled();
+    expect(open({ url: 'mailto:alice@example.com' })).toBe(false);
+    expect(onCloseZoom).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/compose', params: { mailto: 'mailto:alice@example.com' } });
+  });
+
+  it('looks for blocked images in the zoom viewer too', () => {
+    renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent zoomed />);
+    fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    expect(screen.getAllByTestId('web-view')[1].props.injectedJavaScript).toContain('reportBrokenImage(image)');
+  });
+
   it('offers no zoom of its own where mail is only previewed', () => {
     renderWithProviders(<HtmlBody html="<p>Small text</p>" allowRemoteContent={false} />);
     fireEvent(screen.UNSAFE_getAllByType(View)[0], 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
