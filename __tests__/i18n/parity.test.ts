@@ -1,8 +1,10 @@
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import es from '@/locales/es.json';
+import fi from '@/locales/fi.json';
 import fr from '@/locales/fr.json';
 import italian from '@/locales/it.json';
+import lb from '@/locales/lb.json';
 import nl from '@/locales/nl.json';
 import oc from '@/locales/oc.json';
 import pt from '@/locales/pt.json';
@@ -16,12 +18,14 @@ const LOCALES: [string, Messages][] = [
   ['fr', fr],
   ['de', de],
   ['es', es],
+  ['fi', fi],
   ['it', italian],
   ['pt', pt],
   ['nl', nl],
   ['ru', ru],
   ['oc', oc],
   ['zh', zh],
+  ['lb', lb],
 ];
 
 function entries(messages: Messages, prefix = ''): [string, string][] {
