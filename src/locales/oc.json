@@ -27,7 +27,7 @@
     "defaultAccount": "Compte per defaut",
     "defaultAccountHint": "Los messatges novèls redigits dempuèi Totas las bóstias o partejats dempuèi una autra aplicacion son mandats dempuèi aqueste compte.",
     "inboxOnlyDefault": "Bóstia sonar aqueste compte",
-    "inboxOnlyDefaultHint": "La bóstia unificada e la dubertura de l’aplicacion mòstran sonque aqueste compte a la plaça de totes los comptes mesclats.",
+    "inboxOnlyDefaultHint": "Totas las bóstias mòstra pas que vòstre compte per defaut.",
     "senderName": "Expeditor",
     "sentFrom": "Mandat dempuèi Open Mailbox",
     "sentFromHint": "Apond aquesta linha amb un ligam cap a openmailbox.eu jos vòstra signatura. Podètz totjorn la suprimir d’un messatge.",

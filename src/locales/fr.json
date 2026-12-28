@@ -27,7 +27,7 @@
     "defaultAccount": "Compte par défaut",
     "defaultAccountHint": "Les nouveaux messages rédigés depuis Toutes les boîtes ou partagés depuis une autre app sont envoyés depuis ce compte.",
     "inboxOnlyDefault": "Boîte de réception : ce compte seulement",
-    "inboxOnlyDefaultHint": "La boîte unifiée et le démarrage de l’app n’affichent que ce compte au lieu de tous les comptes mélangés.",
+    "inboxOnlyDefaultHint": "Toutes les boîtes n’affiche que votre compte par défaut.",
     "senderName": "Expéditeur",
     "sentFrom": "Envoyé depuis Open Mailbox",
     "sentFromHint": "Ajoute cette ligne avec un lien vers openmailbox.eu sous votre signature. Vous pouvez toujours la retirer d’un message.",

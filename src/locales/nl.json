@@ -27,7 +27,7 @@
     "defaultAccount": "Standaardaccount",
     "defaultAccountHint": "Nieuwe berichten die je vanuit Alle inkomende schrijft of vanuit een andere app deelt, worden vanaf dit account verstuurd.",
     "inboxOnlyDefault": "Postvak toont alleen dit account",
-    "inboxOnlyDefaultHint": "Het samengevoegde postvak en het startscherm tonen alleen dit account in plaats van alle accounts door elkaar.",
+    "inboxOnlyDefaultHint": "Alle inkomende toont alleen je standaardaccount.",
     "senderName": "Afzender",
     "sentFrom": "Verzonden met Open Mailbox",
     "sentFromHint": "Voegt deze regel met een link naar openmailbox.eu toe onder je handtekening. Je kunt hem nog steeds uit een bericht verwijderen.",

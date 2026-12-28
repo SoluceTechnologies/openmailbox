@@ -27,7 +27,7 @@
     "defaultAccount": "Conta predefinida",
     "defaultAccountHint": "As novas mensagens escritas em Todas as caixas ou partilhadas a partir de outra app são enviadas a partir desta conta.",
     "inboxOnlyDefault": "Caixa de entrada só com esta conta",
-    "inboxOnlyDefaultHint": "A caixa unificada e o arranque da app mostram apenas esta conta em vez de todas misturadas.",
+    "inboxOnlyDefaultHint": "Todas as caixas mostra apenas a sua conta predefinida.",
     "senderName": "Remetente",
     "sentFrom": "Enviado a partir do Open Mailbox",
     "sentFromHint": "Adiciona esta linha com uma ligação para openmailbox.eu por baixo da sua assinatura. Pode sempre apagá-la de uma mensagem.",

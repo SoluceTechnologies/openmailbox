@@ -27,7 +27,7 @@
     "defaultAccount": "Account predefinito",
     "defaultAccountHint": "I nuovi messaggi scritti da Tutte le caselle o condivisi da un’altra app vengono inviati da questo account.",
     "inboxOnlyDefault": "Posta in arrivo solo per questo account",
-    "inboxOnlyDefaultHint": "La casella unificata e l’avvio dell’app mostrano solo questo account invece di tutti insieme.",
+    "inboxOnlyDefaultHint": "Tutte le caselle mostra solo il tuo account predefinito.",
     "senderName": "Mittente",
     "sentFrom": "Inviato da Open Mailbox",
     "sentFromHint": "Aggiunge questa riga con un link a openmailbox.eu sotto la tua firma. Puoi comunque eliminarla da un messaggio.",

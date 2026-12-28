@@ -27,7 +27,7 @@
     "defaultAccount": "Default Account",
     "defaultAccountHint": "New messages written from All Inboxes or shared from another app are sent from this account.",
     "inboxOnlyDefault": "Inbox shows only this account",
-    "inboxOnlyDefaultHint": "The unified inbox and the app start on this account alone instead of every account mixed together.",
+    "inboxOnlyDefaultHint": "All Inboxes shows only your default account.",
     "senderName": "Sender Name",
     "sentFrom": "Sent from Open Mailbox",
     "sentFromHint": "Adds this line with a link to openmailbox.eu under your signature. You can still delete it from a message.",
