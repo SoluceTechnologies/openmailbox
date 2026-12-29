@@ -41,6 +41,27 @@ X-AnonAddy-Original-Sender: hello@store.example\r\n\r\n";
 }
 
 #[test]
+fn inline_images_whose_identifiers_share_a_start_are_all_shown() {
+    let image = |identifier: &str, content: &str| {
+        format!(
+            "--b\r\nContent-Type: image/png\r\nContent-ID: <{identifier}>\r\nContent-Transfer-Encoding: base64\r\n\r\n{content}\r\n"
+        )
+    };
+    let html = "<img src=\"cid:image1\"><img src=\"cid:image10\"><img src=\"cid:image1\"><img src=\"cid:image12\">";
+    let raw = format!(
+        "From: a@example.com\r\nContent-Type: multipart/related; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n{html}\r\n{}{}--b--\r\n",
+        image("image1", "QUFB"),
+        image("image10", "QkJC"),
+    );
+    let rendered = render(raw.as_bytes()).unwrap();
+    let html = rendered.html.unwrap();
+    assert_eq!(html.matches("data:image/png;base64,QUFB\"").count(), 2);
+    assert_eq!(html.matches("data:image/png;base64,QkJC\"").count(), 1);
+    assert_eq!(html.matches("\"cid:image12\"").count(), 1);
+    assert!(rendered.attachments.is_empty());
+}
+
+#[test]
 fn summary_decodes_multi_byte_charsets() {
     let header = b"From: =?ISO-2022-JP?B?GyRCOzNFRBsoQiAbJEJCQE86GyhC?= <yamada@example.jp>\r\n\
 Subject: =?ISO-2022-JP?B?GyRCMnE1RCROJCpDTiRpJDsbKEI=?=\r\n\

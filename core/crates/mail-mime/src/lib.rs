@@ -24,6 +24,7 @@ pub use language::detect_language;
 
 const PREVIEW_LENGTH: usize = 180;
 const INLINE_IMAGE_LIMIT: usize = 2 * 1024 * 1024;
+const CONTENT_ID_SCHEME: &str = "cid:";
 
 static SANITIZER: LazyLock<ammonia::Builder<'static>> = LazyLock::new(|| {
     let mut builder = ammonia::Builder::default();
@@ -311,36 +312,72 @@ fn unsubscribe(message: &Message) -> Option<Unsubscribe> {
 
 fn embed_inline_images(
     message: &Message,
-    mut html: String,
+    html: String,
     inline_content_ids: &mut HashSet<String>,
 ) -> String {
-    for part in message.attachments() {
-        let Some(content_id) = part.content_id() else {
-            continue;
-        };
-        let reference = format!("cid:{content_id}");
-        if !html.contains(&reference) || part.decoded_len() > INLINE_IMAGE_LIMIT {
-            continue;
+    let images: Vec<(String, MessagePart)> = message
+        .attachments()
+        .filter(|part| part.decoded_len() <= INLINE_IMAGE_LIMIT)
+        .filter(|part| {
+            part.content_type()
+                .is_some_and(|content_type| content_type.ctype().eq_ignore_ascii_case("image"))
+        })
+        .filter_map(|part| Some((part.content_id()?.to_owned(), part)))
+        .collect();
+    let mut data_urls: HashMap<&String, String> = HashMap::new();
+    let mut embedded = String::with_capacity(html.len());
+    let mut rest = html.as_str();
+    while let Some(position) = rest.find(CONTENT_ID_SCHEME) {
+        let (before, reference) = rest.split_at(position);
+        let target = &reference[CONTENT_ID_SCHEME.len()..];
+        embedded.push_str(before);
+        let named = images
+            .iter()
+            .rev()
+            .filter(|(content_id, _)| names_content_id(target, content_id))
+            .max_by_key(|(content_id, _)| content_id.len());
+        match named {
+            Some((content_id, part)) => {
+                embedded.push_str(
+                    data_urls
+                        .entry(content_id)
+                        .or_insert_with(|| image_data_url(part)),
+                );
+                rest = &target[content_id.len()..];
+            }
+            None => {
+                embedded.push_str(CONTENT_ID_SCHEME);
+                rest = target;
+            }
         }
-        let Some(content_type) = part.content_type() else {
-            continue;
-        };
-        if !content_type.ctype().eq_ignore_ascii_case("image") {
-            continue;
-        }
-        let decoded = part.decoded();
-        let (mime_type, bytes) = match readable_png(&decoded) {
-            Some(png) => ("image/png".to_owned(), png),
-            None => (
-                format!("image/{}", content_type.subtype().unwrap_or("png")),
-                decoded.into_owned(),
-            ),
-        };
-        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-        html = html.replace(&reference, &format!("data:{mime_type};base64,{encoded}"));
-        inline_content_ids.insert(content_id.to_owned());
     }
-    html
+    embedded.push_str(rest);
+    inline_content_ids.extend(data_urls.into_keys().cloned());
+    embedded
+}
+
+fn names_content_id(target: &str, content_id: &str) -> bool {
+    target
+        .strip_prefix(content_id)
+        .is_some_and(|following| !following.starts_with(|next: char| next.is_ascii_alphanumeric()))
+}
+
+fn image_data_url(part: &MessagePart) -> String {
+    let decoded = part.decoded();
+    let (mime_type, bytes) = match readable_png(&decoded) {
+        Some(png) => ("image/png".to_owned(), png),
+        None => (
+            format!(
+                "image/{}",
+                part.content_type()
+                    .and_then(|content_type| content_type.subtype())
+                    .unwrap_or("png")
+            ),
+            decoded.into_owned(),
+        ),
+    };
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    format!("data:{mime_type};base64,{encoded}")
 }
 
 fn references_remote_content(html: &str) -> bool {
