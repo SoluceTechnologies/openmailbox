@@ -30,7 +30,6 @@ export interface TypographyProps extends TextProps {
   variant?: Variant;
   color?: Color | string;
   align?: Alignment;
-  inline?: boolean;
   nowrap?: boolean;
   weight?: TextStyle['fontWeight'];
   italic?: boolean;

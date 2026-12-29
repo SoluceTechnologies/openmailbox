@@ -13,9 +13,10 @@ import { core, makeEmail, makeMailbox } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockParams: { query?: string } = {};
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -70,6 +71,15 @@ describe('search screen', () => {
 
     const movedEmails = () => core.moveEmails.mock.calls.map(([emailIds, fromMailboxId]) => [emailIds, fromMailboxId]);
     const keywordedEmails = () => core.setKeywords.mock.calls.flatMap(([emailIds]) => emailIds);
+
+    it('opens the message that was found, not only its conversation', async () => {
+      renderWithProviders(<SearchScreen />);
+      fireEvent.press(await screen.findByText('Devis signé'));
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/thread/[threadId]',
+        params: { threadId: 'thread-7', mailboxId: 'mailbox-inbox', emailId: 'email-7' },
+      });
+    });
 
     it('archives only the selected messages of two accounts, each from its own mailbox', async () => {
       renderWithProviders(<SearchScreen />);

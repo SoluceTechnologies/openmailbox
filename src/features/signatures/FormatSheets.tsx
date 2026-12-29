@@ -7,10 +7,10 @@ import { ActionList, Sheet } from '@/ui/components';
 import { LinkPrompt } from './LinkPrompt';
 
 const SIZES = [
-  { key: 'small', px: 13, bold: false },
-  { key: 'normal', px: 15, bold: false },
-  { key: 'large', px: 18, bold: false },
-  { key: 'title', px: 22, bold: true },
+  { key: 'small', pixels: 13, bold: false },
+  { key: 'normal', pixels: 15, bold: false },
+  { key: 'large', pixels: 18, bold: false },
+  { key: 'title', pixels: 22, bold: true },
 ] as const;
 const PALETTES = {
   text: [
@@ -42,7 +42,7 @@ interface Props {
   link: string | null;
   accessoryId?: string;
   onClose: () => void;
-  onSize: (px: number, bold: boolean) => void;
+  onSize: (pixels: number, bold: boolean) => void;
   onColor: (kind: 'text' | 'highlight', hex: string) => void;
   onSaveLink: (url: string) => void;
   onRemoveLink: () => void;
@@ -60,7 +60,7 @@ export function FormatSheets({ panel, link, accessoryId, onClose, onSize, onColo
   return (
     <>
       <Sheet visible={panel === 'size'} onClose={onClose} title={t('signature.textSize')}>
-        <ActionList actions={SIZES.map(({ key, px, bold }) => ({ key, title: t(`signature.sizes.${key}`), onPress: () => after(() => onSize(px, bold)) }))} />
+        <ActionList actions={SIZES.map(({ key, pixels, bold }) => ({ key, title: t(`signature.sizes.${key}`), onPress: () => after(() => onSize(pixels, bold)) }))} />
       </Sheet>
       <Sheet visible={panel === 'text' || panel === 'highlight'} onClose={onClose} title={kind === 'highlight' ? t('signature.highlight') : t('signature.textColor')}>
         <View style={styles.swatches}>

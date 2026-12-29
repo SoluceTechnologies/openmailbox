@@ -41,7 +41,7 @@ pub struct Capabilities {
     pub preview: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MailboxStatus {
     pub messages: u32,
     pub unseen: u32,
@@ -369,9 +369,9 @@ fn since_query(since_millis: i64, older_uids: &[u32]) -> String {
         .unwrap_or_default()
         .format("%d-%b-%Y");
     if older_uids.is_empty() {
-        return format!("SINCE {date}");
+        return format!("UNDELETED SINCE {date}");
     }
-    format!("OR SINCE {date} UID {}", uid_set(older_uids))
+    format!("UNDELETED OR SINCE {date} UID {}", uid_set(older_uids))
 }
 
 pub fn uid_set(uids: &[u32]) -> String {
@@ -612,6 +612,11 @@ impl ImapConnection {
         let uids =
             search_complete(&mut self.session, since_query(since_millis, older_uids)).await?;
         Ok(uids.into_iter().collect())
+    }
+
+    pub async fn count_unseen_deleted(&mut self) -> Result<u32> {
+        let uids = search_complete(&mut self.session, "UNSEEN DELETED".into()).await?;
+        Ok(uids.len() as u32)
     }
 
     pub async fn fetch_summaries(&mut self, uids: &[u32]) -> Result<Vec<FetchedSummary>> {
@@ -906,11 +911,55 @@ async fn search_complete<T>(
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
-    let uids = timed(session.uid_search(query)).await?;
-    if uids.is_empty() {
-        timed_within(NOOP_TIMEOUT, session.noop()).await?;
+    timed(search_uids(session, query)).await
+}
+
+async fn search_uids<T>(
+    session: &mut async_imap::Session<T>,
+    query: String,
+) -> std::result::Result<std::collections::HashSet<u32>, async_imap::error::Error>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    use async_imap::error::Error as ImapError;
+    use async_imap::imap_proto::{MailboxDatum, Response};
+
+    let tag = session.run_command(format!("UID SEARCH {query}")).await?;
+    let mut uids = std::collections::HashSet::new();
+    loop {
+        let response = session
+            .read_response()
+            .await?
+            .ok_or(ImapError::ConnectionLost)?;
+        match response.parsed() {
+            Response::MailboxData(MailboxDatum::Search(found)) => uids.extend(found),
+            Response::Done {
+                tag: done,
+                status,
+                outcome,
+            } if *done == tag => return accepted(status, outcome).map(|()| uids),
+            _ => {}
+        }
     }
-    Ok(uids)
+}
+
+fn accepted(
+    status: &async_imap::imap_proto::Status,
+    outcome: &async_imap::imap_proto::Outcome<'_>,
+) -> std::result::Result<(), async_imap::error::Error> {
+    use async_imap::error::Error as ImapError;
+    use async_imap::imap_proto::Status;
+
+    let information = outcome
+        .information
+        .as_deref()
+        .unwrap_or_default()
+        .to_owned();
+    match status {
+        Status::Ok => Ok(()),
+        Status::No => Err(ImapError::No(information)),
+        _ => Err(ImapError::Bad(information)),
+    }
 }
 
 async fn fetch_summaries_with_preview<T>(
@@ -921,7 +970,7 @@ where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
     use async_imap::error::Error as ImapError;
-    use async_imap::imap_proto::{Response, Status};
+    use async_imap::imap_proto::Response;
 
     let tag = session
         .run_command(format!(
@@ -943,18 +992,7 @@ where
                 tag: done,
                 status,
                 outcome,
-            } if *done == tag => {
-                let information = outcome
-                    .information
-                    .as_deref()
-                    .unwrap_or_default()
-                    .to_owned();
-                return match status {
-                    Status::Ok => Ok(summaries),
-                    Status::No => Err(ImapError::No(information)),
-                    _ => Err(ImapError::Bad(information)),
-                };
-            }
+            } if *done == tag => return accepted(status, outcome).map(|()| summaries),
             _ => {}
         }
     }
@@ -1130,7 +1168,7 @@ where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
     use async_imap::error::Error as ImapError;
-    use async_imap::imap_proto::{Response, Status};
+    use async_imap::imap_proto::Response;
 
     let mailbox = format!(
         "\"{}\"",
@@ -1157,18 +1195,7 @@ where
                 tag: done,
                 status,
                 outcome,
-            } if *done == tag => {
-                let information = outcome
-                    .information
-                    .as_deref()
-                    .unwrap_or_default()
-                    .to_owned();
-                return match status {
-                    Status::Ok => Ok(()),
-                    Status::No => Err(ImapError::No(information)),
-                    _ => Err(ImapError::Bad(information)),
-                };
-            }
+            } if *done == tag => return accepted(status, outcome),
             _ => {}
         }
     }

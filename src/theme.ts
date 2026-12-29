@@ -1,7 +1,6 @@
 import type { TextStyle } from 'react-native';
 import { DefaultTheme } from 'expo-router';
 
-export type ColorScheme = 'light' | 'dark';
 
 export interface ThemeFontStyle {
   fontFamily: string;

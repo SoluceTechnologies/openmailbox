@@ -131,4 +131,14 @@ describe('settings store', () => {
     await useSettingsStore.persist.rehydrate();
     expect(useSettingsStore.getState().translationEnabled).toBe(false);
   });
+
+  it('deletes on message swipe by default, keeps it for older stores, and persists changes', async () => {
+    expect(useSettingsStore.getState().readerSwipe).toBe('delete');
+    storage.set('settings-store', JSON.stringify({ state: { silencedAccountIds: [] }, version: 1 }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().readerSwipe).toBe('delete');
+    useSettingsStore.getState().setReaderSwipe('archive');
+    expect(JSON.parse(storage.getString('settings-store') ?? '{}').state.readerSwipe).toBe('archive');
+    useSettingsStore.setState({ readerSwipe: 'delete' });
+  });
 });

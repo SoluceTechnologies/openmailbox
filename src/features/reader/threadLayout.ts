@@ -6,7 +6,7 @@ export type ThreadItem =
 
 const PINNED_TAIL = 3;
 
-export function openingState(emails: EmailSummary[]) {
+export function openingState(emails: EmailSummary[], openedId?: string) {
   const pinned = new Set<string>();
   const expanded = new Set<string>();
   if (emails.length === 0) return { expanded, pinned, target: undefined };
@@ -21,8 +21,13 @@ export function openingState(emails: EmailSummary[]) {
     if (index === 0 || index >= emails.length - PINNED_TAIL) pinned.add(email.id);
   }
   if (firstUnreadId !== undefined) expanded.add(firstUnreadId);
-  expanded.add(latestId);
-  return { expanded, pinned, target: firstUnreadId ?? latestId };
+  const opened = emails.find((email) => email.id === openedId);
+  if (opened === undefined) expanded.add(latestId);
+  if (openedId !== undefined) {
+    expanded.add(openedId);
+    pinned.add(openedId);
+  }
+  return { expanded, pinned, target: opened?.isSeen ? opened.id : (firstUnreadId ?? latestId) };
 }
 
 export function layoutThread(

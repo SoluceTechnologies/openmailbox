@@ -11,6 +11,7 @@ import { MessageBody } from '@/features/reader/components/MessageBody';
 import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
 
@@ -24,7 +25,7 @@ const reanimated = jest.requireMock<{ withTiming: (target: number, config?: obje
 const { swipeableMethods } = jest.requireMock<{ swipeableMethods: { close: jest.Mock } }>('react-native-gesture-handler/ReanimatedSwipeable');
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-let mockParams: { threadId: string; mailboxId: string; unified?: string } = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
+let mockParams: { threadId: string; mailboxId: string; emailId?: string; unified?: string } = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
 let mockFocused = true;
 let mockNativeChrome = false;
 jest.mock('@/ui/nativeChrome', () => ({
@@ -88,6 +89,7 @@ describe('reader', () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox' };
     mockFocused = true;
     useUndoStore.setState({ entry: null });
+    useSettingsStore.setState({ readerSwipe: 'delete' });
     queryClient.clear();
     queryClient.setQueryData(queryKeys.mailboxes, [
       makeMailbox(),
@@ -138,6 +140,30 @@ describe('reader', () => {
     expect(Destination.Archive.instanceOf(destination)).toBe(true);
     expect(hold).toBe(5000);
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('archives the thread from a message card swipe and goes back to the list', async () => {
+    useSettingsStore.setState({ readerSwipe: 'archive' });
+    core.moveThread.mockResolvedValue({ emailIds: ['email-1', 'email-2'], targetMailboxId: 'mailbox-archive' });
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const [header] = screen.getAllByHintText('Shows the full message');
+    await act(async () => fireEvent(header, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } }));
+    const [, , destination, hold] = core.moveThread.mock.calls[0];
+    expect(Destination.Archive.instanceOf(destination)).toBe(true);
+    expect(hold).toBe(UNDO_HOLD_MS);
+    expect(useUndoStore.getState().entry?.label).toBe('Archived');
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('stays in the thread when archiving from a message card fails', async () => {
+    useSettingsStore.setState({ readerSwipe: 'archive' });
+    core.moveThread.mockRejectedValue(new Error('offline'));
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const [header] = screen.getAllByHintText('Shows the full message');
+    await act(async () => fireEvent(header, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } }));
+    expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
   it('draws the sender in More with the shape of the latest message category', async () => {
@@ -471,6 +497,28 @@ describe('reader', () => {
     cardProps().forEach((props, index) => expect(props).toBe(before[index]));
   });
 
+  it('opens the message that was tapped even when a later reply of mine follows it', async () => {
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', emailId: 'email-1' };
+    core.threadEmails.mockResolvedValue([FIRST, { ...REPLY, isSeen: true }]);
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    expect(screen.queryByText('Bonjour à tous.')).toBeNull();
+    expect(screen.getByText('Jeudi me convient.')).toBeOnTheScreen();
+    expect(screen.UNSAFE_getAllByType(MessageBody.type)).toHaveLength(1);
+  });
+
+  it('expands and marks read the message of a notification that syncs after the conversation opened', async () => {
+    const LATE = makeEmail({ id: 'email-3', from: [{ name: 'Paul Girard', email: 'paul@example.org' }], isSeen: false, preview: 'Je confirme.' });
+    mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-inbox', emailId: 'email-3' };
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    core.threadEmails.mockResolvedValue([FIRST, REPLY, LATE]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['thread'] }));
+    await screen.findByText('Paul Girard');
+    expect(screen.queryByText('Je confirme.')).toBeNull();
+    await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
+  });
+
   it('opens on fresh messages instead of a stale cached conversation', async () => {
     queryClient.setQueryData(queryKeys.thread('thread-1', 'mailbox-inbox'), [FIRST]);
     await queryClient.invalidateQueries({ queryKey: ['thread'], refetchType: 'none' });
@@ -547,6 +595,14 @@ describe('reader', () => {
     fireEvent.press(screen.getByText('Paul Girard'));
 
     await waitFor(() => expect(core.setKeywords).toHaveBeenCalledWith(['email-3'], [Keyword.Seen], []));
+  });
+
+  it('keeps delete last in the Android reader bar', async () => {
+    renderWithProviders(<ThreadScreen />);
+    await screen.findByText('Nadia Benali');
+    const barLabels = ['Move…', 'Flag', 'Reply', 'More', 'Delete'];
+    const shown = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
+    expect(shown.filter((label) => barLabels.includes(label)).slice(-barLabels.length)).toEqual(barLabels);
   });
 
   it('reads, flags and deletes the conversation in every inbox when opened from All Inboxes', async () => {

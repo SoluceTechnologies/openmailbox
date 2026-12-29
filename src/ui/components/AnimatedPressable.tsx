@@ -30,7 +30,7 @@ function AnimatedPressable({
   ...rest
 }: AnimatedPressableProps) {
   const scale = useSharedValue(1);
-  const reduceMotion = useSettingsStore((s) => s.reduceMotion);
+  const reduceMotion = useSettingsStore((state) => state.reduceMotion);
 
   const shouldAnimate = animated && !reduceMotion;
 
@@ -42,14 +42,14 @@ function AnimatedPressable({
     <AnimatedPressableBase
       {...rest}
       style={[rest.style as object, animatedStyle]}
-      onPressIn={(e) => {
+      onPressIn={(event) => {
         if (shouldAnimate) scale.value = withTiming(scaleTo, { duration: 100 });
         if (hapticFeedback) haptic(hapticFeedback);
-        onPressIn?.(e);
+        onPressIn?.(event);
       }}
-      onPressOut={(e) => {
+      onPressOut={(event) => {
         if (shouldAnimate) scale.value = withTiming(1, { duration: 100 });
-        onPressOut?.(e);
+        onPressOut?.(event);
       }}
     >
       {children}

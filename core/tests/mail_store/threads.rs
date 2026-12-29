@@ -207,7 +207,7 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
     store
         .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
         .unwrap();
-    store.set_mailbox_counts(inbox, 1, 1).unwrap();
+    store.set_mailbox_counts(inbox, 1, 1, 0).unwrap();
     let thread = store
         .list_threads(ThreadScope::Mailbox(inbox), &unread_only(), None, None, 10)
         .unwrap()
@@ -270,6 +270,110 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
             .len(),
         1
     );
+}
+
+fn replying_to(uid: u32, message_id: &str, parent: &str, received_at: i64) -> FetchedMessage {
+    let mut reply = message(uid, message_id, &[], received_at, true);
+    reply.headers.in_reply_to = Some(parent.into());
+    reply
+}
+
+fn conversation_sizes(store: &Store, mailbox_id: i64) -> Vec<u32> {
+    store
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads
+        .iter()
+        .map(|thread| thread.message_count)
+        .collect()
+}
+
+#[test]
+fn a_reply_that_only_names_its_parent_joins_the_conversation_in_any_order() {
+    let messages = [
+        message(1, "m1@x", &[], 1_000, true),
+        message(2, "m2@x", &["m1@x"], 2_000, true),
+        replying_to(3, "m3@x", "m2@x", 3_000),
+        replying_to(4, "m4@x", "m3@x", 4_000),
+    ];
+    for order in [
+        [0, 1, 2, 3],
+        [3, 2, 1, 0],
+        [2, 0, 3, 1],
+        [3, 0, 1, 2],
+        [1, 3, 0, 2],
+    ] {
+        let (store, _directory, inbox, _) = setup();
+        for index in order {
+            store
+                .insert_messages("alice", inbox, &[messages[index].clone()])
+                .unwrap();
+        }
+        assert_eq!(conversation_sizes(&store, inbox), [4], "{order:?}");
+    }
+}
+
+#[test]
+fn a_conversation_started_by_its_replies_keeps_its_identifier() {
+    let (store, _directory, inbox, _) = setup();
+    let listed = |store: &Store| {
+        store
+            .list_threads(
+                ThreadScope::Mailbox(inbox),
+                &ThreadFilter::default(),
+                None,
+                None,
+                10,
+            )
+            .unwrap()
+            .threads[0]
+            .thread_id
+    };
+    store
+        .insert_messages("alice", inbox, &[replying_to(3, "m3@x", "m2@x", 3_000)])
+        .unwrap();
+    let opened = listed(&store);
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(2, "m2@x", &["m1@x"], 2_000, true)],
+        )
+        .unwrap();
+    assert_eq!(listed(&store), opened);
+}
+
+#[test]
+fn unrelated_messages_stay_in_their_own_conversations() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, true),
+                message(2, "b@x", &[], 2_000, true),
+                replying_to(3, "c@x", "unknown@x", 3_000),
+            ],
+        )
+        .unwrap();
+    assert_eq!(conversation_sizes(&store, inbox), [1, 1, 1]);
+}
+
+#[test]
+fn a_reply_that_only_names_its_parent_passes_it_on() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages("alice", inbox, &[replying_to(3, "m3@x", "m2@x", 3_000)])
+        .unwrap();
+    let email_id = store.search("subj", 10, &[]).unwrap()[0].email.id;
+    assert_eq!(store.reply_context(email_id).unwrap().references, ["m2@x"]);
 }
 
 #[test]
@@ -409,7 +513,7 @@ fn a_flag_change_and_its_operation_are_written_together() {
     store
         .insert_messages("alice", inbox, &[message(1, "a@x", &[], 1_000, false)])
         .unwrap();
-    store.set_mailbox_counts(inbox, 1, 1).unwrap();
+    store.set_mailbox_counts(inbox, 1, 1, 0).unwrap();
     let email_id = latest_email_in(&store, inbox);
 
     let refused = store.set_keywords_and_enqueue(
@@ -476,6 +580,99 @@ fn a_flag_set_on_any_copy_of_a_message_is_kept() {
     store.remove_uids(trash, &[9]).unwrap();
     store.update_flags(inbox, &[(1, Flags::default())]).unwrap();
     assert_eq!(unread(&store), 1);
+}
+
+#[test]
+fn messages_sharing_an_identifier_in_a_mailbox_are_all_kept() {
+    let (store, _directory, inbox, _) = setup();
+    let direct = message(1, "same@x", &[], 1_000, true);
+    let from_a_list = message(2, "same@x", &[], 2_000, false);
+    store
+        .insert_messages("alice", inbox, &[direct.clone(), from_a_list.clone()])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[from_a_list, direct])
+        .unwrap();
+    let mut uids = store.local_uids(inbox).unwrap();
+    uids.sort_unstable();
+    assert_eq!(uids, [1, 2]);
+    let page = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap();
+    assert_eq!(page.threads.len(), 1);
+    assert_eq!(page.threads[0].message_count, 2);
+    assert_eq!(page.threads[0].unread_count, 1);
+
+    store.remove_uids(inbox, &[2]).unwrap();
+    assert_eq!(store.local_uids(inbox).unwrap(), [1]);
+}
+
+#[test]
+fn copies_of_messages_sharing_an_identifier_pair_up_by_date() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "same@x", &[], 1_000, true),
+                message(2, "same@x", &[], 2_000, true),
+            ],
+        )
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "same@x", &[], 2_000, true)])
+        .unwrap();
+    store.remove_uids(inbox, &[2]).unwrap();
+    let kept = store.search("subj", 10, &[]).unwrap();
+    assert_eq!(kept.len(), 2);
+    store.remove_uids(trash, &[9]).unwrap();
+    let kept = store.search("subj", 10, &[]).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].email.received_at, 1_000);
+}
+
+#[test]
+fn a_sent_message_also_filed_by_the_server_is_shown_once() {
+    let (store, _directory, _, _) = setup();
+    let mailbox = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role: Some(role),
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                mailbox("INBOX", MailboxRole::Inbox),
+                mailbox("Sent", MailboxRole::Sent),
+            ],
+        )
+        .unwrap();
+    let sent = store
+        .mailbox_by_role("alice", MailboxRole::Sent)
+        .unwrap()
+        .unwrap()
+        .id;
+    store
+        .insert_messages(
+            "alice",
+            sent,
+            &[
+                message(1, "mine@x", &[], 1_000, true),
+                message(2, "mine@x", &[], 1_500, true),
+            ],
+        )
+        .unwrap();
+    assert_eq!(store.local_uids(sent).unwrap().len(), 1);
 }
 
 #[test]
@@ -1738,4 +1935,14 @@ fn without_folders_in_all_inboxes_the_inbox_rows_are_listed_as_before() {
             (inbox, "Subject 1".to_string())
         ]
     );
+}
+
+#[test]
+fn counts_from_the_server_do_not_undo_a_change_made_while_it_answered() {
+    let (store, _directory, inbox, _) = setup();
+    store.set_mailbox_counts(inbox, 3, 3, 0).unwrap();
+    let known_unread = store.mailbox(inbox).unwrap().unread_count;
+    store.set_mailbox_counts(inbox, 3, 2, known_unread).unwrap();
+    assert!(!store.set_mailbox_counts(inbox, 3, 3, known_unread).unwrap());
+    assert_eq!(store.mailbox(inbox).unwrap().unread_count, 2);
 }

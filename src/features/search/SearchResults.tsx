@@ -159,7 +159,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
 
   const open = useCallback(
     (thread: ThreadSummary) =>
-      router.push({ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId } }),
+      router.push({ pathname: '/thread/[threadId]', params: { threadId: thread.threadId, mailboxId: thread.mailboxId, emailId: thread.latest.id } }),
     [router],
   );
 

@@ -278,13 +278,14 @@ impl Store {
         mailbox_id: i64,
         total_count: u32,
         unread_count: u32,
+        known_unread_count: u32,
     ) -> Result<bool> {
         self.write(|transaction| {
             let changed = transaction
                 .execute(
                     "UPDATE mailbox SET total_count = ?2, unread_count = ?3
-                     WHERE id = ?1 AND (total_count != ?2 OR unread_count != ?3)",
-                    params![mailbox_id, total_count, unread_count],
+                     WHERE id = ?1 AND unread_count = ?4 AND (total_count != ?2 OR unread_count != ?3)",
+                    params![mailbox_id, total_count, unread_count, known_unread_count],
                 )
                 .storage()?;
             Ok(changed > 0)

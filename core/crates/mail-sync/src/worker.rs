@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
@@ -9,7 +9,7 @@ use mail_model::{
     RenderedBody, Result, ServerKind, SyncErrorKind, SyncStatus, now_millis,
 };
 use mail_store::{MailboxSyncState, Store};
-use proto_imap::{ImapConnection, uid_set};
+use proto_imap::{ImapConnection, MailboxStatus, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::certificates::{
@@ -90,6 +90,7 @@ pub struct Worker {
     last_status: Option<SyncStatus>,
     synced_at: Option<i64>,
     operations_paused_until: i64,
+    deleted_unread: HashMap<i64, (MailboxStatus, u32)>,
 }
 
 impl Worker {
@@ -122,6 +123,7 @@ impl Worker {
             last_status: None,
             synced_at: None,
             operations_paused_until: 0,
+            deleted_unread: HashMap::new(),
         }
     }
 
@@ -566,6 +568,35 @@ impl Worker {
         Ok(())
     }
 
+    async fn count_unread(
+        &mut self,
+        mailbox: &Mailbox,
+        status: &MailboxStatus,
+        flags_due: bool,
+    ) -> Result<u32> {
+        if status.unseen == 0 {
+            return Ok(0);
+        }
+        let flags_tracked = status.highest_modseq.is_some() || !flags_due;
+        if let Some((counted, deleted)) = self.deleted_unread.get(&mailbox.id)
+            && flags_tracked
+            && counted == status
+        {
+            return Ok(status.unseen.saturating_sub(*deleted));
+        }
+        let deleted = match self
+            .with_imap(Some(&mailbox.remote_name), async |connection| {
+                connection.count_unseen_deleted().await
+            })
+            .await
+        {
+            Err(Error::Server(_)) => 0,
+            deleted => deleted?,
+        };
+        self.deleted_unread.insert(mailbox.id, (*status, deleted));
+        Ok(status.unseen.saturating_sub(deleted))
+    }
+
     async fn sync_mailbox(
         &mut self,
         mailbox: &Mailbox,
@@ -573,6 +604,7 @@ impl Worker {
         page: Option<usize>,
     ) -> Result<bool> {
         let remote_name = mailbox.remote_name.as_str();
+        let known_unread = self.store.mailbox(mailbox.id)?.unread_count;
         let (status, condstore) = self
             .with_imap(None, async |connection| {
                 Ok((
@@ -581,24 +613,24 @@ impl Worker {
                 ))
             })
             .await?;
+        let state = self.store.mailbox_sync_state(mailbox.id)?;
+        let flags_due = force
+            || state
+                .synced_at
+                .is_none_or(|at| now_millis() - at >= FLAG_RESYNC_INTERVAL_MS);
+        let unread = self.count_unread(mailbox, &status, flags_due).await?;
         if self
             .store
-            .set_mailbox_counts(mailbox.id, status.messages, status.unseen)?
+            .set_mailbox_counts(mailbox.id, status.messages, unread, known_unread)?
         {
             self.events.mailboxes_changed([mailbox.id]);
         }
-        let state = self.store.mailbox_sync_state(mailbox.id)?;
         let mut window_start = state
             .sync_since
             .unwrap_or_else(|| now_millis() - SYNC_WINDOW_MS);
         let flags_unchanged = match (condstore, status.highest_modseq) {
             (true, Some(modseq)) => state.highest_modseq == Some(modseq),
-            _ => {
-                !force
-                    && state
-                        .synced_at
-                        .is_some_and(|at| now_millis() - at < FLAG_RESYNC_INTERVAL_MS)
-            }
+            _ => !flags_due,
         };
         let unchanged = state.synced_at.is_some()
             && status.uid_next.is_some()
@@ -705,10 +737,16 @@ impl Worker {
         let mut changed = !removed.is_empty();
         if !local_changes_pending {
             changed |= self.store.update_flags(mailbox.id, &updates)?;
-            changed |= self
+            match self
                 .confirm_moved_in(mailbox, &local_uids, &server_uids)
-                .await?;
-            changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
+                .await
+            {
+                Err(Error::Server(_)) => {}
+                confirmed => {
+                    changed |= confirmed?;
+                    changed |= self.store.clear_unconfirmed_links(mailbox.id)?;
+                }
+            }
         }
         self.store.save_mailbox_sync_state(
             mailbox.id,

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Dimensions } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -133,5 +133,72 @@ describe('HtmlBody translation', () => {
     act(() => page().onLoadEnd());
 
     expect(injectJavaScript).toHaveBeenCalledWith(applyTranslationsScript(['Hello world']));
+  });
+});
+
+describe('HtmlBody zoom', () => {
+  const onZoomChange = jest.fn();
+  beforeEach(() => jest.clearAllMocks());
+
+  const show = (bodyHeight: number) => {
+    render(
+      <ThemeProvider value={lightTheme}>
+        <HtmlBody html="<p>Small text</p>" allowRemoteContent={false} onZoomChange={onZoomChange} />
+      </ThemeProvider>,
+    );
+    fireEvent(screen.root, 'layout', { nativeEvent: { layout: { width: 320, height: 120 } } });
+    send(String(bodyHeight));
+  };
+  const page = () => screen.getByTestId('web-view').props;
+  const send = (data: string) => act(() => page().onMessage({ nativeEvent: { data } }));
+
+  it('pinches in place on both platforms, without zoom buttons', () => {
+    show(480);
+    expect(page().setBuiltInZoomControls).toBe(true);
+    expect(page().setDisplayZoomControls).toBe(false);
+    expect(page().bounces).toBe(false);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('leaves scrolling to the screen until the mail is zoomed', () => {
+    show(480);
+    expect(page().nestedScrollEnabled).toBe(false);
+    send('zoom:2:0');
+    expect(page().nestedScrollEnabled).toBe(true);
+    send('zoom:1:0');
+    expect(page().nestedScrollEnabled).toBe(false);
+    expect(onZoomChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('grows a short mail while it is zoomed, and gives the room back', () => {
+    show(300);
+    send('zoom:2:100');
+    expect(screen.root).toHaveStyle({ height: 500 });
+    send('zoom:1:0');
+    expect(screen.root).toHaveStyle({ height: 300 });
+  });
+
+  it('never grows a mail past the window, nor resizes one that already fills it', () => {
+    const windowHeight = Dimensions.get('window').height;
+    show(windowHeight - 100);
+    send('zoom:4:0');
+    expect(screen.root).toHaveStyle({ height: windowHeight });
+    send(String(windowHeight + 900));
+    expect(screen.root).toHaveStyle({ height: windowHeight + 900 });
+  });
+
+  it('starts at its own size again when the page reloads', () => {
+    show(300);
+    send('zoom:2:0');
+    act(() => page().onLoadStart());
+    expect(screen.root).toHaveStyle({ height: 300 });
+    expect(onZoomChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('gives the swipe back when a zoomed message is collapsed', () => {
+    show(300);
+    send('zoom:2:0');
+    screen.unmount();
+    expect(onZoomChange).toHaveBeenLastCalledWith(false);
   });
 });

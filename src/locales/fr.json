@@ -381,6 +381,7 @@
     "reading": "Lecture",
     "swipe": "Options de balayage",
     "swipeHint": "Un balayage complet lance l’action la plus à l’extérieur. Dans les comptes sans boîte Archives, Archiver place le message dans la corbeille.",
+    "readerSwipe": "Glisser dans un message",
     "swipeLeft": "Balayer vers la gauche",
     "swipeMove": "Déplacer",
     "swipeNone": "Aucune",

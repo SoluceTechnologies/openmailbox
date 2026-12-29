@@ -9,6 +9,7 @@ dayjs.extend(localizedFormat);
 export type TimeFormat = 'system' | '12h' | '24h';
 
 const ENGLISH_FORMATS = { LT: 'h:mm A', LLL: 'MMMM D, YYYY h:mm A' };
+const FINNISH_REMINDER_DAY = 'dd D.M. [klo]';
 const CLOCKS = { '12h': 'h:mm A', '24h': 'HH:mm' };
 
 let clock: '12h' | '24h' | null = null;
@@ -47,7 +48,8 @@ export function formatReminderTime(timestamp: number): string {
   const time = date.format(localized('LT'));
   if (date.isSame(today, 'day')) return time;
   if (date.isSame(today.add(1, 'day'), 'day')) return `${i18n.t('dates.tomorrow')} ${time}`;
-  return `${capitalize(date.format('ddd D MMM'))} ${time}`;
+  const day = dayjs.locale() === 'fi' ? date.format(FINNISH_REMINDER_DAY) : capitalize(date.format('ddd D MMM'));
+  return `${day} ${time}`;
 }
 
 export function formatFullDate(timestamp: number): string {

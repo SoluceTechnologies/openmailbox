@@ -31,8 +31,8 @@ fn visible_plain_text(text: &str) -> String {
         .lines()
         .filter(|line| !line.trim_start().starts_with('>'))
     {
-        sample.push_str(line);
-        sample.push('\n');
+        push_visible(&mut sample, line);
+        push_visible(&mut sample, " ");
         if sample.len() >= SAMPLE_LENGTH {
             break;
         }
@@ -69,9 +69,43 @@ fn visible_html_text(html: &str) -> String {
             }
             _ => {}
         }
-        sample.push(' ');
+        push_visible(&mut sample, " ");
     }
     sample
+}
+
+fn is_invisible(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+    )
+}
+
+pub(crate) fn visible_word(word: &str) -> Option<&str> {
+    let shapes_text = |character| matches!(character, '\u{fe00}'..='\u{fe0f}');
+    word.chars()
+        .any(|character| !is_invisible(character))
+        .then(|| word.trim_matches(|character| is_invisible(character) && !shapes_text(character)))
+}
+
+fn push_visible(sample: &mut String, text: &str) {
+    for character in text.chars().filter(|character| !is_invisible(*character)) {
+        if !character.is_whitespace() {
+            sample.push(character);
+        } else if !sample.is_empty() && !sample.ends_with(' ') {
+            sample.push(' ');
+        }
+    }
 }
 
 fn push_text(sample: &mut String, text: &str, hidden: bool) {
@@ -80,7 +114,7 @@ fn push_text(sample: &mut String, text: &str, hidden: bool) {
     }
     let mut rest = text;
     while let Some(ampersand) = rest.find('&') {
-        sample.push_str(&rest[..ampersand]);
+        push_visible(sample, &rest[..ampersand]);
         rest = &rest[ampersand..];
         match rest[1..]
             .bytes()
@@ -88,10 +122,8 @@ fn push_text(sample: &mut String, text: &str, hidden: bool) {
             .position(|byte| byte == b';')
         {
             Some(length) if length > 0 => {
-                match decode_entity(&rest[1..1 + length]) {
-                    Some(decoded) => sample.push(decoded),
-                    None => sample.push(' '),
-                }
+                let decoded = decode_entity(&rest[1..1 + length]).unwrap_or(' ');
+                push_visible(sample, decoded.encode_utf8(&mut [0; 4]));
                 rest = &rest[length + 2..];
             }
             _ => {
@@ -100,7 +132,7 @@ fn push_text(sample: &mut String, text: &str, hidden: bool) {
             }
         }
     }
-    sample.push_str(rest);
+    push_visible(sample, rest);
 }
 
 fn decode_entity(name: &str) -> Option<char> {

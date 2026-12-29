@@ -149,6 +149,6 @@ export async function dismissReadNotifications(): Promise<void> {
 
 export function notificationRoute(data: NotificationData): Href {
   return data.threadId && data.mailboxId
-    ? { pathname: '/thread/[threadId]', params: { threadId: data.threadId, mailboxId: data.mailboxId } }
+    ? { pathname: '/thread/[threadId]', params: { threadId: data.threadId, mailboxId: data.mailboxId, ...(data.emailId ? { emailId: data.emailId } : {}) } }
     : `/mailbox/${UNIFIED_SCOPE}`;
 }

@@ -130,7 +130,3 @@ export function useSearch(query: string, mailboxIds: string[] = EMPTY_IDS) {
     placeholderData: (previous) => (trimmed.length > 1 ? previous : undefined),
   });
 }
-
-export function useAccountSyncStatus(accountId: string | undefined) {
-  return useSyncStore((state) => (accountId ? state.statuses[accountId] : undefined));
-}

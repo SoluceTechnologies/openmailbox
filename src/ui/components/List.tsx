@@ -21,14 +21,14 @@ function List({ children, radius = 16, ignoreBorder = false, style }: ListProps)
         style,
       ]}
     >
-      {items.map((child, i) => {
-        const itemKey = React.isValidElement(child) ? child.key : i;
+      {items.map((child, index) => {
+        const itemKey = React.isValidElement(child) ? child.key : index;
 
         return (
           <View
             key={itemKey}
             style={
-              !ignoreBorder && i < items.length - 1
+              !ignoreBorder && index < items.length - 1
                 ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }
                 : undefined
             }

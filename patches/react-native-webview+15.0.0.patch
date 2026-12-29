@@ -1,0 +1,69 @@
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+index 80c6803..f14ae43 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+@@ -77,6 +77,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+     private OnScrollDispatchHelper mOnScrollDispatchHelper;
+     protected boolean hasScrollEvent = false;
+     protected boolean nestedScrollEnabled = false;
++    private float touchStartX;
++    private float touchStartY;
+     protected ProgressChangedFilter progressChangedFilter;
+ 
+     /**
+@@ -124,12 +126,27 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+ 
+     @Override
+     public boolean onTouchEvent(MotionEvent event) {
+-        if (this.nestedScrollEnabled) {
++        if (event.getPointerCount() > 1) {
+             requestDisallowInterceptTouchEvent(true);
++        } else if (this.nestedScrollEnabled) {
++            requestDisallowInterceptTouchEvent(canScrollAlong(event));
+         }
+         return super.onTouchEvent(event);
+     }
+ 
++    private boolean canScrollAlong(MotionEvent event) {
++        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
++            touchStartX = event.getX();
++            touchStartY = event.getY();
++            return true;
++        }
++        float distanceX = touchStartX - event.getX();
++        float distanceY = touchStartY - event.getY();
++        return Math.abs(distanceX) > Math.abs(distanceY)
++            ? canScrollHorizontally((int) Math.signum(distanceX))
++            : canScrollVertically((int) Math.signum(distanceY));
++    }
++
+     @Override
+     protected void onSizeChanged(int w, int h, int ow, int oh) {
+         super.onSizeChanged(w, h, ow, oh);
+diff --git a/node_modules/react-native-webview/apple/RNCWebViewImpl.m b/node_modules/react-native-webview/apple/RNCWebViewImpl.m
+index 3890426..1955d04 100644
+--- a/node_modules/react-native-webview/apple/RNCWebViewImpl.m
++++ b/node_modules/react-native-webview/apple/RNCWebViewImpl.m
+@@ -1057,11 +1057,21 @@ RCTAutoInsetsProtocol>
+ }
+ 
+ #if !TARGET_OS_OSX
++- (void)scrollViewWillBeginZooming:(UIScrollView *)scrollView withView:(UIView *)view
++{
++  scrollView.scrollEnabled = YES;
++}
++
++- (void)scrollViewDidEndZooming:(UIScrollView *)scrollView withView:(UIView *)view atScale:(CGFloat)scale
++{
++  scrollView.scrollEnabled = _scrollEnabled || scale > scrollView.minimumZoomScale * 1.02;
++}
++
+ // UIScrollViewDelegate method
+ - (void)scrollViewDidScroll:(UIScrollView *)scrollView
+ {
+   // Don't allow scrolling the scrollView.
+-  if (!_scrollEnabled) {
++  if (!scrollView.scrollEnabled) {
+     scrollView.bounds = _webView.bounds;
+   }
+   else if (_onScroll != nil) {

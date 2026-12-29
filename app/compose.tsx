@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Alert, InputAccessoryView, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useTheme } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 import { HStack, Host, Image, Menu, Picker, Text } from '@expo/ui/swift-ui';
 import { foregroundStyle, frame, lineLimit, tag } from '@expo/ui/swift-ui/modifiers';
@@ -12,6 +13,7 @@ import { Destination, type Draft } from '@openmailbox/mail-core';
 import { saveDraft, sendDraft } from '@/core/actions';
 import { useAccounts, useBody, useThreadEmails } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
+import { describeCoreError } from '@/features/accounts/coreErrors';
 import { canAdd, forwardedAttachments, pickAttachments, type ComposerAttachment } from '@/features/composer/attachments';
 import { AttachmentList } from '@/features/composer/components/AttachmentList';
 import { RecipientField } from '@/features/composer/components/RecipientField';
@@ -81,6 +83,7 @@ export default function ComposeScreen() {
   const threadEmails = useThreadEmails(params.threadId ?? '', params.mailboxId || undefined, !!params.threadId);
   const original = threadEmails.data?.find((email) => email.id === params.emailId);
   const originalBody = useBody(params.emailId ?? '', !!params.emailId);
+  const { error: draftFailure, refetch: retryDraft } = originalBody;
   const originalHtml = mode === 'new' || mode === 'draft' ? undefined : originalBody.data?.html;
 
   const initialAccountId = params.accountId ?? defaultAccountId ?? accounts[0]?.id;
@@ -120,6 +123,7 @@ export default function ComposeScreen() {
   const [copiesTapped, setCopiesTapped] = useState(false);
   const [prefilled, setPrefilled] = useState(mode === 'new');
   const [sending, setSending] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [attachmentsTouched, setAttachmentsTouched] = useState(false);
   const [forwarding, setForwarding] = useState(false);
@@ -139,7 +143,8 @@ export default function ComposeScreen() {
     if (prefilled || !original || originalBody.isLoading) return;
     if (mode === 'draft') {
       const saved = originalBody.data;
-      const bccAddresses = saved?.bcc ?? [];
+      if (!saved) return;
+      const bccAddresses = saved.bcc;
       setAccountId(original.accountId);
       setIdentityId(replySender(senders, original)?.key);
       setTo(original.to);
@@ -147,7 +152,7 @@ export default function ComposeScreen() {
       setBcc(bccAddresses);
       setShowCopies(original.cc.length + bccAddresses.length > 0);
       setSubject(original.subject ?? '');
-      const parts = saved?.html ? draftParts(saved.html) : { body: linkedParagraphs(saved?.text ?? ''), hasSignature: false, quote: '' };
+      const parts = saved.html ? draftParts(saved.html) : { body: linkedParagraphs(saved.text), hasSignature: false, quote: '' };
       draftSigned.current = parts.hasSignature;
       setSignatureRemoved(!parts.hasSignature);
       setDraftQuote(parts.quote);
@@ -162,7 +167,7 @@ export default function ComposeScreen() {
           .catch(() => undefined);
       }, 0);
       setPrefilled(true);
-      if (params.emailId && saved && saved.attachments.length > 0) {
+      if (params.emailId && saved.attachments.length > 0) {
         setForwarding(true);
         forwardedAttachments(params.emailId, saved.attachments)
           .then(setAttachments)
@@ -199,6 +204,14 @@ export default function ComposeScreen() {
         .finally(() => setForwarding(false));
     }
   }, [prefilled, original, originalBody.isLoading, originalBody.data, senders, mode, t, params.emailId]);
+
+  useEffect(() => {
+    if (mode !== 'draft' || !draftFailure) return;
+    Alert.alert(t('reader.loadFailed'), describeCoreError(draftFailure, t), [
+      { text: t('common.close'), style: 'cancel', onPress: goBack },
+      { text: t('common.retry'), onPress: () => void retryDraft() },
+    ]);
+  }, [mode, draftFailure, retryDraft, t]);
 
   useEffect(() => {
     if (!params.mailto) return;
@@ -364,7 +377,7 @@ export default function ComposeScreen() {
     const { to: toAddresses, cc: ccAddresses, bcc: bccAddresses } = recipients();
     try {
       await saveDraft(await message(accountId, { to: toAddresses, cc: ccAddresses, bcc: bccAddresses }));
-      goBack();
+      setLeaving(true);
       showToast({ label: t('compose.draftSaved'), moves: [] });
     } catch (error) {
       Alert.alert(t('compose.draftFailed'), String(error));
@@ -372,7 +385,7 @@ export default function ComposeScreen() {
   };
 
   const deleteDraft = () => {
-    goBack();
+    setLeaving(true);
     if (mode !== 'draft' || !params.emailId || !params.mailboxId) return;
     mailCore()
       .moveEmails([params.emailId], params.mailboxId, new Destination.Trash(), 0)
@@ -385,7 +398,7 @@ export default function ComposeScreen() {
       draftHtml.current !== null &&
       (signatureRemoved === draftSigned.current || editorHtml((await body.current?.getHTML()) ?? '') !== draftHtml.current);
     if (!dirty && !editedDraft) {
-      goBack();
+      setLeaving(true);
       return;
     }
     Alert.alert(t('compose.draftTitle'), undefined, [
@@ -394,6 +407,11 @@ export default function ComposeScreen() {
       { text: t('compose.saveDraft'), onPress: () => void keepDraft() },
     ]);
   };
+
+  useEffect(() => {
+    if (leaving) goBack();
+  }, [leaving]);
+  usePreventRemove(!leaving && (dirty || mode === 'draft'), () => void close());
 
   const send = async () => {
     if (!accountId) return;
@@ -409,7 +427,7 @@ export default function ComposeScreen() {
     setSending(true);
     try {
       await sendDraft(await message(accountId, addresses));
-      goBack();
+      setLeaving(true);
       showToast({ label: t('compose.messageSent'), moves: [] });
     } catch (error) {
       setSending(false);
@@ -620,8 +638,8 @@ export default function ComposeScreen() {
         link={linkTarget?.url ?? null}
         accessoryId={sharedAccessory}
         onClose={closePanel}
-        onSize={(px, bold) => {
-          body.current?.setStyle({ fontSize: px });
+        onSize={(pixels, bold) => {
+          body.current?.setStyle({ fontSize: pixels });
           if (bold && !editorState.bold) body.current?.toggleBold();
         }}
         onColor={(kind, hex) => body.current?.setStyle(kind === 'highlight' ? { backgroundColor: hex } : { foregroundColor: hex })}

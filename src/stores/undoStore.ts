@@ -15,7 +15,6 @@ interface UndoState {
   entry: UndoEntry | null;
   show: (entry: UndoEntry) => void;
   undo: () => Promise<void>;
-  dismiss: () => void;
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,9 +44,5 @@ export const useUndoStore = create<UndoState>()((set, get) => ({
         ),
       ),
     );
-  },
-  dismiss: () => {
-    clearTimeout(timer);
-    set({ entry: null });
   },
 }));

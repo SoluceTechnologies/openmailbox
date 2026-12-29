@@ -1,4 +1,4 @@
-import { ADAPT_COLOR } from '@/features/reader/components/HtmlBody';
+import { ADAPT_COLOR } from '@/features/reader/bodyScripts';
 
 const adaptColor = new Function(`${ADAPT_COLOR}; return adaptColor;`)() as (color: string, background: boolean) => string | null;
 

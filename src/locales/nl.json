@@ -381,6 +381,7 @@
     "reading": "Lezen",
     "swipe": "Veegopties",
     "swipeHint": "Helemaal vegen voert de buitenste actie uit. Bij accounts zonder archiefmap verplaatst Archiveer de mail naar de prullenbak.",
+    "readerSwipe": "Veeg in een bericht",
     "swipeLeft": "Naar links vegen",
     "swipeMove": "Verplaatsen",
     "swipeNone": "Geen",

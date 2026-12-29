@@ -1558,7 +1558,7 @@ fn conversation_split_between_inbox_and_projects() -> (Fixture, i64, i64, i64) {
         fixture
             .engine
             .store
-            .set_mailbox_counts(mailbox_id, 1, 1)
+            .set_mailbox_counts(mailbox_id, 1, 1, 0)
             .unwrap();
     }
     let thread_id = fixture.threads(projects)[0];

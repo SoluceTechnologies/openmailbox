@@ -31,7 +31,7 @@ function Sheet({ visible, onClose, title, children, footer }: SheetProps) {
   const { colors, radius } = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const reduceMotion = useSettingsStore((s) => s.reduceMotion);
+  const reduceMotion = useSettingsStore((state) => state.reduceMotion);
   const keyboard = useAnimatedKeyboard();
 
   const progress = useSharedValue(0);
@@ -49,8 +49,8 @@ function Sheet({ visible, onClose, title, children, footer }: SheetProps) {
     transform: [{ translateY: (1 - progress.value) * height.value }],
   }));
 
-  const handleLayout = (e: LayoutChangeEvent) => {
-    height.value = e.nativeEvent.layout.height;
+  const handleLayout = (event: LayoutChangeEvent) => {
+    height.value = event.nativeEvent.layout.height;
   };
 
   const safeBottom = insets.bottom;

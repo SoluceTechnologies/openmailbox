@@ -1,7 +1,7 @@
 import { Mail, type LucideIcon } from 'lucide-react-native';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
-import { THREAD_ACTION_PRESENTATION, type SFSymbol } from '@/features/threads/threadActions';
+import { THREAD_ACTION_PRESENTATION, type SFSymbol, type ThreadActionId } from '@/features/threads/threadActions';
 
 export type MessageActionId =
   | 'reply'
@@ -13,7 +13,20 @@ export type MessageActionId =
   | 'flag'
   | 'unflag'
   | 'viewSource'
-  | 'delete';
+  | 'delete'
+  | 'archive';
+
+export type ReaderSwipe = 'delete' | 'archive';
+
+export const READER_SWIPE_CHOICES: ReaderSwipe[] = ['delete', 'archive'];
+
+export function readerSwipeActions(
+  readerSwipe: ReaderSwipe,
+  flagAction: Extract<MessageActionId, ThreadActionId>,
+  canArchive = true,
+): Extract<MessageActionId, ThreadActionId>[] {
+  return ['reply', flagAction, readerSwipe === 'archive' && !canArchive ? 'delete' : readerSwipe];
+}
 
 export function availableMessageActions(email: Pick<EmailSummary, 'isSeen' | 'isFlagged'>, isLast: boolean): MessageActionId[] {
   const actions: MessageActionId[] = ['reply', 'replyAll', 'forward', email.isSeen ? 'markUnread' : 'markRead'];
@@ -36,4 +49,5 @@ export const MESSAGE_ACTION_PRESENTATION: Record<
   unflag: THREAD_ACTION_PRESENTATION.unflag,
   viewSource: THREAD_ACTION_PRESENTATION.viewSource,
   delete: THREAD_ACTION_PRESENTATION.delete,
+  archive: THREAD_ACTION_PRESENTATION.archive,
 };
