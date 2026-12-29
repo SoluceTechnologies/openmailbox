@@ -14,12 +14,17 @@ import { core, makeAccount, makeEmail } from '../helpers/fixtures';
 import { renderWithProviders } from '../helpers/render';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+const mockPreventRemove = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useRouter: () => mockRouter,
   router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
+}));
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
+  usePreventRemove: (prevented: boolean, onAttempt: () => void) => mockPreventRemove(prevented, onAttempt),
 }));
 jest.mock('@/features/composer/attachments', () => ({
   ...jest.requireActual('@/features/composer/attachments'),
@@ -35,6 +40,8 @@ const styles = (active: string[]) =>
   Object.fromEntries(
     ['bold', 'italic', 'underline', 'strikeThrough', 'unorderedList', 'orderedList', 'link'].map((key) => [key, { isActive: active.includes(key), isConflicting: false, isBlocking: false }]),
   );
+const leavingIsPrevented = () => mockPreventRemove.mock.lastCall?.[0] as boolean;
+const attemptToLeave = () => act(async () => mockPreventRemove.mock.lastCall?.[1]());
 const sig = (text: string) => ({ html: text, text });
 const DEVIS = { path: '/cache/Devis.pdf', filename: 'Devis.pdf', mimeType: 'application/pdf', size: 52_224 };
 
@@ -355,6 +362,28 @@ describe('composer', () => {
       expect(mockRouter.back).toHaveBeenCalled();
     });
 
+    it('asks before the back button or a swipe drops typed text', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      renderWithProviders(<ComposeScreen />);
+      expect(leavingIsPrevented()).toBe(false);
+      type('Hi');
+      expect(leavingIsPrevented()).toBe(true);
+      await attemptToLeave();
+      expect(alert).toHaveBeenCalledWith(i18n.t('compose.draftTitle'), undefined, expect.any(Array));
+      expect(mockRouter.back).not.toHaveBeenCalled();
+      act(() => void pressAlertButton(alert, i18n.t('compose.deleteDraft')));
+      expect(leavingIsPrevented()).toBe(false);
+      expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the screen go once the message is sent', async () => {
+      renderWithProviders(<ComposeScreen />);
+      type('Hi');
+      await sendTo('bob@example.org');
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+      expect(leavingIsPrevented()).toBe(false);
+    });
+
     it('closes without asking once the body is emptied again', () => {
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
       renderWithProviders(<ComposeScreen />);
@@ -465,6 +494,18 @@ describe('composer', () => {
         cc: [{ email: 'carol@example.org' }],
         bcc: [{ email: 'dave@example.org' }],
       });
+    });
+
+    it('checks a draft for changes when leaving with the back button', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      renderWithProviders(<ComposeScreen />);
+      await waitFor(() => expect(enriched.setValue).toHaveBeenCalled());
+      await settle();
+      expect(leavingIsPrevented()).toBe(true);
+      enriched.getHTML.mockResolvedValue('<html><p>Encore plus</p></html>');
+      await attemptToLeave();
+      expect(alert).toHaveBeenCalledWith(i18n.t('compose.draftTitle'), undefined, expect.any(Array));
+      expect(mockRouter.back).not.toHaveBeenCalled();
     });
 
     it('closes an untouched draft without asking', async () => {
