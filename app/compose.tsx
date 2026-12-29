@@ -12,6 +12,7 @@ import { Destination, type Draft } from '@openmailbox/mail-core';
 import { saveDraft, sendDraft } from '@/core/actions';
 import { useAccounts, useBody, useThreadEmails } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
+import { describeCoreError } from '@/features/accounts/coreErrors';
 import { canAdd, forwardedAttachments, pickAttachments, type ComposerAttachment } from '@/features/composer/attachments';
 import { AttachmentList } from '@/features/composer/components/AttachmentList';
 import { RecipientField } from '@/features/composer/components/RecipientField';
@@ -81,6 +82,7 @@ export default function ComposeScreen() {
   const threadEmails = useThreadEmails(params.threadId ?? '', params.mailboxId || undefined, !!params.threadId);
   const original = threadEmails.data?.find((email) => email.id === params.emailId);
   const originalBody = useBody(params.emailId ?? '', !!params.emailId);
+  const { error: draftFailure, refetch: retryDraft } = originalBody;
   const originalHtml = mode === 'new' || mode === 'draft' ? undefined : originalBody.data?.html;
 
   const initialAccountId = params.accountId ?? defaultAccountId ?? accounts[0]?.id;
@@ -139,7 +141,8 @@ export default function ComposeScreen() {
     if (prefilled || !original || originalBody.isLoading) return;
     if (mode === 'draft') {
       const saved = originalBody.data;
-      const bccAddresses = saved?.bcc ?? [];
+      if (!saved) return;
+      const bccAddresses = saved.bcc;
       setAccountId(original.accountId);
       setIdentityId(replySender(senders, original)?.key);
       setTo(original.to);
@@ -147,7 +150,7 @@ export default function ComposeScreen() {
       setBcc(bccAddresses);
       setShowCopies(original.cc.length + bccAddresses.length > 0);
       setSubject(original.subject ?? '');
-      const parts = saved?.html ? draftParts(saved.html) : { body: linkedParagraphs(saved?.text ?? ''), hasSignature: false, quote: '' };
+      const parts = saved.html ? draftParts(saved.html) : { body: linkedParagraphs(saved.text), hasSignature: false, quote: '' };
       draftSigned.current = parts.hasSignature;
       setSignatureRemoved(!parts.hasSignature);
       setDraftQuote(parts.quote);
@@ -162,7 +165,7 @@ export default function ComposeScreen() {
           .catch(() => undefined);
       }, 0);
       setPrefilled(true);
-      if (params.emailId && saved && saved.attachments.length > 0) {
+      if (params.emailId && saved.attachments.length > 0) {
         setForwarding(true);
         forwardedAttachments(params.emailId, saved.attachments)
           .then(setAttachments)
@@ -199,6 +202,14 @@ export default function ComposeScreen() {
         .finally(() => setForwarding(false));
     }
   }, [prefilled, original, originalBody.isLoading, originalBody.data, senders, mode, t, params.emailId]);
+
+  useEffect(() => {
+    if (mode !== 'draft' || !draftFailure) return;
+    Alert.alert(t('reader.loadFailed'), describeCoreError(draftFailure, t), [
+      { text: t('common.close'), style: 'cancel', onPress: goBack },
+      { text: t('common.retry'), onPress: () => void retryDraft() },
+    ]);
+  }, [mode, draftFailure, retryDraft, t]);
 
   useEffect(() => {
     if (!params.mailto) return;

@@ -395,6 +395,39 @@ describe('composer', () => {
       expect(screen.getByDisplayValue('Budget')).toBeOnTheScreen();
     });
 
+    describe('whose body cannot be read', () => {
+      beforeEach(() => core.body.mockRejectedValue(new Error('offline')));
+      const failure = () => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+        renderWithProviders(<ComposeScreen />);
+        return waitFor(() => expect(alert).toHaveBeenCalledWith(i18n.t('reader.loadFailed'), expect.any(String), expect.any(Array)), { timeout: 4_000 }).then(() => alert);
+      };
+
+      it('cannot be sent empty in place of its saved copy', async () => {
+        await failure();
+        await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Send' })));
+        expect(core.send).not.toHaveBeenCalled();
+        expect(enriched.setValue).not.toHaveBeenCalled();
+      });
+
+      it('opens once a new attempt succeeds', async () => {
+        const alert = await failure();
+        core.body.mockResolvedValue({ html: SAVED, text: 'Encore', bcc: [], hasRemoteContent: false, attachments: [] });
+        await act(async () => pressAlertButton(alert, i18n.t('common.retry')));
+        await waitFor(() => expect(enriched.setValue).toHaveBeenCalledWith('<p>Encore</p>'));
+        expect(alert).toHaveBeenCalledTimes(1);
+      });
+
+      it('says so again when the new attempt fails, and can be left untouched', async () => {
+        const alert = await failure();
+        await act(async () => pressAlertButton(alert, i18n.t('common.retry')));
+        await waitFor(() => expect(alert).toHaveBeenCalledTimes(2), { timeout: 4_000 });
+        act(() => pressAlertButton(alert, i18n.t('common.close')));
+        expect(mockRouter.back).toHaveBeenCalled();
+        expect(core.saveDraft).not.toHaveBeenCalled();
+      });
+    });
+
     it('counts removing the signature as a change to keep', async () => {
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
       useSettingsStore.setState({ sentFromFooter: true });
