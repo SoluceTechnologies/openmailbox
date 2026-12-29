@@ -320,8 +320,7 @@
     "messageCount_one": "{{count}} Nachricht",
     "toFirstAndMore_one": "{{first}} und {{count}} weitere",
     "messageCount_other": "{{count}} Nachrichten",
-    "toFirstAndMore_other": "{{first}} und {{count}} weitere",
-    "zoom": "Nachricht vergrößern"
+    "toFirstAndMore_other": "{{first}} und {{count}} weitere"
   },
   "reminders": {
     "action": "Erinnern…",
