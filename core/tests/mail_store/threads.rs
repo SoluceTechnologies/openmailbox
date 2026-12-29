@@ -479,6 +479,99 @@ fn a_flag_set_on_any_copy_of_a_message_is_kept() {
 }
 
 #[test]
+fn messages_sharing_an_identifier_in_a_mailbox_are_all_kept() {
+    let (store, _directory, inbox, _) = setup();
+    let direct = message(1, "same@x", &[], 1_000, true);
+    let from_a_list = message(2, "same@x", &[], 2_000, false);
+    store
+        .insert_messages("alice", inbox, &[direct.clone(), from_a_list.clone()])
+        .unwrap();
+    store
+        .insert_messages("alice", inbox, &[from_a_list, direct])
+        .unwrap();
+    let mut uids = store.local_uids(inbox).unwrap();
+    uids.sort_unstable();
+    assert_eq!(uids, [1, 2]);
+    let page = store
+        .list_threads(
+            ThreadScope::Mailbox(inbox),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap();
+    assert_eq!(page.threads.len(), 1);
+    assert_eq!(page.threads[0].message_count, 2);
+    assert_eq!(page.threads[0].unread_count, 1);
+
+    store.remove_uids(inbox, &[2]).unwrap();
+    assert_eq!(store.local_uids(inbox).unwrap(), [1]);
+}
+
+#[test]
+fn copies_of_messages_sharing_an_identifier_pair_up_by_date() {
+    let (store, _directory, inbox, trash) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "same@x", &[], 1_000, true),
+                message(2, "same@x", &[], 2_000, true),
+            ],
+        )
+        .unwrap();
+    store
+        .insert_messages("alice", trash, &[message(9, "same@x", &[], 2_000, true)])
+        .unwrap();
+    store.remove_uids(inbox, &[2]).unwrap();
+    let kept = store.search("subj", 10, &[]).unwrap();
+    assert_eq!(kept.len(), 2);
+    store.remove_uids(trash, &[9]).unwrap();
+    let kept = store.search("subj", 10, &[]).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].email.received_at, 1_000);
+}
+
+#[test]
+fn a_sent_message_also_filed_by_the_server_is_shown_once() {
+    let (store, _directory, _, _) = setup();
+    let mailbox = |name: &str, role| RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role: Some(role),
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[
+                mailbox("INBOX", MailboxRole::Inbox),
+                mailbox("Sent", MailboxRole::Sent),
+            ],
+        )
+        .unwrap();
+    let sent = store
+        .mailbox_by_role("alice", MailboxRole::Sent)
+        .unwrap()
+        .unwrap()
+        .id;
+    store
+        .insert_messages(
+            "alice",
+            sent,
+            &[
+                message(1, "mine@x", &[], 1_000, true),
+                message(2, "mine@x", &[], 1_500, true),
+            ],
+        )
+        .unwrap();
+    assert_eq!(store.local_uids(sent).unwrap().len(), 1);
+}
+
+#[test]
 fn removed_uids_delete_orphan_emails_and_search_finds_the_rest() {
     let (store, _directory, inbox, _) = setup();
     store

@@ -129,7 +129,7 @@ impl Store {
                 )
                 .storage()?;
             for message in messages {
-                let existing = find_by_message_id(transaction, account_id, message)?;
+                let existing = find_by_message_id(transaction, account_id, mailbox_id, message)?;
                 let (email_id, thread_id) = match existing {
                     Some(found) => found,
                     None => {
@@ -691,19 +691,41 @@ fn write_keywords(
 fn find_by_message_id(
     transaction: &Transaction,
     account_id: &str,
+    mailbox_id: i64,
     message: &FetchedMessage,
 ) -> Result<Option<(i64, i64)>> {
     let Some(message_id) = &message.headers.message_id else {
         return Ok(None);
     };
+    let known = transaction
+        .prepare_cached("SELECT 1 FROM email WHERE account_id = ?1 AND message_id = ?2")
+        .storage()?
+        .exists([account_id, message_id])
+        .storage()?;
+    if !known {
+        return Ok(None);
+    }
     transaction
         .prepare_cached(
-            "SELECT id, thread_id FROM email WHERE account_id = ?1 AND message_id = ?2 LIMIT 1",
+            "SELECT e.id, e.thread_id FROM email e
+             LEFT JOIN email_mailbox link ON link.email_id = e.id AND link.mailbox_id = ?3
+             WHERE e.account_id = ?1 AND e.message_id = ?2
+               AND (link.uid IS NULL OR link.uid = ?4
+                 OR EXISTS (SELECT 1 FROM mailbox WHERE id = ?3 AND role = 'sent'))
+             ORDER BY link.uid IS NOT ?4, link.email_id IS NULL, e.received_at IS NOT ?5, e.id
+             LIMIT 1",
         )
         .storage()?
-        .query_row(params![account_id, message_id], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            params![
+                account_id,
+                message_id,
+                mailbox_id,
+                message.uid,
+                message.internal_date
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
         .optional()
         .storage()
 }
