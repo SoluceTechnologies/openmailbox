@@ -15,6 +15,18 @@ Content-Type: text/plain; charset=cp932\r\nContent-Transfer-Encoding: 8bit\r\n\r
 }
 
 #[test]
+fn a_charset_named_twice_in_a_value_is_read_without_stopping() {
+    for charset in ["hz-gb-2312", "cp437", "iso-2022-kr"] {
+        let header = format!(
+            "From: a@example.com\r\nSubject: charset=charset=a\r\nContent-Type: text/plain; charset={charset}\r\n\r\n"
+        );
+        let headers = parse_summary(header.as_bytes(), b"");
+        assert_eq!(headers.from[0].email, "a@example.com", "{charset}");
+        assert!(headers.subject.is_some(), "{charset}");
+    }
+}
+
+#[test]
 fn raw_header_text_follows_the_declared_charset() {
     let koi8 =
         b"Subject: \xf0\xd2\xc9\xd7\xc5\xd4\r\nContent-Type: text/plain; charset=koi8-r\r\n\r\n";
