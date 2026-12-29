@@ -421,6 +421,9 @@ fn relabeled<'t>(text: &'t str, label_for: impl Fn(&str) -> Option<&'t str>) -> 
         let start = at + 1;
         let value = text[start..].trim_start_matches('"');
         let start = text.len() - value.len();
+        if start < copied {
+            continue;
+        }
         let end = start
             + value
                 .find(['"', ';', ' ', '\t', '\r', '\n'])
