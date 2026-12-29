@@ -320,8 +320,7 @@
     "messageCount_one": "{{count}} Noriicht",
     "toFirstAndMore_one": "{{first}} an nach {{count}}",
     "messageCount_other": "{{count}} Noriichten",
-    "toFirstAndMore_other": "{{first}} an nach {{count}}",
-    "zoom": "Message vergréisseren"
+    "toFirstAndMore_other": "{{first}} an nach {{count}}"
   },
   "reminders": {
     "action": "Erënner mech…",
