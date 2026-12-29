@@ -149,7 +149,7 @@ export default function SignatureScreen() {
         panel={panel}
         link={editorState.link}
         onClose={() => setPanel(null)}
-        onSize={(px) => run('size', px)}
+        onSize={(pixels) => run('size', pixels)}
         onColor={(kind, hex) => run(kind === 'highlight' ? 'hiliteColor' : 'foreColor', hex)}
         onSaveLink={(url) => run('createLink', url)}
         onRemoveLink={() => run('unlink')}
