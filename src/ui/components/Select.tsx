@@ -1,12 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { View, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
-import { ChevronUp, ChevronDown, Check } from 'lucide-react-native';
+import { View, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
+import { Check } from 'lucide-react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useTheme } from 'expo-router';
 
 import Typography from './Typography';
 import AnimatedPressable from './AnimatedPressable';
-import Spinner from './Spinner';
 
 const LIQUID_GLASS = isLiquidGlassAvailable();
 
@@ -14,7 +13,6 @@ export interface SelectOption<T> {
   value: T;
   label: string;
   leading?: (size: number) => ReactNode;
-  hint?: string;
   description?: string;
 }
 
@@ -25,12 +23,9 @@ interface SelectProps<T> {
   variant?: 'row' | 'icon';
   icon?: (color: string) => ReactNode;
   glass?: boolean;
-  busy?: boolean;
   accessibilityLabel?: string;
-  disabled?: boolean;
   trigger?: ReactNode;
   header?: ReactNode;
-  footer?: (close: () => void) => ReactNode;
 }
 
 const ROW_HEIGHT = 58;
@@ -41,22 +36,28 @@ const HEADER_HEIGHT = 40;
 
 type Anchor = { x: number; y: number; width: number; height: number };
 
+function dropdownPosition(anchor: Anchor | null, variant: 'row' | 'icon', hasHeader: boolean, windowHeight: number): ViewStyle {
+  if (!anchor) return { top: 120, left: 16, right: 16 };
+  const below = anchor.y + anchor.height + 8;
+  const opensUp = below + MAX_LIST_HEIGHT + (hasHeader ? HEADER_HEIGHT : 0) > windowHeight;
+  const vertical = opensUp ? { bottom: windowHeight - anchor.y + 8 } : { top: below };
+  if (variant === 'row') return { ...vertical, left: anchor.x, width: anchor.width };
+  return { ...vertical, left: Math.max(8, anchor.x + anchor.width - ICON_DROPDOWN_WIDTH), width: ICON_DROPDOWN_WIDTH };
+}
+
 function Select<T>({
-  value, options, onChange, variant = 'row', icon, glass = false, busy, accessibilityLabel, disabled,
-  trigger, header, footer,
+  value, options, onChange, variant = 'row', icon, glass = false, accessibilityLabel, trigger, header,
 }: SelectProps<T>) {
   const { colors, dark } = useTheme();
   const onGlass = glass && LIQUID_GLASS;
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const triggerRef = useRef<View>(null);
-  const { height: screenH } = useWindowDimensions();
-
-  const active = options.find((o) => o.value === value) ?? options[0];
+  const { height: windowHeight } = useWindowDimensions();
 
   function toggle() {
     triggerRef.current?.measureInWindow?.((x, y, width, height) => setAnchor({ x, y, width, height }));
-    setOpen((v) => !v);
+    setOpen((current) => !current);
   }
 
   function select(next: T) {
@@ -64,18 +65,7 @@ function Select<T>({
     if (next !== value) onChange(next);
   }
 
-  const a = anchor;
-  let dropdownPos: Record<string, number>;
-  if (!a) {
-    dropdownPos = { top: 120, left: 16, right: 16 };
-  } else {
-    const openUp = a.y + a.height + MAX_LIST_HEIGHT + (header ? HEADER_HEIGHT : 0) + 8 > screenH;
-    const vertical: Record<string, number> = openUp ? { bottom: screenH - a.y + 8 } : { top: a.y + a.height + 8 };
-    dropdownPos =
-      variant === 'icon'
-        ? { ...vertical, left: Math.max(8, a.x + a.width - ICON_DROPDOWN_WIDTH), width: ICON_DROPDOWN_WIDTH }
-        : { ...vertical, left: a.x, width: a.width };
-  }
+  const position = dropdownPosition(anchor, variant, header !== undefined, windowHeight);
 
   return (
     <View>
@@ -84,8 +74,7 @@ function Select<T>({
           <AnimatedPressable
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ expanded: open, disabled }}
-            disabled={disabled}
+            accessibilityState={{ expanded: open }}
             onPress={toggle}
           >
             {trigger}
@@ -117,51 +106,25 @@ function Select<T>({
                   style={[StyleSheet.absoluteFill, styles.iconGlass]}
                 />
               )}
-              {busy ? <Spinner size="small" color="secondary" /> : icon?.(colors.text)}
+              {icon?.(colors.text)}
             </View>
           </AnimatedPressable>
-        ) : (
-          <AnimatedPressable
-            accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ expanded: open, disabled }}
-            disabled={disabled}
-            style={[
-              styles.trigger,
-              { backgroundColor: colors.surface, borderColor: open ? colors.primary : colors.border },
-            ]}
-            onPress={toggle}
-          >
-            {active?.leading?.(26)}
-            <Typography variant="body1" color="text" nowrap style={active?.leading ? styles.name : undefined}>
-              {active?.label ?? ''}
-            </Typography>
-            {active?.hint ? (
-              <Typography color={colors.textTertiary} weight="400" style={styles.hint}>{active.hint}</Typography>
-            ) : null}
-            <View style={styles.spacer} />
-            {busy
-              ? <Spinner size="small" />
-              : open
-                ? <ChevronUp size={20} color={colors.textTertiary} />
-                : <ChevronDown size={20} color={colors.textTertiary} />}
-          </AnimatedPressable>
-        )}
+        ) : null}
       </View>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-        <View style={[styles.dropdown, dropdownPos, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.dropdown, position, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           {header ? <View style={[styles.header, { borderBottomColor: colors.border }]}>{header}</View> : null}
           <ScrollView style={{ maxHeight: MAX_LIST_HEIGHT }} bounces={false}>
-            {options.map((option, i) => (
+            {options.map((option, index) => (
               <AnimatedPressable
                 key={String(option.value)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: option.value === value }}
                 style={[
                   styles.option,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                  index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
                 ]}
                 onPress={() => select(option.value)}
               >
@@ -171,12 +134,9 @@ function Select<T>({
                     <Typography variant="body1" color="text">
                       {option.label}
                     </Typography>
-                    {option.hint ? (
-                      <Typography color={colors.textTertiary} weight="400" style={styles.hint}>{option.hint}</Typography>
-                    ) : null}
                   </View>
                   {option.description ? (
-                    <Typography variant="caption" color="secondary" nowrap style={styles.optionDesc}>
+                    <Typography variant="caption" color="secondary" nowrap style={styles.optionDescription}>
                       {option.description}
                     </Typography>
                   ) : null}
@@ -185,11 +145,6 @@ function Select<T>({
               </AnimatedPressable>
             ))}
           </ScrollView>
-          {footer ? (
-            <View style={[styles.footer, { borderTopColor: colors.border }]}>
-              {footer(() => setOpen(false))}
-            </View>
-          ) : null}
         </View>
       </Modal>
     </View>
@@ -206,14 +161,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   iconGlass: { borderRadius: 20 },
-  trigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
   dropdown: {
     position: 'absolute',
     borderWidth: 1,
@@ -231,15 +178,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  name: { fontSize: 16, marginLeft: 14 },
-  hint: { fontSize: 15, marginLeft: 6 },
-  spacer: { flex: 1 },
   optionBody: { flex: 1 },
   optionBodyIndent: { marginLeft: 14 },
   optionMain: { flexDirection: 'row', alignItems: 'center' },
-  optionDesc: { marginTop: 2 },
+  optionDescription: { marginTop: 2 },
   header: { minHeight: HEADER_HEIGHT, justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth },
 });
 
 export default Select;

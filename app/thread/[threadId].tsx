@@ -175,8 +175,8 @@ export default function ThreadScreen() {
     scroll.current?.scrollTo({ y: target.y - headerOverlap.current, animated: false });
   }, []);
   const scrollToCard = useCallback(
-    (_emailId: string, y: number, height: number) => {
-      pendingTarget.current = { y, height };
+    (_emailId: string, top: number, height: number) => {
+      pendingTarget.current = { y: top, height };
       settleScroll();
     },
     [settleScroll],

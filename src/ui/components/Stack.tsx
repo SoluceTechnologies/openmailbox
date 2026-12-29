@@ -67,7 +67,7 @@ function Stack({
   children,
   ...rest
 }: StackProps) {
-  const { colors, radius: rTokens } = useTheme();
+  const { colors, radius: themeRadius } = useTheme();
 
   const resolvedHAlign = hAlign ?? (direction === 'vertical' ? 'stretch' : 'start');
 
@@ -102,7 +102,7 @@ function Stack({
   if (backgroundColor) dynamic.backgroundColor = backgroundColor;
 
   if (card) {
-    dynamic.borderRadius = radius || rTokens.md;
+    dynamic.borderRadius = radius || themeRadius.md;
     dynamic.backgroundColor = backgroundColor || colors.item;
     dynamic.borderColor = colors.border;
     dynamic.borderWidth = 1;
@@ -113,7 +113,7 @@ function Stack({
       dynamic.shadowRadius = 1.5;
     }
   } else if (bordered) {
-    dynamic.borderRadius = radius || rTokens.lg;
+    dynamic.borderRadius = radius || themeRadius.lg;
     dynamic.backgroundColor = backgroundColor || colors.card;
     dynamic.borderColor = `${colors.border}33`;
     dynamic.borderWidth = 1;

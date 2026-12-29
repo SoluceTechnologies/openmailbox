@@ -11,15 +11,15 @@ function isOnlineState(state: Network.NetworkState): boolean {
 function set(value: boolean): void {
   if (value === online) return;
   online = value;
-  listeners.forEach((l) => l());
+  listeners.forEach((listener) => listener());
 }
 
 export function setupOnlineManager(): () => void {
   Network.getNetworkStateAsync()
     .then((state) => set(isOnlineState(state)))
     .catch(() => undefined);
-  const sub = Network.addNetworkStateListener((state) => set(isOnlineState(state)));
-  return () => sub.remove();
+  const subscription = Network.addNetworkStateListener((state) => set(isOnlineState(state)));
+  return () => subscription.remove();
 }
 
 export function getIsOnline(): boolean {

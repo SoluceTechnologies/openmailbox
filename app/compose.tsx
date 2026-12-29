@@ -620,8 +620,8 @@ export default function ComposeScreen() {
         link={linkTarget?.url ?? null}
         accessoryId={sharedAccessory}
         onClose={closePanel}
-        onSize={(px, bold) => {
-          body.current?.setStyle({ fontSize: px });
+        onSize={(pixels, bold) => {
+          body.current?.setStyle({ fontSize: pixels });
           if (bold && !editorState.bold) body.current?.toggleBold();
         }}
         onColor={(kind, hex) => body.current?.setStyle(kind === 'highlight' ? { backgroundColor: hex } : { foregroundColor: hex })}

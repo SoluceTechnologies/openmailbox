@@ -33,7 +33,6 @@ const services = {
   login: { name: 'Lumen Account', email: 'noreply@account.example' },
 };
 
-// What lists and marketing platforms add, which the app sorts the inbox by.
 function listHeaders(domain) {
   return [`List-Unsubscribe: <https://${domain}/unsubscribe>`, 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'];
 }

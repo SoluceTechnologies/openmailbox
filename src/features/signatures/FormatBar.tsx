@@ -11,8 +11,8 @@ export type EditorState = { bold: boolean; italic: boolean; underline: boolean; 
 
 export const INITIAL_EDITOR_STATE: EditorState = { bold: false, italic: false, underline: false, strike: false, ul: false, ol: false, link: null };
 
-export const sameState = (a: EditorState, b: EditorState) =>
-  (Object.keys(a) as (keyof EditorState)[]).every((key) => a[key] === b[key]);
+export const sameState = (first: EditorState, second: EditorState) =>
+  (Object.keys(first) as (keyof EditorState)[]).every((key) => first[key] === second[key]);
 
 type Tool = { key: string; label: string; icon: LucideIcon; active?: boolean; onPress: () => void };
 
