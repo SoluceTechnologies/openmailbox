@@ -272,6 +272,110 @@ fn keywords_and_moves_update_thread_aggregates_and_counts() {
     );
 }
 
+fn replying_to(uid: u32, message_id: &str, parent: &str, received_at: i64) -> FetchedMessage {
+    let mut reply = message(uid, message_id, &[], received_at, true);
+    reply.headers.in_reply_to = Some(parent.into());
+    reply
+}
+
+fn conversation_sizes(store: &Store, mailbox_id: i64) -> Vec<u32> {
+    store
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads
+        .iter()
+        .map(|thread| thread.message_count)
+        .collect()
+}
+
+#[test]
+fn a_reply_that_only_names_its_parent_joins_the_conversation_in_any_order() {
+    let messages = [
+        message(1, "m1@x", &[], 1_000, true),
+        message(2, "m2@x", &["m1@x"], 2_000, true),
+        replying_to(3, "m3@x", "m2@x", 3_000),
+        replying_to(4, "m4@x", "m3@x", 4_000),
+    ];
+    for order in [
+        [0, 1, 2, 3],
+        [3, 2, 1, 0],
+        [2, 0, 3, 1],
+        [3, 0, 1, 2],
+        [1, 3, 0, 2],
+    ] {
+        let (store, _directory, inbox, _) = setup();
+        for index in order {
+            store
+                .insert_messages("alice", inbox, &[messages[index].clone()])
+                .unwrap();
+        }
+        assert_eq!(conversation_sizes(&store, inbox), [4], "{order:?}");
+    }
+}
+
+#[test]
+fn a_conversation_started_by_its_replies_keeps_its_identifier() {
+    let (store, _directory, inbox, _) = setup();
+    let listed = |store: &Store| {
+        store
+            .list_threads(
+                ThreadScope::Mailbox(inbox),
+                &ThreadFilter::default(),
+                None,
+                None,
+                10,
+            )
+            .unwrap()
+            .threads[0]
+            .thread_id
+    };
+    store
+        .insert_messages("alice", inbox, &[replying_to(3, "m3@x", "m2@x", 3_000)])
+        .unwrap();
+    let opened = listed(&store);
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[message(2, "m2@x", &["m1@x"], 2_000, true)],
+        )
+        .unwrap();
+    assert_eq!(listed(&store), opened);
+}
+
+#[test]
+fn unrelated_messages_stay_in_their_own_conversations() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages(
+            "alice",
+            inbox,
+            &[
+                message(1, "a@x", &[], 1_000, true),
+                message(2, "b@x", &[], 2_000, true),
+                replying_to(3, "c@x", "unknown@x", 3_000),
+            ],
+        )
+        .unwrap();
+    assert_eq!(conversation_sizes(&store, inbox), [1, 1, 1]);
+}
+
+#[test]
+fn a_reply_that_only_names_its_parent_passes_it_on() {
+    let (store, _directory, inbox, _) = setup();
+    store
+        .insert_messages("alice", inbox, &[replying_to(3, "m3@x", "m2@x", 3_000)])
+        .unwrap();
+    let email_id = store.search("subj", 10, &[]).unwrap()[0].email.id;
+    assert_eq!(store.reply_context(email_id).unwrap().references, ["m2@x"]);
+}
+
 #[test]
 fn a_listed_thread_counts_the_messages_its_conversation_shows() {
     let (store, _directory, inbox, trash) = setup();
