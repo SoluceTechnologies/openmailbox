@@ -134,8 +134,14 @@ impl Store {
                     Some(found) => found,
                     None => {
                         let category = category_of(transaction, &account_email, &message.headers)?;
-                        let inserted =
-                            insert_email(transaction, account_id, mailbox_id, message, category)?;
+                        let inserted = insert_email(
+                            transaction,
+                            account_id,
+                            mailbox_id,
+                            message,
+                            category,
+                            &mut touched_threads,
+                        )?;
                         record_received(
                             transaction,
                             &account_email,
@@ -782,31 +788,96 @@ fn apply_flags(
     Ok(Some(thread_id))
 }
 
+fn join_thread(
+    transaction: &Transaction,
+    account_id: &str,
+    root: &str,
+    message_id: Option<&str>,
+    touched_threads: &mut HashSet<i64>,
+) -> Result<i64> {
+    let started_from = |root: &str| -> Result<Option<i64>> {
+        transaction
+            .prepare_cached("SELECT id FROM thread WHERE account_id = ?1 AND root = ?2")
+            .storage()?
+            .query_row([account_id, root], |row| row.get(0))
+            .optional()
+            .storage()
+    };
+    let of_root_message: Option<i64> = transaction
+        .prepare_cached(
+            "SELECT thread_id FROM email WHERE account_id = ?1 AND message_id = ?2 LIMIT 1",
+        )
+        .storage()?
+        .query_row([account_id, root], |row| row.get(0))
+        .optional()
+        .storage()?;
+    let conversation = match of_root_message {
+        Some(thread_id) => Some(thread_id),
+        None => started_from(root)?,
+    };
+    let earlier_replies = match message_id {
+        Some(message_id) if message_id != root => started_from(message_id)?,
+        _ => None,
+    };
+    match (conversation, earlier_replies) {
+        (Some(conversation), Some(replies)) if conversation != replies => {
+            transaction
+                .prepare_cached("UPDATE email SET thread_id = ?1 WHERE thread_id = ?2")
+                .storage()?
+                .execute([conversation, replies])
+                .storage()?;
+            touched_threads.insert(replies);
+            Ok(conversation)
+        }
+        (Some(conversation), _) => Ok(conversation),
+        (None, Some(replies)) => {
+            transaction
+                .prepare_cached("UPDATE thread SET root = ?2 WHERE id = ?1")
+                .storage()?
+                .execute(params![replies, root])
+                .storage()?;
+            Ok(replies)
+        }
+        (None, None) => {
+            transaction
+                .prepare_cached("INSERT INTO thread (account_id, root) VALUES (?1, ?2)")
+                .storage()?
+                .execute([account_id, root])
+                .storage()?;
+            Ok(transaction.last_insert_rowid())
+        }
+    }
+}
+
 fn insert_email(
     transaction: &Transaction,
     account_id: &str,
     mailbox_id: i64,
     message: &FetchedMessage,
     category: Category,
+    touched_threads: &mut HashSet<i64>,
 ) -> Result<(i64, i64)> {
     let headers = &message.headers;
     let root = headers
         .thread_root()
         .map(str::to_owned)
         .unwrap_or_else(|| format!("local:{mailbox_id}:{}", message.uid));
-    let thread_id: i64 = transaction
-        .prepare_cached(
-            "INSERT INTO thread (account_id, root) VALUES (?1, ?2)
-             ON CONFLICT (account_id, root) DO UPDATE SET root = excluded.root RETURNING id",
-        )
-        .storage()?
-        .query_row(params![account_id, root], |row| row.get(0))
-        .storage()?;
+    let thread_id = join_thread(
+        transaction,
+        account_id,
+        &root,
+        headers.message_id.as_deref(),
+        touched_threads,
+    )?;
     let received_at = message
         .internal_date
         .or(headers.date)
         .unwrap_or_else(now_millis);
-    let references = (!headers.references.is_empty()).then(|| headers.references.join(" "));
+    let references = if headers.references.is_empty() {
+        headers.in_reply_to.clone()
+    } else {
+        Some(headers.references.join(" "))
+    };
     let email_id: i64 = transaction
         .prepare_cached(
             "INSERT INTO email (account_id, thread_id, message_id, references_header, subject, from_json, to_json,
